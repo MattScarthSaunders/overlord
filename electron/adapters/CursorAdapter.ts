@@ -18,9 +18,10 @@ const execFileAsync = promisify(execFile);
 const focusExtensionId = 'agent-controller.agent-controller-focus';
 const focusRequestPath = path.join(os.homedir(), '.agent-controller', 'focus-request.json');
 const editorApps = ['Visual Studio Code', 'Cursor'] as const;
-const dayMs = 24 * 60 * 60 * 1000;
-const sleepAfterMs = dayMs;
-const deadAfterMs = 2 * dayMs;
+const hourMs = 60 * 60 * 1000;
+const dayMs = 24 * hourMs;
+const sleepAfterMs = 2 * hourMs;
+const deadAfterMs = dayMs;
 const activeWindowMs = 15_000;
 
 type ComposerEntry = {

@@ -74,9 +74,12 @@ function activityClip(activity: CharacterActivity): GoblinClipId {
     return 'idle';
 }
 
-function clipMode(clipId: GoblinClipId): 'loop' | 'hold-end' {
+function clipMode(clipId: GoblinClipId): 'loop' | 'ping-pong' | 'hold-end' {
     if (clipId === 'sleeping' || clipId === 'dead') {
         return 'hold-end';
+    }
+    if (clipId === 'wave') {
+        return 'ping-pong';
     }
     return 'loop';
 }
@@ -90,13 +93,17 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let hovering = false;
     let clip: SpriteClip = goblinSheet.clips.idle;
     let playingId: GoblinClipId | null = null;
-    let mode: 'loop' | 'hold-end' = 'loop';
+    let mode: 'loop' | 'ping-pong' | 'hold-end' = 'loop';
     let frameIndex = 0;
+    let direction = 1;
     let elapsed = 0;
     let raf = 0;
     let lastTs = 0;
 
     function currentClipId(): GoblinClipId {
+        if (hovering && activity === 'idle') {
+            return 'wave';
+        }
         return activityClip(activity);
     }
 
@@ -112,6 +119,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         clip = goblinSheet.clips[clipId];
         mode = clipMode(clipId);
         frameIndex = mode === 'hold-end' ? clip.frames.length - 1 : 0;
+        direction = 1;
         elapsed = 0;
         lastTs = 0;
         const frame = clip.frames[frameIndex];
@@ -148,7 +156,17 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             return;
         }
         elapsed = 0;
-        frameIndex = (frameIndex + 1) % clip.frames.length;
+        if (mode === 'loop') {
+            frameIndex = (frameIndex + 1) % clip.frames.length;
+        } else {
+            const next = frameIndex + direction;
+            if (next >= clip.frames.length || next < 0) {
+                direction *= -1;
+                frameIndex = Math.max(0, Math.min(clip.frames.length - 1, frameIndex + direction));
+            } else {
+                frameIndex = next;
+            }
+        }
         const nextFrame = clip.frames[frameIndex];
         if (nextFrame) {
             applyFrame(nextFrame);

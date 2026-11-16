@@ -17,16 +17,16 @@ Scenes (`WorkspaceScene`, `ThreadScene`) never import SVG internals. They feed e
 |---|---|
 | `active` | Transcript still updating with assistant output |
 | `thinking` | Last turn is the user; waiting on a reply |
-| `idle` | Recent thread, quiet |
-| `sleeping` | No update for a day (today / yesterday quiet window) |
-| `dead` | No update for two or more days |
+| `idle` | Quiet, updated within the last 2 hours |
+| `sleeping` | No update for 2 hours–1 day |
+| `dead` | No update for more than 1 day |
 
 Active and thinking are the busy poses. Goblin visuals map `active`→rolling; `thinking` uses the idle clip.
 
 ## Default cast
 
 - Presenter: `GoblinScoutPresenter` (Goblin Scout reduced sheet)
-- Clips: idle, sleeping, dead, rolling — full original sheet kept under `src/assets/goblin-scout/full/`
+- Clips: idle, sleeping, dead, rolling, wave (hover while idle) — full original sheet kept under `src/assets/goblin-scout/full/`
 - Registry default: `goblinScout`
 - Fallback presenters: `cubePeople`, `simpleFace`
 

@@ -70,6 +70,7 @@ export const goblinSheet = {
         sleeping: clipFromTag('sleeping'),
         dead: clipFromTag('dead'),
         rolling: clipFromTag('rolling'),
+        wave: clipFromTag('wave'),
     },
 };
 
