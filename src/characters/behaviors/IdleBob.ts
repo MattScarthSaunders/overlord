@@ -6,6 +6,11 @@ export function createIdleBob(phase = 0): Behavior {
         tick(dt, entity) {
             t += dt;
             const activity = entity.activity ?? 'idle';
+            if (activity === 'dead') {
+                return {
+                    bob: 0,
+                };
+            }
             if (activity === 'sleeping') {
                 return {
                     bob: Math.sin(t * 0.9) * 1.2,

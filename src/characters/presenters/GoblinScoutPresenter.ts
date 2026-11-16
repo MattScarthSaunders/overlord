@@ -11,9 +11,6 @@ import type {
     ThreadCounts,
 } from '../types.js';
 
-const hoverGestures = ['wave', 'dance', 'bow'] as const;
-type HoverGesture = (typeof hoverGestures)[number];
-
 const countKinds: Array<{
     key: keyof ThreadCounts;
     label: string;
@@ -34,15 +31,11 @@ const countKinds: Array<{
         key: 'sleeping',
         label: 'sleep',
     },
+    {
+        key: 'dead',
+        label: 'dead',
+    },
 ];
-
-function gestureForId(id: string): HoverGesture {
-    let hash = 0;
-    for (const char of id) {
-        hash = (hash + char.charCodeAt(0) * 17) % hoverGestures.length;
-    }
-    return hoverGestures[hash]!;
-}
 
 function paintCounts(countsEl: HTMLElement | null, counts?: ThreadCounts) {
     if (!countsEl) {
@@ -69,24 +62,21 @@ function paintCounts(countsEl: HTMLElement | null, counts?: ThreadCounts) {
 }
 
 function activityClip(activity: CharacterActivity): GoblinClipId {
-    if (activity === 'thinking') {
-        return 'thinking';
-    }
     if (activity === 'active') {
-        return 'active';
+        return 'rolling';
     }
     if (activity === 'sleeping') {
         return 'sleeping';
     }
+    if (activity === 'dead') {
+        return 'dead';
+    }
     return 'idle';
 }
 
-function clipMode(clipId: GoblinClipId): 'loop' | 'ping-pong' | 'hold-end' {
-    if (clipId === 'sleeping') {
+function clipMode(clipId: GoblinClipId): 'loop' | 'hold-end' {
+    if (clipId === 'sleeping' || clipId === 'dead') {
         return 'hold-end';
-    }
-    if (clipId === 'thinking' || clipId === 'wave' || clipId === 'bow') {
-        return 'ping-pong';
     }
     return 'loop';
 }
@@ -98,20 +88,15 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let countsEl: HTMLElement | null = null;
     let activity: CharacterActivity = 'idle';
     let hovering = false;
-    let gesture: HoverGesture = 'wave';
     let clip: SpriteClip = goblinSheet.clips.idle;
     let playingId: GoblinClipId | null = null;
-    let mode: 'loop' | 'ping-pong' | 'hold-end' = 'loop';
+    let mode: 'loop' | 'hold-end' = 'loop';
     let frameIndex = 0;
-    let direction = 1;
     let elapsed = 0;
     let raf = 0;
     let lastTs = 0;
 
     function currentClipId(): GoblinClipId {
-        if (hovering && activity !== 'sleeping') {
-            return gesture;
-        }
         return activityClip(activity);
     }
 
@@ -127,7 +112,6 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         clip = goblinSheet.clips[clipId];
         mode = clipMode(clipId);
         frameIndex = mode === 'hold-end' ? clip.frames.length - 1 : 0;
-        direction = 1;
         elapsed = 0;
         lastTs = 0;
         const frame = clip.frames[frameIndex];
@@ -164,17 +148,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             return;
         }
         elapsed = 0;
-        if (mode === 'loop') {
-            frameIndex = (frameIndex + 1) % clip.frames.length;
-        } else {
-            const next = frameIndex + direction;
-            if (next >= clip.frames.length || next < 0) {
-                direction *= -1;
-                frameIndex = Math.max(0, Math.min(clip.frames.length - 1, frameIndex + direction));
-            } else {
-                frameIndex = next;
-            }
-        }
+        frameIndex = (frameIndex + 1) % clip.frames.length;
         const nextFrame = clip.frames[frameIndex];
         if (nextFrame) {
             applyFrame(nextFrame);
@@ -183,10 +157,8 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
 
     return {
         mount(host, entity) {
-            gesture = gestureForId(entity.id);
             root = document.createElement('div');
             root.className = 'goblin-presenter';
-            root.dataset.gesture = gesture;
             root.innerHTML = `
                 <div class="goblin-sprite" aria-hidden="true"></div>
                 <div class="cube-label"></div>
@@ -231,6 +203,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
                 'pose-thinking',
                 'pose-active',
                 'pose-sleeping',
+                'pose-dead',
             );
             root.classList.add(`pose-${activity}`);
             syncClip();

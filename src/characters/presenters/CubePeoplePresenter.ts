@@ -27,6 +27,10 @@ const countKinds: Array<{
         key: 'sleeping',
         label: 'sleep',
     },
+    {
+        key: 'dead',
+        label: 'dead',
+    },
 ];
 
 function gestureForId(id: string): (typeof hoverGestures)[number] {
@@ -167,6 +171,7 @@ export function createCubePeoplePresenter(): CharacterPresenter {
                 'pose-thinking',
                 'pose-active',
                 'pose-sleeping',
+                'pose-dead',
             );
             root.classList.add(`pose-${activity}`);
         },

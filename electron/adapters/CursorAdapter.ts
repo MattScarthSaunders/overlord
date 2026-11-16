@@ -19,6 +19,8 @@ const focusExtensionId = 'agent-controller.agent-controller-focus';
 const focusRequestPath = path.join(os.homedir(), '.agent-controller', 'focus-request.json');
 const editorApps = ['Visual Studio Code', 'Cursor'] as const;
 const dayMs = 24 * 60 * 60 * 1000;
+const sleepAfterMs = dayMs;
+const deadAfterMs = 2 * dayMs;
 const activeWindowMs = 15_000;
 
 type ComposerEntry = {
@@ -466,7 +468,10 @@ export class CursorAdapter implements AgentAdapter {
                 return 'thinking';
             }
         }
-        if (!latestMs || Date.now() - latestMs >= dayMs) {
+        if (!latestMs || Date.now() - latestMs >= deadAfterMs) {
+            return 'dead';
+        }
+        if (Date.now() - latestMs >= sleepAfterMs) {
             return 'sleeping';
         }
         return 'idle';
@@ -511,9 +516,12 @@ export class CursorAdapter implements AgentAdapter {
                 || this.readComposerName(globalDb, composer.composerId)
                 || 'Untitled thread';
             const updatedAt = composer.lastUpdatedAt ?? composer.createdAt ?? null;
-            const activity: ThreadActivity = !updatedAt || Date.now() - updatedAt >= dayMs
-                ? 'sleeping'
-                : 'idle';
+            const ageMs = updatedAt ? Date.now() - updatedAt : deadAfterMs;
+            const activity: ThreadActivity = ageMs >= deadAfterMs
+                ? 'dead'
+                : ageMs >= sleepAfterMs
+                    ? 'sleeping'
+                    : 'idle';
             threads.push({
                 id: composer.composerId,
                 workspaceId,

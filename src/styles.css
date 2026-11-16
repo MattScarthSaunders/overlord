@@ -77,6 +77,10 @@ input:focus-visible {
     opacity: 0.82;
 }
 
+.goblin-presenter.pose-dead {
+    opacity: 0.55;
+}
+
 .cube-svg {
     width: 112px;
     height: 124px;
@@ -178,6 +182,10 @@ input:focus-visible {
 
 .cube-count.is-sleeping {
     color: #8a8490;
+}
+
+.cube-count.is-dead {
+    color: #5c5664;
 }
 
 .cube-presenter.is-hover .cube-label,

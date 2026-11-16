@@ -46,6 +46,7 @@ function registerIpc() {
                 thinking: 0,
                 idle: 0,
                 sleeping: 0,
+                dead: 0,
             };
             for (const thread of threads) {
                 if (store.isThreadClosed(thread.id)) {

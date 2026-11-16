@@ -60,34 +60,16 @@ function clipFromTag(name: string): SpriteClip {
     };
 }
 
-function sliceClip(clip: SpriteClip, start: number, end: number): SpriteClip {
-    return {
-        name: clip.name,
-        frames: clip.frames.slice(start, end),
-    };
-}
-
-const idleWeapon = clipFromTag('idle weapon');
-const sheatheDagger = clipFromTag('sheathe dagger');
-const runWeapon = clipFromTag('run weapon');
-const decay = clipFromTag('decay');
-const juggleWeapon = clipFromTag('juggle weapon');
-const forwardSlash = clipFromTag('forward slash');
-const death1 = clipFromTag('death 1 weapon');
-
 export const goblinSheet = {
     url: sheetUrl,
     width: aseprite.meta.size.w,
     height: aseprite.meta.size.h,
     frameSize: 64,
     clips: {
-        idle: idleWeapon,
-        thinking: sheatheDagger,
-        active: runWeapon,
-        sleeping: sliceClip(decay, Math.max(0, decay.frames.length - 3), decay.frames.length),
-        dance: juggleWeapon,
-        wave: forwardSlash,
-        bow: sliceClip(death1, 0, Math.min(6, death1.frames.length)),
+        idle: clipFromTag('idle'),
+        sleeping: clipFromTag('sleeping'),
+        dead: clipFromTag('dead'),
+        rolling: clipFromTag('rolling'),
     },
 };
 

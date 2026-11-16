@@ -59,6 +59,9 @@ function activityFromCounts(counts: ThreadCounts): CharacterActivity {
     if (counts.sleeping > 0) {
         return 'sleeping';
     }
+    if (counts.dead > 0) {
+        return 'dead';
+    }
     return 'idle';
 }
 

@@ -1,10 +1,11 @@
-export type ThreadActivity = 'idle' | 'thinking' | 'active' | 'sleeping';
+export type ThreadActivity = 'idle' | 'thinking' | 'active' | 'sleeping' | 'dead';
 
 export type ThreadCounts = {
     active: number;
     thinking: number;
     idle: number;
     sleeping: number;
+    dead: number;
 };
 
 export type WorkspaceSummary = {
