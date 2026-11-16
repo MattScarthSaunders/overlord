@@ -1,3 +1,4 @@
+import { forestGroundDropPx, forestGroundRatio } from '../forest/ForestGround.js';
 import { createActivePresenter } from './CharacterRegistry.js';
 import type { CharacterPresenter } from './presenters/CharacterPresenter.js';
 import type {
@@ -29,7 +30,7 @@ export class CharacterStage {
     private onHoverChange:
         | ((entity: CharacterEntity | null, clientX: number, clientY: number) => void)
         | null = null;
-    private hoverDelayMs = 2000;
+    private hoverDelayMs = 220;
     private hoverTimer: ReturnType<typeof setTimeout> | null = null;
     private hoveredId: string | null = null;
     private mountToken = 0;
@@ -43,6 +44,9 @@ export class CharacterStage {
             this.relayout();
         });
         this.resizeObserver.observe(this.root);
+        if (this.root.parentElement) {
+            this.resizeObserver.observe(this.root.parentElement);
+        }
     }
 
     setHandlers(handlers: {
@@ -58,7 +62,7 @@ export class CharacterStage {
         this.onSelect = handlers.onSelect ?? null;
         this.onThoughtClick = handlers.onThoughtClick ?? null;
         this.onHoverChange = handlers.onHoverChange ?? null;
-        this.hoverDelayMs = handlers.hoverDelayMs ?? 2000;
+        this.hoverDelayMs = handlers.hoverDelayMs ?? 220;
     }
 
     async setCharacters(
@@ -252,16 +256,30 @@ export class CharacterStage {
         });
     }
 
+    private groundY(): number {
+        const maxY = Math.max(0, this.root.clientHeight - 52);
+        const shell = this.root.closest('.app-shell');
+        if (!(shell instanceof HTMLElement)) {
+            return maxY;
+        }
+        const shellRect = shell.getBoundingClientRect();
+        const rootRect = this.root.getBoundingClientRect();
+        const target = shellRect.top
+            + shellRect.height * forestGroundRatio
+            + forestGroundDropPx
+            - rootRect.top;
+        return Math.min(target, maxY);
+    }
+
     private layoutPose(index: number, count: number): Pose {
-        const cellWidth = this.layout === 'thoughts' ? 180 : 140;
-        const cellHeight = this.layout === 'thoughts' ? 210 : 170;
-        const available = Math.max(this.root.clientWidth, cellWidth);
-        const columns = Math.max(1, Math.min(count, Math.floor(available / cellWidth)));
-        const col = index % columns;
-        const row = Math.floor(index / columns);
-        const x = col * cellWidth + cellWidth / 2;
-        const y = 24 + row * cellHeight + cellHeight / 2;
-        this.root.style.minHeight = `${Math.ceil(count / columns) * cellHeight + 32}px`;
+        const cellWidth = this.layout === 'thoughts' ? 160 : 140;
+        const sidePad = 32;
+        const x = sidePad + index * cellWidth + cellWidth / 2;
+        const y = this.groundY();
+        const parentWidth = this.root.parentElement?.clientWidth ?? this.root.clientWidth;
+        const contentWidth = sidePad * 2 + Math.max(1, count) * cellWidth;
+        this.root.style.width = `${Math.max(parentWidth, contentWidth)}px`;
+        this.root.style.minWidth = `${Math.max(parentWidth, contentWidth)}px`;
         return {
             x,
             y,
@@ -273,10 +291,10 @@ export class CharacterStage {
     private applyPose(slot: Slot) {
         slot.host.style.left = `${slot.pose.x}px`;
         slot.host.style.top = `${slot.pose.y}px`;
-        slot.host.style.transform = `translate(-50%, -50%) scale(${slot.pose.scale})`;
+        slot.host.style.transform = `translate(-50%, -100%) translateY(${slot.pose.bob}px) scale(${slot.pose.scale})`;
         if (slot.thoughtEl) {
             slot.thoughtEl.style.left = `${slot.pose.x}px`;
-            slot.thoughtEl.style.top = `${slot.pose.y - 100}px`;
+            slot.thoughtEl.style.top = `${slot.pose.y - 8}px`;
             slot.thoughtEl.style.transform = 'translate(-50%, -100%)';
         }
     }

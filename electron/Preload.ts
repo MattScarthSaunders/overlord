@@ -7,6 +7,13 @@ const api: AgentControllerApi = {
     listThreads: (workspaceId) => ipcRenderer.invoke('listThreads', workspaceId),
     getThreadThought: (threadId, workspacePath) =>
         ipcRenderer.invoke('getThreadThought', threadId, workspacePath),
+    getWorkspaceHoverSummary: (workspaceId, workspacePath, workspaceName) =>
+        ipcRenderer.invoke(
+            'getWorkspaceHoverSummary',
+            workspaceId,
+            workspacePath,
+            workspaceName,
+        ),
     getPersonality: (workspaceId) => ipcRenderer.invoke('getPersonality', workspaceId),
     getPersonalities: (workspaceIds) =>
         ipcRenderer.invoke('getPersonalities', workspaceIds),

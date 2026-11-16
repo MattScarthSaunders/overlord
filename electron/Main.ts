@@ -14,10 +14,11 @@ function createWindow() {
     mainWindow = new BrowserWindow({
         width: 1100,
         height: 760,
-        minWidth: 800,
-        minHeight: 560,
+        resizable: false,
+        maximizable: false,
+        fullscreenable: false,
         title: 'Agent Controller',
-        backgroundColor: '#f7f4ef',
+        backgroundColor: '#050806',
         webPreferences: {
             preload: path.join(__dirname, 'Preload.mjs'),
             contextIsolation: true,
@@ -75,6 +76,46 @@ function registerIpc() {
         async (_event, threadId: string, workspacePath: string) => {
             cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
             return cursorAdapter.getThreadThought(threadId, workspacePath);
+        },
+    );
+    ipcMain.handle(
+        'getWorkspaceHoverSummary',
+        async (
+            _event,
+            workspaceId: string,
+            workspacePath: string,
+            workspaceName: string,
+        ) => {
+            cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
+            const personality = store.getPersonality(workspaceId);
+            const hobby = personality.traits[2] ?? personality.traits.at(-1) ?? '';
+            const threads = await cursorAdapter.listThreads(workspaceId);
+            const lines = [];
+            for (const thread of threads) {
+                if (store.isThreadClosed(thread.id)) {
+                    continue;
+                }
+                if (thread.activity !== 'active' && thread.activity !== 'idle') {
+                    continue;
+                }
+                const lastMessage = await cursorAdapter.getThreadThought(
+                    thread.id,
+                    workspacePath,
+                );
+                lines.push({
+                    id: thread.id,
+                    name: thread.name,
+                    activity: thread.activity,
+                    lastMessage,
+                });
+            }
+            return {
+                name: personality.name,
+                hobby,
+                workspaceName,
+                workspacePath,
+                threads: lines,
+            };
         },
     );
     ipcMain.handle('getPersonality', async (_event, workspaceId: string) => {

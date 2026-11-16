@@ -50,6 +50,21 @@ export type Personality = {
     faceVariant: number;
 };
 
+export type HoverThreadLine = {
+    id: string;
+    name: string;
+    activity: 'active' | 'idle';
+    lastMessage: string | null;
+};
+
+export type WorkspaceHoverSummary = {
+    name: string;
+    hobby: string;
+    workspaceName: string;
+    workspacePath: string;
+    threads: HoverThreadLine[];
+};
+
 export type AppSettings = {
     cursorUserDir: string | null;
     cursorApiKey: string | null;
@@ -63,6 +78,11 @@ export type AgentControllerApi = {
         threadId: string,
         workspacePath: string,
     ) => Promise<string | null>;
+    getWorkspaceHoverSummary: (
+        workspaceId: string,
+        workspacePath: string,
+        workspaceName: string,
+    ) => Promise<WorkspaceHoverSummary>;
     getPersonality: (workspaceId: string) => Promise<Personality>;
     getPersonalities: (
         workspaceIds: string[],

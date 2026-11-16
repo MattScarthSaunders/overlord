@@ -75,7 +75,7 @@ function activityClip(activity: CharacterActivity): GoblinClipId {
 }
 
 function clipMode(clipId: GoblinClipId): 'loop' | 'ping-pong' | 'hold-end' {
-    if (clipId === 'sleeping' || clipId === 'dead') {
+    if (clipId === 'dead') {
         return 'hold-end';
     }
     if (clipId === 'wave') {

@@ -1,5 +1,6 @@
 <template>
-    <div class="app-shell">
+    <div class="app-shell" :style="shellStyle">
+        <ForestBackdrop />
         <header class="top-bar">
             <h1>{{ title }}</h1>
             <div class="top-actions">
@@ -27,7 +28,7 @@
                 </button>
             </div>
         </header>
-        <main>
+        <main class="app-main">
             <p v-if="!hasApi" class="boot-hint">
                 Open this app with <code>npm start</code> in Electron — the browser shell has no agent bridge.
             </p>
@@ -57,7 +58,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { CharacterEntity } from './characters/types.js';
+import ForestBackdrop from './components/ForestBackdrop.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
+import { forestGroundRatio } from './forest/ForestGround.js';
 import ThreadScene from './scenes/ThreadScene.vue';
 import WorkspaceScene from './scenes/WorkspaceScene.vue';
 
@@ -69,6 +72,10 @@ const workspaceScene = ref<{
     refresh: () => Promise<void>;
     openFinder: () => void;
 } | null>(null);
+
+const shellStyle = {
+    '--forest-ground': String(forestGroundRatio),
+};
 
 const title = computed(() => {
     if (view.value === 'threads' && activeWorkspace.value) {
@@ -91,13 +98,19 @@ async function onSettingsSaved() {
 
 <style scoped>
 .app-shell {
+    position: relative;
     height: 100%;
     display: flex;
     flex-direction: column;
-    padding: 28px 32px 24px;
-    background:
-        radial-gradient(circle at top left, rgba(47, 111, 94, 0.08), transparent 28%),
-        linear-gradient(180deg, #fbf8f3 0%, var(--bg) 45%, #efe8de 100%);
+    padding: 28px 32px 0;
+    background: #050806;
+    overflow: hidden;
+}
+
+.top-bar,
+.app-main {
+    position: relative;
+    z-index: 2;
 }
 
 .top-bar {
@@ -112,6 +125,8 @@ h1 {
     margin: 0;
     font-size: clamp(1.8rem, 3vw, 2.4rem);
     font-weight: 650;
+    color: #e8efe4;
+    text-shadow: 0 1px 0 #0a120c, 0 0 18px rgba(0, 0, 0, 0.55);
 }
 
 .top-actions {
@@ -120,19 +135,20 @@ h1 {
     gap: 8px;
 }
 
-main {
+.app-main {
     flex: 1;
     min-height: 0;
 }
 
 .add,
 .cog {
-    border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.7);
-    color: var(--ink);
+    border: 1px solid rgba(190, 210, 180, 0.28);
+    background: rgba(12, 22, 16, 0.72);
+    color: #e8efe4;
     height: 42px;
     display: grid;
     place-items: center;
+    backdrop-filter: blur(6px);
 }
 
 .add {
@@ -148,7 +164,7 @@ main {
 
 .add:hover,
 .cog:hover {
-    filter: brightness(1.05);
+    filter: brightness(1.08);
 }
 
 .boot-hint {

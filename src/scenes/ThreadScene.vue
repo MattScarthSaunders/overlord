@@ -4,7 +4,10 @@
             <button type="button" class="ghost" @click="emit('back')">Back</button>
             <div class="titles">
                 <h2>{{ workspaceLabel }}</h2>
-                <p v-if="personality">{{ personality.name }} · {{ personality.blurb }}</p>
+                <p v-if="personality">
+                    {{ personality.name }}
+                    <span v-if="hobby"> · {{ hobby }}</span>
+                </p>
             </div>
             <div class="actions">
                 <button type="button" class="ghost" @click="finderOpen = true">Find threads</button>
@@ -12,15 +15,17 @@
                 <button type="button" class="primary" @click="goToWorkspace">Go to workspace</button>
             </div>
         </header>
-        <div ref="stageEl" class="stage-host" />
+        <div
+            ref="scrollEl"
+            class="stage-scroller"
+            @scroll="onStageScroll"
+        >
+            <div ref="stageEl" class="stage-host" />
+        </div>
         <LoadingThrobber v-if="loading" label="Loading threads..." />
-        <HoverTip
-            :visible="tip.visible"
-            :personality="tip.personality"
-            :thought="tip.thought"
-            :thought-loading="tip.thoughtLoading"
-            :x="tip.x"
-            :y="tip.y"
+        <CharacterSummaryTip
+            :visible="hover.visible.value"
+            :summary="hover.summary.value"
         />
         <ThreadFinderPanel
             v-if="finderOpen"
@@ -33,12 +38,14 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { CharacterStage } from '../characters/CharacterStage.js';
 import type { FacePersonality } from '../characters/types.js';
-import HoverTip from '../components/HoverTip.vue';
+import CharacterSummaryTip from '../components/CharacterSummaryTip.vue';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
 import ThreadFinderPanel from '../components/ThreadFinderPanel.vue';
+import { useHoverInfo } from '../composables/useHoverInfo.js';
+import { setParallaxScroll } from '../forest/parallaxScroll.js';
 
 const props = defineProps<{
     workspaceId: string;
@@ -50,22 +57,19 @@ const emit = defineEmits<{
     back: [];
 }>();
 
+const scrollEl = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
 const finderOpen = ref(false);
 const personality = ref<FacePersonality | null>(null);
-const tip = reactive({
-    visible: false,
-    personality: null as FacePersonality | null,
-    thought: null as string | null,
-    thoughtLoading: false,
-    x: 0,
-    y: 0,
-});
-const thoughtCache = new Map<string, string | null>();
+const hover = useHoverInfo();
 let stage: CharacterStage | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
-let hoverThreadId: string | null = null;
+
+const hobby = computed(() => {
+    const traits = personality.value?.traits ?? [];
+    return traits[2] ?? traits.at(-1) ?? '';
+});
 
 onMounted(async () => {
     await setupStage();
@@ -77,7 +81,7 @@ onMounted(async () => {
 watch(
     () => props.workspaceId,
     async () => {
-        thoughtCache.clear();
+        hover.hide();
         await refresh();
     },
 );
@@ -87,8 +91,13 @@ onBeforeUnmount(() => {
         clearInterval(pollTimer);
         pollTimer = null;
     }
+    setParallaxScroll(0);
     stage?.destroy();
 });
+
+function onStageScroll() {
+    setParallaxScroll(scrollEl.value?.scrollLeft ?? 0);
+}
 
 async function setupStage() {
     await new Promise<void>((resolve) => {
@@ -98,50 +107,29 @@ async function setupStage() {
         return;
     }
     stage?.destroy();
+    if (scrollEl.value) {
+        scrollEl.value.scrollLeft = 0;
+    }
+    setParallaxScroll(0);
     stage = new CharacterStage(stageEl.value);
     stage.setHandlers({
         hoverDelayMs: 220,
         onSelect(entity) {
             void openThread(entity.id);
         },
-        onHoverChange(entity, clientX, clientY) {
+        onHoverChange(entity) {
             if (!entity) {
-                hoverThreadId = null;
-                tip.visible = false;
-                tip.thought = null;
-                tip.thoughtLoading = false;
-                tip.personality = null;
+                hover.hide();
                 return;
             }
-            hoverThreadId = entity.id;
-            tip.x = clientX;
-            tip.y = clientY;
-            tip.personality = personality.value;
-            tip.visible = true;
-            void showThought(entity.id);
+            void hover.showWorkspace(
+                props.workspaceId,
+                props.workspacePath,
+                props.workspaceLabel,
+            );
         },
     });
     await refresh();
-}
-
-async function showThought(threadId: string) {
-    if (thoughtCache.has(threadId)) {
-        tip.thought = thoughtCache.get(threadId) ?? null;
-        tip.thoughtLoading = false;
-        return;
-    }
-    tip.thought = null;
-    tip.thoughtLoading = true;
-    const thought = await window.agentController.getThreadThought(
-        threadId,
-        props.workspacePath,
-    );
-    thoughtCache.set(threadId, thought);
-    if (hoverThreadId !== threadId) {
-        return;
-    }
-    tip.thought = thought;
-    tip.thoughtLoading = false;
 }
 
 async function refresh(showLoading = true) {
@@ -229,17 +217,22 @@ async function onThreadRestored() {
     gap: 8px;
 }
 
-.stage-host {
+.stage-scroller {
     flex: 1;
-    min-height: 420px;
-    overflow: auto;
+    min-height: 0;
+}
+
+.stage-host {
+    height: 100%;
 }
 
 .ghost,
 .primary {
     border: 1px solid var(--line);
-    background: #fff;
+    background: rgba(12, 22, 16, 0.72);
+    color: var(--ink);
     padding: 8px 12px;
+    backdrop-filter: blur(6px);
 }
 
 .primary {

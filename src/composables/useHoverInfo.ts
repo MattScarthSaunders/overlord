@@ -1,40 +1,45 @@
 import { ref } from 'vue';
-import type { CharacterEntity } from '../characters/types.js';
-import type { FacePersonality } from '../characters/types.js';
+import type { WorkspaceHoverSummary } from '../../electron/Api.js';
 
 export function useHoverInfo() {
     const visible = ref(false);
-    const entity = ref<CharacterEntity | null>(null);
-    const personality = ref<FacePersonality | null>(null);
-    const x = ref(0);
-    const y = ref(0);
-
-    function show(
-        nextEntity: CharacterEntity,
-        nextPersonality: FacePersonality,
-        clientX: number,
-        clientY: number,
-    ) {
-        entity.value = nextEntity;
-        personality.value = nextPersonality;
-        x.value = clientX;
-        y.value = clientY;
-        visible.value = true;
-    }
+    const summary = ref<WorkspaceHoverSummary | null>(null);
+    const loading = ref(false);
+    let requestId = 0;
 
     function hide() {
+        requestId += 1;
         visible.value = false;
-        entity.value = null;
-        personality.value = null;
+        summary.value = null;
+        loading.value = false;
+    }
+
+    async function showWorkspace(
+        workspaceId: string,
+        workspacePath: string,
+        workspaceName: string,
+    ) {
+        const id = ++requestId;
+        visible.value = true;
+        loading.value = true;
+        summary.value = null;
+        const next = await window.agentController.getWorkspaceHoverSummary(
+            workspaceId,
+            workspacePath,
+            workspaceName,
+        );
+        if (id !== requestId) {
+            return;
+        }
+        summary.value = next;
+        loading.value = false;
     }
 
     return {
         visible,
-        entity,
-        personality,
-        x,
-        y,
-        show,
+        summary,
+        loading,
+        showWorkspace,
         hide,
     };
 }

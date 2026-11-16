@@ -60,6 +60,8 @@ function clipFromTag(name: string): SpriteClip {
     };
 }
 
+const sleeping = clipFromTag('sleeping');
+
 export const goblinSheet = {
     url: sheetUrl,
     width: aseprite.meta.size.w,
@@ -67,7 +69,13 @@ export const goblinSheet = {
     frameSize: 64,
     clips: {
         idle: clipFromTag('idle'),
-        sleeping: clipFromTag('sleeping'),
+        sleeping: {
+            name: sleeping.name,
+            frames: sleeping.frames.slice(0, 3).map((frame) => ({
+                ...frame,
+                duration: frame.duration * 2,
+            })),
+        },
         dead: clipFromTag('dead'),
         rolling: clipFromTag('rolling'),
         wave: clipFromTag('wave'),

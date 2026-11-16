@@ -1,15 +1,19 @@
 <template>
     <section class="scene">
-        <div ref="stageEl" class="stage-host" />
+        <div
+            ref="scrollEl"
+            class="stage-scroller"
+            @scroll="onStageScroll"
+        >
+            <div ref="stageEl" class="stage-host" />
+        </div>
         <LoadingThrobber v-if="loading" label="Loading horde..." />
         <p v-else-if="!items.length" class="status">
             No open VS Code workspaces. Use Add to open one.
         </p>
-        <PersonalityTip
+        <CharacterSummaryTip
             :visible="hover.visible.value"
-            :personality="hover.personality.value"
-            :x="hover.x.value"
-            :y="hover.y.value"
+            :summary="hover.summary.value"
         />
         <WorkspaceFinderPanel
             v-if="finderOpen"
@@ -28,15 +32,17 @@ import type {
     FacePersonality,
     ThreadCounts,
 } from '../characters/types.js';
+import CharacterSummaryTip from '../components/CharacterSummaryTip.vue';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
-import PersonalityTip from '../components/PersonalityTip.vue';
 import WorkspaceFinderPanel from '../components/WorkspaceFinderPanel.vue';
 import { useHoverInfo } from '../composables/useHoverInfo.js';
+import { setParallaxScroll } from '../forest/parallaxScroll.js';
 
 const emit = defineEmits<{
     openWorkspace: [entity: CharacterEntity];
 }>();
 
+const scrollEl = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
 const finderOpen = ref(false);
@@ -71,19 +77,16 @@ onMounted(async () => {
     }
     stage = new CharacterStage(stageEl.value);
     stage.setHandlers({
+        hoverDelayMs: 220,
         onSelect(entity) {
             emit('openWorkspace', entity);
         },
-        onHoverChange(entity, clientX, clientY) {
-            if (!entity) {
+        onHoverChange(entity) {
+            if (!entity || !entity.workspacePath) {
                 hover.hide();
                 return;
             }
-            const nextPersonality = personalityById.get(entity.personalityId);
-            if (!nextPersonality) {
-                return;
-            }
-            hover.show(entity, nextPersonality, clientX, clientY);
+            void hover.showWorkspace(entity.id, entity.workspacePath, entity.label);
         },
     });
     await refresh();
@@ -96,8 +99,13 @@ onBeforeUnmount(() => {
     if (refreshTimer) {
         clearInterval(refreshTimer);
     }
+    setParallaxScroll(0);
     stage?.destroy();
 });
+
+function onStageScroll() {
+    setParallaxScroll(scrollEl.value?.scrollLeft ?? 0);
+}
 
 async function refresh(showLoading = true) {
     if (showLoading) {
@@ -149,11 +157,11 @@ defineExpose({ refresh, openFinder });
 .scene {
     position: relative;
     height: 100%;
-    overflow: auto;
+    overflow: hidden;
 }
 
 .stage-host {
-    min-height: 100%;
+    height: 100%;
 }
 
 .status {

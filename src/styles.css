@@ -1,11 +1,12 @@
 :root {
-    --bg: #f7f4ef;
-    --ink: #1f1a17;
-    --mute: #6b625a;
-    --line: #ddd4c8;
-    --accent: #2f6f5e;
-    --panel: #fffdf9;
-    --shadow: 0 10px 30px rgba(31, 26, 23, 0.08);
+    --bg: #0a120c;
+    --ink: #e8efe4;
+    --mute: #a7b5a8;
+    --line: rgba(190, 210, 180, 0.28);
+    --accent: #3f8f6b;
+    --panel: rgba(12, 22, 16, 0.88);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    --forest-ground: 0.9;
     font-family: 'Avenir Next', 'Segoe UI', sans-serif;
     color: var(--ink);
     background: var(--bg);
@@ -19,8 +20,8 @@ html,
 body,
 #app {
     margin: 0;
-    min-height: 100%;
     height: 100%;
+    overflow: hidden;
 }
 
 button {
@@ -34,10 +35,18 @@ input:focus-visible {
     outline-offset: 2px;
 }
 
+.stage-scroller {
+    position: relative;
+    z-index: 2;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
 .character-stage {
     position: relative;
-    width: 100%;
-    min-height: 480px;
+    z-index: 2;
+    height: 100%;
 }
 
 .character-slot {
@@ -58,6 +67,11 @@ input:focus-visible {
     gap: 10px;
 }
 
+.goblin-presenter {
+    position: relative;
+    gap: 0;
+}
+
 .goblin-sprite {
     width: 64px;
     height: 64px;
@@ -66,7 +80,23 @@ input:focus-visible {
     image-rendering: crisp-edges;
     transform: scale(2);
     transform-origin: center bottom;
-    margin-bottom: 32px;
+}
+
+.goblin-presenter .cube-label,
+.goblin-presenter .cube-counts {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translateX(-50%);
+    width: max-content;
+}
+
+.goblin-presenter .cube-label {
+    margin-top: 8px;
+}
+
+.goblin-presenter .cube-counts {
+    margin-top: 28px;
 }
 
 .goblin-presenter.is-hover .cube-label {
@@ -150,6 +180,7 @@ input:focus-visible {
     font-size: 0.85rem;
     line-height: 1.25;
     color: var(--ink);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .cube-counts {
@@ -169,23 +200,23 @@ input:focus-visible {
 }
 
 .cube-count.is-active {
-    color: #2f6b1f;
+    color: #7dce6a;
 }
 
 .cube-count.is-thinking {
-    color: #8a5a16;
+    color: #e0b35a;
 }
 
 .cube-count.is-idle {
-    color: var(--mute);
+    color: #c5d2c6;
 }
 
 .cube-count.is-sleeping {
-    color: #8a8490;
+    color: #9aa6b5;
 }
 
 .cube-count.is-dead {
-    color: #5c5664;
+    color: #7a7380;
 }
 
 .cube-presenter.is-hover .cube-label,
@@ -549,7 +580,7 @@ input:focus-visible {
     padding: 8px 10px;
     border: 0;
     border-radius: 0;
-    background: rgba(255, 253, 249, 0.72);
+    background: rgba(12, 22, 16, 0.78);
     color: var(--ink);
     font: inherit;
     font-size: 0.78rem;
@@ -560,7 +591,7 @@ input:focus-visible {
 }
 
 .thought-text:hover {
-    background: rgba(255, 253, 249, 0.9);
+    background: rgba(12, 22, 16, 0.92);
 }
 
 .thought-text.is-thinking {
