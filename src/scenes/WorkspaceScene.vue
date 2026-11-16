@@ -2,8 +2,11 @@
     <section class="scene">
         <div class="stage-region">
             <CharacterSummaryTip
-                :visible="hover.visible.value"
-                :summary="hover.summary.value"
+                :visible="panel.visible.value"
+                :summary="panel.summary.value"
+                :feed="panel.feed.value"
+                action-label="Threads"
+                @action="onPanelAction"
             />
             <div
                 ref="scrollEl"
@@ -37,6 +40,7 @@ import type {
 import CharacterSummaryTip from '../components/CharacterSummaryTip.vue';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
 import WorkspaceFinderPanel from '../components/WorkspaceFinderPanel.vue';
+import { noteThreadActivity } from '../characters/WaveAck.js';
 import { useHoverInfo } from '../composables/useHoverInfo.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
 
@@ -49,7 +53,8 @@ const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
 const finderOpen = ref(false);
 const items = ref<Array<{ entity: CharacterEntity; personality: FacePersonality }>>([]);
-const hover = useHoverInfo();
+const panel = useHoverInfo();
+const selected = ref<CharacterEntity | null>(null);
 let stage: CharacterStage | null = null;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 const personalityById = new Map<string, FacePersonality>();
@@ -79,22 +84,18 @@ onMounted(async () => {
     }
     stage = new CharacterStage(stageEl.value);
     stage.setHandlers({
-        hoverDelayMs: 220,
         onSelect(entity) {
-            emit('openWorkspace', entity);
-        },
-        onHoverChange(entity) {
-            if (!entity || !entity.workspacePath) {
-                hover.hide();
+            if (!entity.workspacePath) {
                 return;
             }
-            void hover.showWorkspace(entity.id, entity.workspacePath, entity.label);
+            selected.value = entity;
+            void panel.showWorkspace(entity.id, entity.workspacePath, entity.label);
         },
     });
     await refresh();
     refreshTimer = setInterval(() => {
         void refresh(false);
-    }, 5000);
+    }, 1000);
 });
 
 onBeforeUnmount(() => {
@@ -122,6 +123,10 @@ async function refresh(showLoading = true) {
     for (const workspace of workspaces) {
         const nextPersonality = personalities[workspace.id]!;
         personalityById.set(workspace.id, nextPersonality);
+        const threads = await window.agentController.listThreads(workspace.id);
+        for (const thread of threads) {
+            noteThreadActivity(thread.id, workspace.id, thread.activity);
+        }
         next.push({
             entity: {
                 id: workspace.id,
@@ -146,6 +151,13 @@ async function refresh(showLoading = true) {
 async function onWorkspaceOpened() {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     await refresh();
+}
+
+function onPanelAction() {
+    if (!selected.value) {
+        return;
+    }
+    emit('openWorkspace', selected.value);
 }
 
 function openFinder() {

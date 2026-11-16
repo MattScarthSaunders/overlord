@@ -42,6 +42,24 @@ export type ChatMessage = {
     createdAt: number;
 };
 
+export type ThreadFeedStep = {
+    name: string;
+    detail: string;
+};
+
+export type ThreadFeedEntry = {
+    id: string;
+    role: 'user' | 'assistant';
+    text: string | null;
+    steps: ThreadFeedStep[];
+};
+
+export type ThreadFeed = {
+    threadId: string;
+    threadName: string;
+    entries: ThreadFeedEntry[];
+};
+
 export type Personality = {
     id: string;
     name: string;
@@ -83,6 +101,10 @@ export type AgentControllerApi = {
         workspacePath: string,
         workspaceName: string,
     ) => Promise<WorkspaceHoverSummary>;
+    getThreadFeed: (
+        threadId: string,
+        threadName: string,
+    ) => Promise<ThreadFeed>;
     getPersonality: (workspaceId: string) => Promise<Personality>;
     getPersonalities: (
         workspaceIds: string[],

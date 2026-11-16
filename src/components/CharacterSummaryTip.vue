@@ -3,8 +3,58 @@
         v-if="visible"
         class="summary-tip"
     >
-        <template v-if="summary">
-            <strong>{{ summary.name }}</strong>
+        <div class="tip-head">
+            <strong>{{ title }}</strong>
+            <button
+                v-if="actionLabel"
+                type="button"
+                class="tip-action"
+                @click="emit('action')"
+            >
+                {{ actionLabel }}
+            </button>
+        </div>
+        <template v-if="feed">
+            <div
+                v-if="feed.entries.length"
+                class="feed"
+            >
+                <article
+                    v-for="entry in feed.entries"
+                    :key="entry.id"
+                    class="entry"
+                    :class="`is-${entry.role}`"
+                >
+                    <span class="role">{{ entry.role === 'user' ? 'You' : 'Agent' }}</span>
+                    <p
+                        v-if="entry.text"
+                        class="text"
+                    >{{ truncate(entry.text, 180) }}</p>
+                    <ul
+                        v-if="entry.steps.length"
+                        class="steps"
+                    >
+                        <li
+                            v-for="(step, index) in entry.steps"
+                            :key="`${entry.id}-${index}`"
+                        >
+                            <span class="step-name">{{ step.name }}</span>
+                            <span
+                                v-if="step.detail"
+                                class="step-detail"
+                            >{{ step.detail }}</span>
+                        </li>
+                    </ul>
+                </article>
+            </div>
+            <p
+                v-else
+                class="empty"
+            >
+                No transcript yet
+            </p>
+        </template>
+        <template v-else-if="summary">
             <p
                 v-if="summary.hobby"
                 class="hobby"
@@ -25,7 +75,7 @@
                         :class="`is-${thread.activity}`"
                     >{{ thread.activity }}</span>
                     <span class="thread-name">{{ thread.name }}</span>
-                    <span class="message">{{ truncate(thread.lastMessage) }}</span>
+                    <span class="message">{{ truncate(thread.lastMessage, 96) }}</span>
                 </li>
             </ul>
             <p
@@ -46,24 +96,40 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { WorkspaceHoverSummary } from '../../electron/Api.js';
+import type { ThreadFeed, WorkspaceHoverSummary } from '../../electron/Api.js';
 
 const props = defineProps<{
     visible: boolean;
     summary: WorkspaceHoverSummary | null;
+    feed?: ThreadFeed | null;
+    actionLabel?: string | null;
+}>();
+
+const emit = defineEmits<{
+    action: [];
 }>();
 
 const hobbyNote = computed(() => props.summary?.hobby?.trim() ?? '');
 
-function truncate(text: string | null): string {
+const title = computed(() => {
+    if (props.feed) {
+        return props.feed.threadName;
+    }
+    if (props.summary) {
+        return props.summary.name;
+    }
+    return 'Summary';
+});
+
+function truncate(text: string | null, max: number): string {
     if (!text) {
         return '—';
     }
     const flat = text.replace(/\s+/g, ' ').trim();
-    if (flat.length <= 96) {
+    if (flat.length <= max) {
         return flat;
     }
-    return `${flat.slice(0, 93)}...`;
+    return `${flat.slice(0, Math.max(0, max - 3))}...`;
 }
 </script>
 
@@ -74,19 +140,47 @@ function truncate(text: string | null): string {
     left: 50%;
     top: 12px;
     transform: translateX(-50%);
-    max-width: min(520px, 100%);
-    width: max-content;
-    min-width: min(280px, 100%);
+    display: flex;
+    flex-direction: column;
+    width: min(560px, 100%);
+    height: 320px;
     padding: 12px 14px;
     border: 1px solid var(--line);
     background: var(--panel);
     box-shadow: var(--shadow);
-    pointer-events: none;
+    pointer-events: auto;
 }
 
-.summary-tip strong {
+.tip-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 0 0 auto;
+}
+
+.tip-head strong {
     display: block;
+    min-width: 0;
     font-size: 1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tip-action {
+    flex: 0 0 auto;
+    border: 1px solid var(--line);
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    padding: 6px 12px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.tip-action:hover {
+    filter: brightness(1.08);
 }
 
 .hobby {
@@ -108,9 +202,12 @@ function truncate(text: string | null): string {
     margin: 10px 0 0;
     padding: 0;
     list-style: none;
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 8px;
+    overflow: hidden;
 }
 
 .threads li {
@@ -149,6 +246,106 @@ function truncate(text: string | null): string {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.feed {
+    margin: 10px 0 0;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 10px;
+    overflow: hidden;
+}
+
+.entry {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 82%;
+    padding: 8px 10px;
+    border: 1px solid rgba(190, 210, 180, 0.16);
+    background: rgba(8, 16, 12, 0.55);
+}
+
+.entry.is-assistant {
+    align-self: flex-start;
+}
+
+.entry.is-user {
+    align-self: flex-end;
+    align-items: flex-end;
+    text-align: right;
+    border-color: rgba(61, 180, 255, 0.28);
+    background: rgba(20, 40, 52, 0.72);
+}
+
+.role {
+    font-size: 0.68rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--mute);
+}
+
+.entry.is-assistant .role {
+    color: #7dce6a;
+}
+
+.entry.is-user .role {
+    color: #8ecfff;
+}
+
+.entry.is-user .steps {
+    align-items: flex-end;
+}
+
+.entry.is-user .steps li {
+    justify-content: flex-end;
+}
+
+.text {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.4;
+    color: var(--ink);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+}
+
+.steps {
+    margin: 2px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.steps li {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    min-width: 0;
+}
+
+.step-name {
+    flex: 0 0 auto;
+    color: #9ec8ff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+}
+
+.step-detail {
+    color: var(--mute);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
 }
 
 .empty {

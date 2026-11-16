@@ -118,6 +118,13 @@ function registerIpc() {
             };
         },
     );
+    ipcMain.handle(
+        'getThreadFeed',
+        async (_event, threadId: string, threadName: string) => {
+            cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
+            return cursorAdapter.getThreadFeed(threadId, threadName);
+        },
+    );
     ipcMain.handle('getPersonality', async (_event, workspaceId: string) => {
         return store.getPersonality(workspaceId);
     });

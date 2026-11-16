@@ -5,7 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import type { ChatMessage, WorkspaceCatalogEntry } from '../Api.js';
+import type {
+    ChatMessage,
+    ThreadFeed,
+    ThreadFeedEntry,
+    ThreadFeedStep,
+    WorkspaceCatalogEntry,
+} from '../Api.js';
 import { openReadonlyDb, readKv, type SqliteDb } from './SqliteRead.js';
 import type {
     AgentAdapter,
@@ -22,7 +28,6 @@ const hourMs = 60 * 60 * 1000;
 const dayMs = 24 * hourMs;
 const sleepAfterMs = 2 * hourMs;
 const deadAfterMs = dayMs;
-const activeWindowMs = 15_000;
 
 type ComposerEntry = {
     composerId: string;
@@ -191,6 +196,15 @@ export class CursorAdapter implements AgentAdapter {
         } finally {
             globalDb.close();
         }
+    }
+
+    async getThreadFeed(threadId: string, threadName: string): Promise<ThreadFeed> {
+        const entries = this.readTranscriptFeed(threadId);
+        return {
+            threadId,
+            threadName,
+            entries: entries.slice(-16),
+        };
     }
 
     private userDir(): string {
@@ -460,12 +474,11 @@ export class CursorAdapter implements AgentAdapter {
         if (fs.existsSync(transcriptPath)) {
             const transcriptMs = fs.statSync(transcriptPath).mtimeMs;
             latestMs = Math.max(latestMs, transcriptMs);
-            const transcriptAgeMs = Date.now() - transcriptMs;
-            const lastRole = this.readLastTranscriptRole(transcriptPath);
-            if (lastRole === 'assistant' && transcriptAgeMs <= activeWindowMs) {
+            const tail = this.readTranscriptTail(transcriptPath);
+            if (tail.kind === 'assistant' && tail.working) {
                 return 'active';
             }
-            if (lastRole === 'user' && Date.now() - latestMs < dayMs) {
+            if (tail.kind === 'user' && Date.now() - latestMs < dayMs) {
                 return 'thinking';
             }
         }
@@ -478,7 +491,10 @@ export class CursorAdapter implements AgentAdapter {
         return 'idle';
     }
 
-    private readLastTranscriptRole(transcriptPath: string): 'user' | 'assistant' | null {
+    private readTranscriptTail(transcriptPath: string): {
+        kind: 'user' | 'assistant' | 'turn_ended' | 'unknown';
+        working?: boolean;
+    } {
         const stat = fs.statSync(transcriptPath);
         const size = Math.min(stat.size, 48 * 1024);
         const buffer = Buffer.alloc(size);
@@ -491,16 +507,46 @@ export class CursorAdapter implements AgentAdapter {
             if (!line) {
                 continue;
             }
+            let parsed: {
+                type?: string;
+                role?: string;
+                message?: {
+                    content?: Array<{ type?: string }>;
+                };
+            };
             try {
-                const parsed = JSON.parse(line) as { role?: string };
-                if (parsed.role === 'user' || parsed.role === 'assistant') {
-                    return parsed.role;
-                }
+                parsed = JSON.parse(line) as typeof parsed;
             } catch {
                 continue;
             }
+            if (parsed.type === 'turn_ended') {
+                return {
+                    kind: 'turn_ended',
+                };
+            }
+            if (parsed.role === 'user') {
+                return {
+                    kind: 'user',
+                };
+            }
+            if (parsed.role === 'assistant') {
+                const parts = parsed.message?.content ?? [];
+                let working = false;
+                for (const part of parts) {
+                    if (part.type === 'tool_use') {
+                        working = true;
+                        break;
+                    }
+                }
+                return {
+                    kind: 'assistant',
+                    working,
+                };
+            }
         }
-        return null;
+        return {
+            kind: 'unknown',
+        };
     }
 
     private readComposerThreads(cursorWorkspaceId: string, workspaceId: string): ThreadRecord[] {
@@ -764,9 +810,25 @@ export class CursorAdapter implements AgentAdapter {
     }
 
     private readTranscriptMessages(threadId: string): ChatMessage[] {
+        const transcriptPath = this.transcriptPathForThread(threadId);
+        if (!transcriptPath) {
+            return [];
+        }
+        return this.parseTranscriptFile(transcriptPath);
+    }
+
+    private readTranscriptFeed(threadId: string): ThreadFeedEntry[] {
+        const transcriptPath = this.transcriptPathForThread(threadId);
+        if (!transcriptPath) {
+            return [];
+        }
+        return this.parseTranscriptFeed(transcriptPath);
+    }
+
+    private transcriptPathForThread(threadId: string): string | null {
         const folderPath = this.findThreadWorkspacePath(threadId);
         if (!folderPath) {
-            return [];
+            return null;
         }
         const transcriptPath = path.join(
             this.projectRoot(folderPath),
@@ -775,9 +837,9 @@ export class CursorAdapter implements AgentAdapter {
             `${threadId}.jsonl`,
         );
         if (!fs.existsSync(transcriptPath)) {
-            return [];
+            return null;
         }
-        return this.parseTranscriptFile(transcriptPath);
+        return transcriptPath;
     }
 
     private findThreadWorkspacePath(threadId: string): string | null {
@@ -816,6 +878,22 @@ export class CursorAdapter implements AgentAdapter {
 
     private parseTranscriptFile(transcriptPath: string): ChatMessage[] {
         const messages: ChatMessage[] = [];
+        for (const entry of this.parseTranscriptFeed(transcriptPath)) {
+            if (!entry.text) {
+                continue;
+            }
+            messages.push({
+                id: entry.id,
+                role: entry.role,
+                text: entry.text,
+                createdAt: Number(entry.id.split('-').at(-1) ?? 0) || 0,
+            });
+        }
+        return messages;
+    }
+
+    private parseTranscriptFeed(transcriptPath: string): ThreadFeedEntry[] {
+        const entries: ThreadFeedEntry[] = [];
         const lines = fs.readFileSync(transcriptPath, 'utf8').split('\n');
         for (const [index, line] of lines.entries()) {
             if (!line.trim()) {
@@ -823,7 +901,14 @@ export class CursorAdapter implements AgentAdapter {
             }
             let parsed: {
                 role?: string;
-                message?: { content?: Array<{ type?: string; text?: string }> };
+                message?: {
+                    content?: Array<{
+                        type?: string;
+                        text?: string;
+                        name?: string;
+                        input?: Record<string, unknown>;
+                    }>;
+                };
             };
             try {
                 parsed = JSON.parse(line) as typeof parsed;
@@ -835,23 +920,58 @@ export class CursorAdapter implements AgentAdapter {
             }
             const parts = parsed.message?.content ?? [];
             const texts: string[] = [];
+            const steps: ThreadFeedStep[] = [];
             for (const part of parts) {
                 if (part.type === 'text' && part.text?.trim()) {
-                    texts.push(part.text.trim());
+                    const text = part.text.trim();
+                    if (text !== '[REDACTED]') {
+                        texts.push(text);
+                    }
+                    continue;
+                }
+                if (part.type === 'tool_use' && part.name) {
+                    steps.push({
+                        name: part.name,
+                        detail: this.toolStepDetail(part.name, part.input ?? {}),
+                    });
                 }
             }
-            const text = texts.join('\n').trim();
-            if (!text) {
+            const text = texts.join('\n').trim() || null;
+            if (!text && !steps.length) {
                 continue;
             }
-            messages.push({
+            entries.push({
                 id: `${path.basename(transcriptPath)}-${index}`,
                 role: parsed.role,
                 text,
-                createdAt: index,
+                steps,
             });
         }
-        return messages;
+        return entries;
+    }
+
+    private toolStepDetail(name: string, input: Record<string, unknown>): string {
+        if (name === 'Shell') {
+            const description = typeof input.description === 'string' ? input.description : '';
+            const command = typeof input.command === 'string' ? input.command : '';
+            return this.clipThought(description || command);
+        }
+        if (name === 'Read' || name === 'Write' || name === 'StrReplace' || name === 'Delete') {
+            const filePath = typeof input.path === 'string' ? input.path : '';
+            return filePath ? path.basename(filePath) : '';
+        }
+        if (name === 'Grep') {
+            const pattern = typeof input.pattern === 'string' ? input.pattern : '';
+            return this.clipThought(pattern);
+        }
+        if (name === 'Glob') {
+            const pattern = typeof input.glob_pattern === 'string' ? input.glob_pattern : '';
+            return this.clipThought(pattern);
+        }
+        if (typeof input.path === 'string') {
+            return path.basename(input.path);
+        }
+        return '';
     }
 
     private readBubbleMessages(globalDb: SqliteDb, threadId: string): ChatMessage[] {

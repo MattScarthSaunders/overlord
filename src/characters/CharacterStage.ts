@@ -7,6 +7,11 @@ import type {
     Pose,
     PresenterSignals,
 } from './types.js';
+import {
+    acknowledgeThread,
+    threadNeedsWave,
+    workspaceNeedsWave,
+} from './WaveAck.js';
 
 type StageLayout = 'compact' | 'thoughts';
 
@@ -27,12 +32,6 @@ export class CharacterStage {
     private layout: StageLayout = 'compact';
     private onSelect: ((entity: CharacterEntity) => void) | null = null;
     private onThoughtClick: ((entity: CharacterEntity) => void) | null = null;
-    private onHoverChange:
-        | ((entity: CharacterEntity | null, clientX: number, clientY: number) => void)
-        | null = null;
-    private hoverDelayMs = 220;
-    private hoverTimer: ReturnType<typeof setTimeout> | null = null;
-    private hoveredId: string | null = null;
     private mountToken = 0;
     private order: string[] = [];
     private resizeObserver: ResizeObserver;
@@ -52,17 +51,9 @@ export class CharacterStage {
     setHandlers(handlers: {
         onSelect?: (entity: CharacterEntity) => void;
         onThoughtClick?: (entity: CharacterEntity) => void;
-        onHoverChange?: (
-            entity: CharacterEntity | null,
-            clientX: number,
-            clientY: number,
-        ) => void;
-        hoverDelayMs?: number;
     }) {
         this.onSelect = handlers.onSelect ?? null;
         this.onThoughtClick = handlers.onThoughtClick ?? null;
-        this.onHoverChange = handlers.onHoverChange ?? null;
-        this.hoverDelayMs = handlers.hoverDelayMs ?? 220;
     }
 
     async setCharacters(
@@ -105,9 +96,6 @@ export class CharacterStage {
     destroy() {
         this.mountToken += 1;
         this.resizeObserver.disconnect();
-        if (this.hoverTimer) {
-            clearTimeout(this.hoverTimer);
-        }
         for (const slot of this.slots.values()) {
             slot.presenter.unmount();
             slot.thoughtEl?.remove();
@@ -192,9 +180,13 @@ export class CharacterStage {
 
     private syncActivity(slot: Slot) {
         const activity = slot.entity.activity ?? 'idle';
+        const needsWave = slot.entity.kind === 'workspace'
+            ? workspaceNeedsWave(slot.entity.id)
+            : threadNeedsWave(slot.entity.id);
         slot.signals = {
             ...slot.signals,
             activity,
+            needsWave,
             threadCounts: slot.entity.threadCounts,
         };
         slot.presenter.update(slot.signals);
@@ -225,33 +217,25 @@ export class CharacterStage {
     }
 
     private bindSlotEvents(slot: Slot) {
-        slot.host.addEventListener('pointerenter', (event) => {
-            slot.signals = { ...slot.signals, hover: true };
+        slot.host.addEventListener('pointerenter', () => {
+            slot.signals = {
+                ...slot.signals,
+                hover: true,
+            };
             slot.presenter.update(slot.signals);
-            this.hoveredId = slot.entity.id;
-            if (this.hoverTimer) {
-                clearTimeout(this.hoverTimer);
-            }
-            this.hoverTimer = setTimeout(() => {
-                if (this.hoveredId !== slot.entity.id) {
-                    return;
-                }
-                this.onHoverChange?.(slot.entity, event.clientX, event.clientY);
-            }, this.hoverDelayMs);
         });
         slot.host.addEventListener('pointerleave', () => {
-            slot.signals = { ...slot.signals, hover: false };
+            slot.signals = {
+                ...slot.signals,
+                hover: false,
+            };
             slot.presenter.update(slot.signals);
-            if (this.hoveredId === slot.entity.id) {
-                this.hoveredId = null;
-            }
-            if (this.hoverTimer) {
-                clearTimeout(this.hoverTimer);
-                this.hoverTimer = null;
-            }
-            this.onHoverChange?.(null, 0, 0);
         });
         slot.host.addEventListener('click', () => {
+            if (slot.entity.kind === 'thread') {
+                acknowledgeThread(slot.entity.id);
+                this.syncActivity(slot);
+            }
             this.onSelect?.(slot.entity);
         });
     }

@@ -17,8 +17,11 @@
         </header>
         <div class="stage-region">
             <CharacterSummaryTip
-                :visible="hover.visible.value"
-                :summary="hover.summary.value"
+                :visible="panel.visible.value"
+                :summary="panel.summary.value"
+                :feed="panel.feed.value"
+                action-label="Open"
+                @action="onPanelAction"
             />
             <div
                 ref="scrollEl"
@@ -42,10 +45,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { CharacterStage } from '../characters/CharacterStage.js';
-import type { FacePersonality } from '../characters/types.js';
+import type { CharacterEntity, FacePersonality } from '../characters/types.js';
 import CharacterSummaryTip from '../components/CharacterSummaryTip.vue';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
 import ThreadFinderPanel from '../components/ThreadFinderPanel.vue';
+import { noteThreadActivity } from '../characters/WaveAck.js';
 import { useHoverInfo } from '../composables/useHoverInfo.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
 
@@ -64,7 +68,8 @@ const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
 const finderOpen = ref(false);
 const personality = ref<FacePersonality | null>(null);
-const hover = useHoverInfo();
+const panel = useHoverInfo();
+const selected = ref<CharacterEntity | null>(null);
 let stage: CharacterStage | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -77,13 +82,14 @@ onMounted(async () => {
     await setupStage();
     pollTimer = setInterval(() => {
         void refresh(false);
-    }, 5000);
+    }, 1000);
 });
 
 watch(
     () => props.workspaceId,
     async () => {
-        hover.hide();
+        panel.hide();
+        selected.value = null;
         await refresh();
     },
 );
@@ -115,23 +121,19 @@ async function setupStage() {
     setParallaxScroll(0);
     stage = new CharacterStage(stageEl.value);
     stage.setHandlers({
-        hoverDelayMs: 220,
         onSelect(entity) {
-            void openThread(entity.id);
-        },
-        onHoverChange(entity) {
-            if (!entity) {
-                hover.hide();
-                return;
-            }
-            void hover.showWorkspace(
-                props.workspaceId,
-                props.workspacePath,
-                props.workspaceLabel,
-            );
+            selected.value = entity;
+            void panel.showThread(entity.id, entity.label);
         },
     });
     await refresh();
+}
+
+function onPanelAction() {
+    if (!selected.value) {
+        return;
+    }
+    void openThread(selected.value.id);
 }
 
 async function refresh(showLoading = true) {
@@ -145,6 +147,9 @@ async function refresh(showLoading = true) {
         personality.value = await window.agentController.getPersonality(props.workspaceId);
     }
     const listed = await window.agentController.listThreads(props.workspaceId);
+    for (const thread of listed) {
+        noteThreadActivity(thread.id, props.workspaceId, thread.activity);
+    }
     const characters = listed.map((thread) => ({
         entity: {
             id: thread.id,

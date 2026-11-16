@@ -99,6 +99,13 @@ input:focus-visible {
     margin-top: 10px;
 }
 
+.goblin-presenter.is-hover .goblin-sprite {
+    filter:
+        drop-shadow(0 0 1px rgba(61, 180, 255, 0.95))
+        drop-shadow(0 0 3px rgba(61, 180, 255, 0.7))
+        drop-shadow(0 0 7px rgba(61, 180, 255, 0.35));
+}
+
 .goblin-presenter.is-hover .cube-label {
     color: var(--accent);
 }

@@ -32,6 +32,7 @@ export type Pose = {
 export type PresenterSignals = {
     hover?: boolean;
     selected?: boolean;
+    needsWave?: boolean;
     activity?: CharacterActivity;
     threadCounts?: ThreadCounts;
 };

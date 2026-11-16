@@ -95,6 +95,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let countsEl: HTMLElement | null = null;
     let activity: CharacterActivity = 'idle';
     let hovering = false;
+    let needsWave = false;
     let clip: SpriteClip = goblinSheet.clips.idle;
     let playingId: GoblinClipId | null = null;
     let mode: 'loop' | 'ping-pong' | 'hold-end' = 'loop';
@@ -105,7 +106,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let lastTs = 0;
 
     function currentClipId(): GoblinClipId {
-        if (hovering && activity === 'idle') {
+        if (needsWave && activity === 'idle') {
             return 'wave';
         }
         return activityClip(activity);
@@ -215,6 +216,9 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         update(signals: PresenterSignals) {
             if (!root) {
                 return;
+            }
+            if ('needsWave' in signals) {
+                needsWave = Boolean(signals.needsWave);
             }
             if (signals.activity) {
                 activity = signals.activity;
