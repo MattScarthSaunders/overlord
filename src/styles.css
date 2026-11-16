@@ -1,0 +1,561 @@
+:root {
+    --bg: #f7f4ef;
+    --ink: #1f1a17;
+    --mute: #6b625a;
+    --line: #ddd4c8;
+    --accent: #2f6f5e;
+    --panel: #fffdf9;
+    --shadow: 0 10px 30px rgba(31, 26, 23, 0.08);
+    font-family: 'Avenir Next', 'Segoe UI', sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+    margin: 0;
+    min-height: 100%;
+    height: 100%;
+}
+
+button {
+    font: inherit;
+    cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.character-stage {
+    position: relative;
+    width: 100%;
+    min-height: 480px;
+}
+
+.character-slot {
+    position: absolute;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    width: 140px;
+    transition: transform 160ms ease;
+}
+
+.cube-presenter,
+.goblin-presenter,
+.face-presenter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.goblin-sprite {
+    width: 64px;
+    height: 64px;
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    transform: scale(2);
+    transform-origin: center bottom;
+    margin-bottom: 32px;
+}
+
+.goblin-presenter.is-hover .cube-label {
+    color: var(--accent);
+}
+
+.goblin-presenter.pose-sleeping {
+    opacity: 0.82;
+}
+
+.cube-svg {
+    width: 112px;
+    height: 124px;
+    overflow: visible;
+}
+
+.cube-part {
+    stroke: #1a1a1a;
+    stroke-width: 2.4;
+    stroke-linejoin: round;
+}
+
+.cube-ear-inner {
+    fill: #f4a7bc;
+    stroke: #1a1a1a;
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+.cube-blush {
+    fill: #f4a7bc;
+    opacity: 0.55;
+}
+
+.cube-eye {
+    fill: #1a1a1a;
+}
+
+.cube-eye-glint {
+    fill: #fff;
+}
+
+.cube-eye-happy,
+.cube-eye-sleep {
+    fill: none;
+    stroke: #1a1a1a;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+}
+
+.cube-mouth-snore {
+    fill: #1a1a1a;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.cube-eyes-happy,
+.cube-eyes-sleep {
+    opacity: 0;
+}
+
+.cube-think-dots,
+.cube-sleep-zs {
+    opacity: 0;
+}
+
+.cube-sleep-zs text,
+.cube-think-dots circle {
+    fill: var(--mute);
+}
+
+.cube-label,
+.face-label {
+    max-width: 140px;
+    text-align: center;
+    font-size: 0.85rem;
+    line-height: 1.25;
+    color: var(--ink);
+}
+
+.cube-counts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    max-width: 148px;
+    margin-top: 4px;
+}
+
+.cube-count {
+    font-size: 0.68rem;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    color: var(--mute);
+}
+
+.cube-count.is-active {
+    color: #2f6b1f;
+}
+
+.cube-count.is-thinking {
+    color: #8a5a16;
+}
+
+.cube-count.is-idle {
+    color: var(--mute);
+}
+
+.cube-count.is-sleeping {
+    color: #8a8490;
+}
+
+.cube-presenter.is-hover .cube-label,
+.face-presenter.is-hover .face-label {
+    color: var(--accent);
+}
+
+.cube-arm,
+.cube-leg,
+.cube-head,
+.cube-body,
+.cube-face {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 220ms ease;
+}
+
+.cube-arm-left,
+.cube-arm-right {
+    transform-origin: 50% 0%;
+}
+
+.cube-leg-left,
+.cube-leg-right {
+    transform-origin: 50% 0%;
+}
+
+.pose-idle .cube-arm,
+.pose-idle .cube-leg,
+.pose-sleeping .cube-arm,
+.pose-sleeping .cube-leg {
+    display: none;
+}
+
+.cube-presenter.is-hover.pose-idle:not(.pose-sleeping)[data-gesture='dance'] .cube-arm,
+.cube-presenter.is-hover.pose-idle:not(.pose-sleeping)[data-gesture='dance'] .cube-leg,
+.cube-presenter.is-hover.pose-idle:not(.pose-sleeping)[data-gesture='wave'] .cube-arm {
+    display: revert;
+}
+
+.pose-thinking .cube-head {
+    animation: cube-think-head 2.4s ease-in-out infinite;
+}
+
+.pose-thinking .cube-arm-right {
+    transform: rotate(-118deg) translate(2px, 2px);
+}
+
+.pose-thinking .cube-arm-left {
+    transform: rotate(18deg);
+}
+
+.pose-thinking .cube-think-dots {
+    opacity: 1;
+    animation: cube-think 1.2s ease-in-out infinite;
+}
+
+.pose-active .cube-body {
+    animation: cube-active-body 0.9s ease-in-out infinite;
+}
+
+.pose-active .cube-arm-left {
+    animation: cube-active-arm-left 0.55s ease-in-out infinite;
+}
+
+.pose-active .cube-arm-right {
+    animation: cube-active-arm-right 0.55s ease-in-out infinite;
+}
+
+.pose-active .cube-leg-left {
+    transform: rotate(6deg);
+}
+
+.pose-active .cube-leg-right {
+    transform: rotate(-8deg);
+}
+
+.cube-presenter.is-hover.pose-active .cube-body,
+.cube-presenter.is-hover.pose-active .cube-arm-left,
+.cube-presenter.is-hover.pose-active .cube-arm-right,
+.cube-presenter.is-hover.pose-thinking .cube-head {
+    animation: none;
+}
+
+.pose-sleeping {
+    opacity: 0.78;
+}
+
+.pose-sleeping .cube-head {
+    transform: rotate(-22deg) translate(-2px, 2px);
+}
+
+.pose-sleeping .cube-eyes-open {
+    opacity: 0;
+}
+
+.pose-sleeping .cube-eyes-sleep {
+    opacity: 1;
+}
+
+.pose-sleeping .cube-mouth-snore {
+    opacity: 1;
+    animation: cube-snore 1.1s ease-in-out infinite;
+}
+
+.pose-sleeping .cube-sleep-zs {
+    opacity: 1;
+    animation: cube-sleep 2s ease-in-out infinite;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='wave'] .cube-leg {
+    display: none;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='wave'] .cube-arm-right {
+    animation: cube-wave 0.55s ease-in-out infinite;
+    transform-origin: 50% 0%;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='wave'] .cube-arm-left {
+    transform: rotate(12deg);
+    transform-origin: 50% 0%;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='dance'] .cube-figure {
+    animation: cube-dance 1.6s ease-in-out infinite;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='dance'] .cube-eyes-open,
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='dance'] .cube-eyes-sleep {
+    opacity: 0;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='dance'] .cube-eyes-happy {
+    opacity: 1;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='dance'] .cube-mouth-snore {
+    opacity: 0;
+    animation: none;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='dance'] .cube-leg-left {
+    animation: cube-dance-leg-left 1.6s ease-in-out infinite;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='dance'] .cube-leg-right {
+    animation: cube-dance-leg-right 1.6s ease-in-out infinite;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='dance'] .cube-arm-left {
+    animation: cube-dance-arm-left 1.6s ease-in-out infinite;
+    transform-origin: 50% 0%;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='dance'] .cube-arm-right {
+    animation: cube-dance-arm-right 1.6s ease-in-out infinite;
+    transform-origin: 50% 0%;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='bow'] .cube-arm,
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='bow'] .cube-leg {
+    display: none;
+}
+
+.cube-presenter.is-hover:not(.pose-sleeping)[data-gesture='bow'] .cube-head {
+    animation: cube-bow 0.9s ease-in-out infinite;
+    transform-origin: 50% 100%;
+}
+
+@keyframes cube-wave {
+    0%,
+    100% {
+        transform: rotate(-25deg);
+    }
+    50% {
+        transform: rotate(-125deg);
+    }
+}
+
+@keyframes cube-dance {
+    0%,
+    25% {
+        transform: translate(56px, 68px) rotate(-8deg);
+    }
+    12.5%,
+    37.5% {
+        transform: translate(56px, 61px) rotate(-8deg);
+    }
+    50%,
+    75%,
+    100% {
+        transform: translate(64px, 68px) rotate(8deg);
+    }
+    62.5%,
+    87.5% {
+        transform: translate(64px, 61px) rotate(8deg);
+    }
+}
+
+@keyframes cube-dance-leg-left {
+    0%,
+    37.5% {
+        transform: rotate(0deg) translate(0, 0);
+    }
+    50%,
+    87.5%,
+    100% {
+        transform: rotate(-55deg) translate(-4px, 2px);
+    }
+}
+
+@keyframes cube-dance-leg-right {
+    0%,
+    37.5% {
+        transform: rotate(55deg) translate(4px, 2px);
+    }
+    50%,
+    87.5%,
+    100% {
+        transform: rotate(0deg) translate(0, 0);
+    }
+}
+
+@keyframes cube-dance-arm-left {
+    0%,
+    25%,
+    50%,
+    75%,
+    100% {
+        transform: rotate(105deg);
+    }
+    12.5%,
+    37.5%,
+    62.5%,
+    87.5% {
+        transform: rotate(95deg);
+    }
+}
+
+@keyframes cube-dance-arm-right {
+    0%,
+    25%,
+    50%,
+    75%,
+    100% {
+        transform: rotate(-105deg);
+    }
+    12.5%,
+    37.5%,
+    62.5%,
+    87.5% {
+        transform: rotate(-95deg);
+    }
+}
+
+@keyframes cube-bow {
+    0%,
+    100% {
+        transform: rotate(0deg) translate(0, 0);
+    }
+    40%,
+    60% {
+        transform: rotate(22deg) translate(4px, 6px);
+    }
+}
+
+@keyframes cube-think {
+    0%,
+    100% {
+        opacity: 0.35;
+        transform: translateY(0);
+    }
+    50% {
+        opacity: 1;
+        transform: translateY(-3px);
+    }
+}
+
+@keyframes cube-think-head {
+    0%,
+    100% {
+        transform: rotate(8deg) translate(2px, -2px);
+    }
+    50% {
+        transform: rotate(12deg) translate(3px, -3px);
+    }
+}
+
+@keyframes cube-active-body {
+    0%,
+    100% {
+        transform: rotate(-4deg) translateY(0);
+    }
+    50% {
+        transform: rotate(3deg) translateY(-1px);
+    }
+}
+
+@keyframes cube-active-arm-left {
+    0%,
+    100% {
+        transform: rotate(28deg);
+    }
+    50% {
+        transform: rotate(58deg);
+    }
+}
+
+@keyframes cube-active-arm-right {
+    0%,
+    100% {
+        transform: rotate(-58deg);
+    }
+    50% {
+        transform: rotate(-28deg);
+    }
+}
+
+@keyframes cube-sleep {
+    0%,
+    100% {
+        opacity: 0.4;
+        transform: translate(0, 0);
+    }
+    50% {
+        opacity: 1;
+        transform: translate(2px, -4px);
+    }
+}
+
+@keyframes cube-snore {
+    0%,
+    100% {
+        transform: scale(1, 0.75);
+    }
+    50% {
+        transform: scale(1.35, 1.45);
+    }
+}
+
+.face-svg {
+    width: 108px;
+    height: 108px;
+    overflow: visible;
+    transition: transform 180ms ease;
+    filter: drop-shadow(0 8px 14px rgba(31, 26, 23, 0.12));
+}
+
+.face-eye,
+.face-mouth {
+    fill: #1f1a17;
+    stroke: #1f1a17;
+}
+
+.thought-text {
+    position: absolute;
+    z-index: 2;
+    width: 220px;
+    max-width: 220px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 0;
+    background: rgba(255, 253, 249, 0.72);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+}
+
+.thought-text:hover {
+    background: rgba(255, 253, 249, 0.9);
+}
+
+.thought-text.is-thinking {
+    font-style: italic;
+    color: var(--mute);
+}

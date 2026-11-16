@@ -1,0 +1,77 @@
+export type ThreadActivity = 'idle' | 'thinking' | 'active' | 'sleeping';
+
+export type ThreadCounts = {
+    active: number;
+    thinking: number;
+    idle: number;
+    sleeping: number;
+};
+
+export type WorkspaceSummary = {
+    id: string;
+    path: string;
+    name: string;
+    provider: 'cursor';
+    threadCounts: ThreadCounts;
+};
+
+export type WorkspaceCatalogEntry = Omit<WorkspaceSummary, 'threadCounts'> & {
+    threadCount: number;
+    open: boolean;
+};
+
+export type ThreadSummary = {
+    id: string;
+    workspaceId: string;
+    name: string;
+    thought: string | null;
+    busy: boolean;
+    activity: ThreadActivity;
+    updatedAt: number | null;
+};
+
+export type ThreadPresence = ThreadSummary & {
+    present: boolean;
+};
+
+export type ChatMessage = {
+    id: string;
+    role: 'user' | 'assistant';
+    text: string;
+    createdAt: number;
+};
+
+export type Personality = {
+    id: string;
+    name: string;
+    traits: string[];
+    blurb: string;
+    faceVariant: number;
+};
+
+export type AppSettings = {
+    cursorUserDir: string | null;
+    cursorApiKey: string | null;
+};
+
+export type AgentControllerApi = {
+    listWorkspaces: () => Promise<WorkspaceSummary[]>;
+    listCatalogWorkspaces: () => Promise<WorkspaceCatalogEntry[]>;
+    listThreads: (workspaceId: string) => Promise<ThreadSummary[]>;
+    getThreadThought: (
+        threadId: string,
+        workspacePath: string,
+    ) => Promise<string | null>;
+    getPersonality: (workspaceId: string) => Promise<Personality>;
+    getPersonalities: (
+        workspaceIds: string[],
+    ) => Promise<Record<string, Personality>>;
+    regeneratePersonality: (workspaceId: string) => Promise<Personality>;
+    closeThread: (threadId: string) => Promise<void>;
+    reopenThread: (threadId: string) => Promise<void>;
+    listWorkspaceThreads: (workspaceId: string) => Promise<ThreadPresence[]>;
+    openWorkspace: (workspacePath: string) => Promise<void>;
+    openThread: (threadId: string, workspacePath: string) => Promise<void>;
+    getSettings: () => Promise<AppSettings>;
+    saveSettings: (settings: AppSettings) => Promise<AppSettings>;
+};

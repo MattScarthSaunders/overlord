@@ -1,0 +1,998 @@
+import { createHash } from 'node:crypto';
+import { execFile, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import type { ChatMessage, WorkspaceCatalogEntry } from '../Api.js';
+import { openReadonlyDb, readKv, type SqliteDb } from './SqliteRead.js';
+import type {
+    AgentAdapter,
+    ThreadActivity,
+    ThreadRecord,
+    WorkspaceRecord,
+} from './types.js';
+
+const execFileAsync = promisify(execFile);
+const focusExtensionId = 'agent-controller.agent-controller-focus';
+const focusRequestPath = path.join(os.homedir(), '.agent-controller', 'focus-request.json');
+const editorApps = ['Visual Studio Code', 'Cursor'] as const;
+const dayMs = 24 * 60 * 60 * 1000;
+const activeWindowMs = 15_000;
+
+type ComposerEntry = {
+    composerId: string;
+    name?: string;
+    createdAt?: number;
+    lastUpdatedAt?: number;
+    isArchived?: boolean;
+    isDraft?: boolean;
+};
+
+type ComposerDataFile = {
+    allComposers?: ComposerEntry[];
+    selectedComposerIds?: string[];
+};
+
+type BubbleJson = {
+    type?: number;
+    text?: string;
+    rawText?: string;
+    createdAt?: number | string;
+};
+
+export class CursorAdapter implements AgentAdapter {
+
+    private focusExtensionReady = false;
+    private shellPidCache = new Map<string, { pid: number; expiresAt: number }>();
+
+    constructor(private cursorUserDir: string | null = null) {}
+
+    setUserDir(cursorUserDir: string | null) {
+        this.cursorUserDir = cursorUserDir;
+    }
+
+    async listWorkspaces(): Promise<WorkspaceRecord[]> {
+        const workspaces: WorkspaceRecord[] = [];
+        for (const folderPath of this.readOpenFolderPaths()) {
+            workspaces.push(this.workspaceFromPath(folderPath));
+        }
+        workspaces.sort((a, b) => a.name.localeCompare(b.name));
+        return workspaces;
+    }
+
+    async listCatalogWorkspaces(): Promise<WorkspaceCatalogEntry[]> {
+        const openPaths = new Set(this.readOpenFolderPaths());
+        const byPath = new Map<string, WorkspaceRecord>();
+        for (const workspace of this.workspaceIndex().values()) {
+            byPath.set(workspace.path, this.workspaceFromPath(workspace.path));
+        }
+        for (const folderPath of this.readChatWorkspacePaths()) {
+            if (!byPath.has(folderPath)) {
+                byPath.set(folderPath, this.workspaceFromPath(folderPath));
+            }
+        }
+        for (const folderPath of openPaths) {
+            if (!byPath.has(folderPath)) {
+                byPath.set(folderPath, this.workspaceFromPath(folderPath));
+            }
+        }
+        const catalog: WorkspaceCatalogEntry[] = [];
+        for (const workspace of byPath.values()) {
+            catalog.push({
+                ...workspace,
+                threadCount: this.countThreads(workspace.path, workspace.id),
+                open: openPaths.has(workspace.path),
+            });
+        }
+        catalog.sort((a, b) => a.name.localeCompare(b.name));
+        return catalog;
+    }
+
+    async listThreads(workspaceId: string): Promise<ThreadRecord[]> {
+        const folderPath = this.resolveWorkspacePath(workspaceId);
+        if (folderPath) {
+            const chatThreads = this.readChatThreads(folderPath, workspaceId);
+            if (chatThreads.length) {
+                chatThreads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+                return chatThreads;
+            }
+            const cursorWorkspace = this.workspaceIndex().get(folderPath);
+            if (cursorWorkspace) {
+                const composerThreads = this.readComposerThreads(
+                    cursorWorkspace.id,
+                    workspaceId,
+                );
+                composerThreads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+                return composerThreads;
+            }
+            return [];
+        }
+        const composerThreads = this.readComposerThreads(workspaceId, workspaceId);
+        composerThreads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+        return composerThreads;
+    }
+
+    async getThreadThought(
+        threadId: string,
+        workspacePath: string,
+    ): Promise<string | null> {
+        const fromTranscript = this.readTranscriptThought(workspacePath, threadId);
+        if (fromTranscript) {
+            return fromTranscript;
+        }
+        const globalDbPath = path.join(this.userDir(), 'globalStorage', 'state.vscdb');
+        if (!fs.existsSync(globalDbPath)) {
+            return null;
+        }
+        const globalDb = openReadonlyDb(globalDbPath);
+        try {
+            return this.readLastThought(globalDb, threadId);
+        } finally {
+            globalDb.close();
+        }
+    }
+
+    async openWorkspace(workspacePath: string): Promise<void> {
+        if (process.platform === 'darwin') {
+            for (const app of editorApps) {
+                try {
+                    await execFileAsync('open', ['-a', app, workspacePath]);
+                    return;
+                } catch {
+                    continue;
+                }
+            }
+        }
+        for (const cli of ['code', 'cursor']) {
+            try {
+                await execFileAsync(cli, ['-r', workspacePath]);
+                return;
+            } catch {
+                continue;
+            }
+        }
+    }
+
+    async openThread(threadId: string, workspacePath: string): Promise<void> {
+        this.ensureFocusExtension();
+        const shellPidPromise = this.findShellPidForThread(threadId).then((shellPid) => {
+            if (shellPid) {
+                this.writeFocusRequest(shellPid, threadId);
+            }
+            return shellPid;
+        });
+        await Promise.all([
+            this.openWorkspace(workspacePath),
+            shellPidPromise,
+        ]);
+        const shellPid = await shellPidPromise;
+        if (shellPid) {
+            this.writeFocusRequest(shellPid, threadId);
+        }
+    }
+
+    async listMessages(threadId: string): Promise<ChatMessage[]> {
+        const fromTranscript = this.readTranscriptMessages(threadId);
+        if (fromTranscript.length) {
+            return fromTranscript;
+        }
+        const globalDbPath = path.join(this.userDir(), 'globalStorage', 'state.vscdb');
+        if (!fs.existsSync(globalDbPath)) {
+            return [];
+        }
+        const globalDb = openReadonlyDb(globalDbPath);
+        try {
+            return this.readBubbleMessages(globalDb, threadId);
+        } finally {
+            globalDb.close();
+        }
+    }
+
+    private userDir(): string {
+        if (this.cursorUserDir) {
+            return this.cursorUserDir;
+        }
+        return path.join(
+            os.homedir(),
+            'Library',
+            'Application Support',
+            'Cursor',
+            'User',
+        );
+    }
+
+    private codeUserDir(): string {
+        return path.join(
+            os.homedir(),
+            'Library',
+            'Application Support',
+            'Code',
+            'User',
+        );
+    }
+
+    private workspaceIndex(): Map<string, WorkspaceRecord> {
+        const storageRoot = path.join(this.userDir(), 'workspaceStorage');
+        const byPath = new Map<string, WorkspaceRecord>();
+        if (!fs.existsSync(storageRoot)) {
+            return byPath;
+        }
+        for (const entry of fs.readdirSync(storageRoot, { withFileTypes: true })) {
+            if (!entry.isDirectory()) {
+                continue;
+            }
+            const workspaceId = entry.name;
+            const folderPath = this.readWorkspaceFolder(
+                path.join(storageRoot, workspaceId, 'workspace.json'),
+            );
+            if (!folderPath || !fs.existsSync(folderPath)) {
+                continue;
+            }
+            if (byPath.has(folderPath)) {
+                continue;
+            }
+            byPath.set(folderPath, {
+                id: workspaceId,
+                path: folderPath,
+                name: path.basename(folderPath),
+                provider: 'cursor',
+            });
+        }
+        return byPath;
+    }
+
+    private readOpenFolderPaths(): string[] {
+        const paths: string[] = [];
+        const seen = new Set<string>();
+        for (const userDir of [this.codeUserDir(), this.userDir()]) {
+            for (const folderPath of this.readOpenedWindowFolders(userDir)) {
+                if (seen.has(folderPath) || !fs.existsSync(folderPath)) {
+                    continue;
+                }
+                seen.add(folderPath);
+                paths.push(folderPath);
+            }
+        }
+        return paths;
+    }
+
+    private readOpenedWindowFolders(userDir: string): string[] {
+        const storagePath = path.join(userDir, 'globalStorage', 'storage.json');
+        if (!fs.existsSync(storagePath)) {
+            return [];
+        }
+        const raw = fs.readFileSync(storagePath, 'utf8');
+        const parsed = JSON.parse(raw) as {
+            windowsState?: {
+                openedWindows?: Array<{ folder?: string }>;
+                lastActiveWindow?: { folder?: string };
+            };
+        };
+        const folders: string[] = [];
+        const seen = new Set<string>();
+        const windows = [
+            ...(parsed.windowsState?.openedWindows ?? []),
+            parsed.windowsState?.lastActiveWindow,
+        ];
+        for (const window of windows) {
+            if (!window?.folder) {
+                continue;
+            }
+            const folderPath = this.uriToPath(window.folder);
+            if (seen.has(folderPath)) {
+                continue;
+            }
+            seen.add(folderPath);
+            folders.push(folderPath);
+        }
+        return folders;
+    }
+
+    private uriToPath(uri: string): string {
+        return decodeURIComponent(uri.replace(/^file:\/\//, ''));
+    }
+
+    private pathId(folderPath: string): string {
+        return createHash('md5').update(folderPath).digest('hex');
+    }
+
+    private workspaceFromPath(folderPath: string): WorkspaceRecord {
+        return {
+            id: this.pathId(folderPath),
+            path: folderPath,
+            name: path.basename(folderPath),
+            provider: 'cursor',
+        };
+    }
+
+    private resolveWorkspacePath(workspaceId: string): string | null {
+        for (const folderPath of this.readOpenFolderPaths()) {
+            if (this.pathId(folderPath) === workspaceId) {
+                return folderPath;
+            }
+        }
+        for (const [folderPath, workspace] of this.workspaceIndex()) {
+            if (workspace.id === workspaceId || this.pathId(folderPath) === workspaceId) {
+                return folderPath;
+            }
+        }
+        const chatsRoot = path.join(os.homedir(), '.cursor', 'chats', workspaceId);
+        if (!fs.existsSync(chatsRoot)) {
+            return null;
+        }
+        for (const entry of fs.readdirSync(chatsRoot, { withFileTypes: true })) {
+            if (!entry.isDirectory()) {
+                continue;
+            }
+            const metaPath = path.join(chatsRoot, entry.name, 'meta.json');
+            if (!fs.existsSync(metaPath)) {
+                continue;
+            }
+            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { cwd?: string };
+            if (meta.cwd) {
+                return meta.cwd;
+            }
+        }
+        return null;
+    }
+
+    private chatsRoot(folderPath: string): string {
+        return path.join(os.homedir(), '.cursor', 'chats', this.pathId(folderPath));
+    }
+
+    private projectRoot(folderPath: string): string {
+        const encoded = folderPath.replace(/^\//, '').replaceAll('/', '-');
+        return path.join(os.homedir(), '.cursor', 'projects', encoded);
+    }
+
+    private readChatWorkspacePaths(): string[] {
+        const chatsRoot = path.join(os.homedir(), '.cursor', 'chats');
+        if (!fs.existsSync(chatsRoot)) {
+            return [];
+        }
+        const paths: string[] = [];
+        const seen = new Set<string>();
+        for (const entry of fs.readdirSync(chatsRoot, { withFileTypes: true })) {
+            if (!entry.isDirectory()) {
+                continue;
+            }
+            const hashDir = path.join(chatsRoot, entry.name);
+            for (const chat of fs.readdirSync(hashDir, { withFileTypes: true })) {
+                if (!chat.isDirectory()) {
+                    continue;
+                }
+                const metaPath = path.join(hashDir, chat.name, 'meta.json');
+                if (!fs.existsSync(metaPath)) {
+                    continue;
+                }
+                const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { cwd?: string };
+                if (!meta.cwd || seen.has(meta.cwd) || !fs.existsSync(meta.cwd)) {
+                    continue;
+                }
+                seen.add(meta.cwd);
+                paths.push(meta.cwd);
+                break;
+            }
+        }
+        return paths;
+    }
+
+    private countThreads(folderPath: string, _workspaceId: string): number {
+        const root = this.chatsRoot(folderPath);
+        if (!fs.existsSync(root)) {
+            return 0;
+        }
+        let count = 0;
+        for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+            if (!entry.isDirectory()) {
+                continue;
+            }
+            const metaPath = path.join(root, entry.name, 'meta.json');
+            if (!fs.existsSync(metaPath)) {
+                continue;
+            }
+            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as {
+                hasConversation?: boolean;
+            };
+            if (meta.hasConversation === false) {
+                continue;
+            }
+            count += 1;
+        }
+        return count;
+    }
+
+    private readChatThreads(folderPath: string, workspaceId: string): ThreadRecord[] {
+        const root = this.chatsRoot(folderPath);
+        if (!fs.existsSync(root)) {
+            return [];
+        }
+        const threads: ThreadRecord[] = [];
+        for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+            if (!entry.isDirectory()) {
+                continue;
+            }
+            const metaPath = path.join(root, entry.name, 'meta.json');
+            if (!fs.existsSync(metaPath)) {
+                continue;
+            }
+            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as {
+                title?: string | null;
+                updatedAtMs?: number;
+                createdAtMs?: number;
+                hasConversation?: boolean;
+            };
+            if (meta.hasConversation === false) {
+                continue;
+            }
+            const updatedAt = meta.updatedAtMs ?? meta.createdAtMs ?? null;
+            const activity = this.threadActivity(folderPath, entry.name, updatedAt);
+            threads.push({
+                id: entry.name,
+                workspaceId,
+                name: meta.title?.trim() || 'Untitled thread',
+                thought: null,
+                busy: activity === 'active' || activity === 'thinking',
+                activity,
+                updatedAt,
+            });
+        }
+        return threads;
+    }
+
+    private threadActivity(
+        folderPath: string,
+        threadId: string,
+        updatedAt: number | null,
+    ): ThreadActivity {
+        const transcriptPath = path.join(
+            this.projectRoot(folderPath),
+            'agent-transcripts',
+            threadId,
+            `${threadId}.jsonl`,
+        );
+        let latestMs = updatedAt ?? 0;
+        if (fs.existsSync(transcriptPath)) {
+            const transcriptMs = fs.statSync(transcriptPath).mtimeMs;
+            latestMs = Math.max(latestMs, transcriptMs);
+            const transcriptAgeMs = Date.now() - transcriptMs;
+            const lastRole = this.readLastTranscriptRole(transcriptPath);
+            if (lastRole === 'assistant' && transcriptAgeMs <= activeWindowMs) {
+                return 'active';
+            }
+            if (lastRole === 'user' && Date.now() - latestMs < dayMs) {
+                return 'thinking';
+            }
+        }
+        if (!latestMs || Date.now() - latestMs >= dayMs) {
+            return 'sleeping';
+        }
+        return 'idle';
+    }
+
+    private readLastTranscriptRole(transcriptPath: string): 'user' | 'assistant' | null {
+        const stat = fs.statSync(transcriptPath);
+        const size = Math.min(stat.size, 48 * 1024);
+        const buffer = Buffer.alloc(size);
+        const fd = fs.openSync(transcriptPath, 'r');
+        fs.readSync(fd, buffer, 0, size, Math.max(0, stat.size - size));
+        fs.closeSync(fd);
+        const lines = buffer.toString('utf8').split('\n');
+        for (let index = lines.length - 1; index >= 0; index -= 1) {
+            const line = lines[index]?.trim();
+            if (!line) {
+                continue;
+            }
+            try {
+                const parsed = JSON.parse(line) as { role?: string };
+                if (parsed.role === 'user' || parsed.role === 'assistant') {
+                    return parsed.role;
+                }
+            } catch {
+                continue;
+            }
+        }
+        return null;
+    }
+
+    private readComposerThreads(cursorWorkspaceId: string, workspaceId: string): ThreadRecord[] {
+        const composers = this.readComposers(cursorWorkspaceId);
+        const globalDbPath = path.join(this.userDir(), 'globalStorage', 'state.vscdb');
+        const hasGlobal = fs.existsSync(globalDbPath);
+        const globalDb = hasGlobal ? openReadonlyDb(globalDbPath) : null;
+        const threads: ThreadRecord[] = [];
+        for (const composer of composers) {
+            if (composer.isArchived || composer.isDraft) {
+                continue;
+            }
+            const name = composer.name
+                || this.readComposerName(globalDb, composer.composerId)
+                || 'Untitled thread';
+            const updatedAt = composer.lastUpdatedAt ?? composer.createdAt ?? null;
+            const activity: ThreadActivity = !updatedAt || Date.now() - updatedAt >= dayMs
+                ? 'sleeping'
+                : 'idle';
+            threads.push({
+                id: composer.composerId,
+                workspaceId,
+                name,
+                thought: null,
+                busy: false,
+                activity,
+                updatedAt,
+            });
+        }
+        globalDb?.close();
+        return threads;
+    }
+
+    private async findShellPidForThread(threadId: string): Promise<number | null> {
+        const cached = this.shellPidCache.get(threadId);
+        if (cached && cached.expiresAt > Date.now() && this.isPidAlive(cached.pid)) {
+            return cached.pid;
+        }
+        const agentPids = await this.listAgentPids();
+        if (!agentPids.length) {
+            return null;
+        }
+        const agentPid = await this.agentPidForThread(threadId, agentPids);
+        if (!agentPid) {
+            return null;
+        }
+        const shellPid = await this.parentPid(agentPid);
+        if (!shellPid) {
+            return null;
+        }
+        this.shellPidCache.set(threadId, {
+            pid: shellPid,
+            expiresAt: Date.now() + 60_000,
+        });
+        return shellPid;
+    }
+
+    private async listAgentPids(): Promise<number[]> {
+        try {
+            const { stdout } = await execFileAsync('ps', ['-ax', '-o', 'pid=,command=']);
+            const pids: number[] = [];
+            for (const line of stdout.split('\n')) {
+                const isAgentLine = line.includes('share/cursor-agent')
+                    || line.includes('/.local/bin/agent ');
+                if (!isAgentLine) {
+                    continue;
+                }
+                const pid = Number(line.trim().split(/\s+/)[0]);
+                if (pid) {
+                    pids.push(pid);
+                }
+            }
+            return pids;
+        } catch {
+            return [];
+        }
+    }
+
+    private async agentPidForThread(
+        threadId: string,
+        agentPids: number[],
+    ): Promise<number | null> {
+        try {
+            const { stdout } = await execFileAsync('lsof', [
+                '-p',
+                agentPids.join(','),
+                '-Fn',
+            ]);
+            let currentPid: number | null = null;
+            for (const line of stdout.split('\n')) {
+                if (line.startsWith('p')) {
+                    currentPid = Number(line.slice(1));
+                    continue;
+                }
+                if (line.startsWith('n') && line.includes(threadId) && currentPid) {
+                    return currentPid;
+                }
+            }
+            return null;
+        } catch {
+            return null;
+        }
+    }
+
+    private async parentPid(pid: number): Promise<number | null> {
+        try {
+            const { stdout } = await execFileAsync('ps', [
+                '-p',
+                String(pid),
+                '-o',
+                'ppid=',
+            ]);
+            const parent = Number(stdout.trim());
+            return parent || null;
+        } catch {
+            return null;
+        }
+    }
+
+    private isPidAlive(pid: number): boolean {
+        try {
+            process.kill(pid, 0);
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    private writeFocusRequest(shellPid: number, threadId: string) {
+        fs.mkdirSync(path.dirname(focusRequestPath), { recursive: true });
+        fs.writeFileSync(
+            focusRequestPath,
+            `${JSON.stringify({
+                shellPid,
+                threadId,
+                ts: Date.now(),
+            })}\n`,
+        );
+    }
+
+    private ensureFocusExtension() {
+        if (this.focusExtensionReady) {
+            return;
+        }
+        const extensionDir = this.focusExtensionDir();
+        if (!fs.existsSync(path.join(extensionDir, 'package.json'))) {
+            this.focusExtensionReady = true;
+            return;
+        }
+        const version = this.focusExtensionVersion(extensionDir);
+        this.mirrorFocusExtension(extensionDir, version, path.join(
+            os.homedir(),
+            '.vscode',
+            'extensions',
+        ));
+        this.mirrorFocusExtension(extensionDir, version, path.join(
+            os.homedir(),
+            '.cursor',
+            'extensions',
+        ));
+        this.focusExtensionReady = true;
+    }
+
+    private mirrorFocusExtension(
+        extensionDir: string,
+        version: string,
+        extensionsRoot: string,
+    ) {
+        if (!fs.existsSync(path.dirname(extensionsRoot))) {
+            return;
+        }
+        fs.mkdirSync(extensionsRoot, { recursive: true });
+        const target = path.join(
+            extensionsRoot,
+            `${focusExtensionId}-${version}`,
+        );
+        fs.mkdirSync(target, { recursive: true });
+        for (const fileName of ['package.json', 'extension.js']) {
+            const from = path.join(extensionDir, fileName);
+            if (!fs.existsSync(from)) {
+                continue;
+            }
+            fs.copyFileSync(from, path.join(target, fileName));
+        }
+    }
+
+    private focusExtensionVersion(extensionDir: string): string {
+        try {
+            const raw = JSON.parse(
+                fs.readFileSync(path.join(extensionDir, 'package.json'), 'utf8'),
+            ) as { version?: string };
+            return raw.version || '0.1.0';
+        } catch {
+            return '0.1.0';
+        }
+    }
+
+    private focusExtensionDir(): string {
+        const here = path.dirname(fileURLToPath(import.meta.url));
+        const candidates = [
+            path.join(process.cwd(), 'extensions', 'agent-controller-focus'),
+            path.join(here, '..', 'extensions', 'agent-controller-focus'),
+            path.join(here, '..', '..', 'extensions', 'agent-controller-focus'),
+        ];
+        for (const candidate of candidates) {
+            if (fs.existsSync(path.join(candidate, 'package.json'))) {
+                return candidate;
+            }
+        }
+        return candidates[0];
+    }
+
+    private readTranscriptThought(folderPath: string, threadId: string): string | null {
+        const transcriptPath = path.join(
+            this.projectRoot(folderPath),
+            'agent-transcripts',
+            threadId,
+            `${threadId}.jsonl`,
+        );
+        if (!fs.existsSync(transcriptPath)) {
+            return null;
+        }
+        const stat = fs.statSync(transcriptPath);
+        const size = Math.min(stat.size, 48 * 1024);
+        const buffer = Buffer.alloc(size);
+        const fd = fs.openSync(transcriptPath, 'r');
+        fs.readSync(fd, buffer, 0, size, Math.max(0, stat.size - size));
+        fs.closeSync(fd);
+        const lines = buffer.toString('utf8').split('\n');
+        for (let index = lines.length - 1; index >= 0; index -= 1) {
+            const line = lines[index]?.trim();
+            if (!line) {
+                continue;
+            }
+            try {
+                const parsed = JSON.parse(line) as {
+                    role?: string;
+                    message?: { content?: Array<{ type?: string; text?: string }> };
+                };
+                if (parsed.role !== 'assistant') {
+                    continue;
+                }
+                const texts: string[] = [];
+                for (const part of parsed.message?.content ?? []) {
+                    if (part.type === 'text' && part.text?.trim()) {
+                        texts.push(part.text.trim());
+                    }
+                }
+                const text = texts.join('\n').trim();
+                if (text) {
+                    return this.clipThought(text);
+                }
+            } catch {
+                continue;
+            }
+        }
+        return null;
+    }
+
+    private readTranscriptMessages(threadId: string): ChatMessage[] {
+        const folderPath = this.findThreadWorkspacePath(threadId);
+        if (!folderPath) {
+            return [];
+        }
+        const transcriptPath = path.join(
+            this.projectRoot(folderPath),
+            'agent-transcripts',
+            threadId,
+            `${threadId}.jsonl`,
+        );
+        if (!fs.existsSync(transcriptPath)) {
+            return [];
+        }
+        return this.parseTranscriptFile(transcriptPath);
+    }
+
+    private findThreadWorkspacePath(threadId: string): string | null {
+        const chatsRoot = path.join(os.homedir(), '.cursor', 'chats');
+        if (!fs.existsSync(chatsRoot)) {
+            return null;
+        }
+        for (const entry of fs.readdirSync(chatsRoot, { withFileTypes: true })) {
+            if (!entry.isDirectory()) {
+                continue;
+            }
+            const metaPath = path.join(chatsRoot, entry.name, threadId, 'meta.json');
+            if (!fs.existsSync(metaPath)) {
+                continue;
+            }
+            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { cwd?: string };
+            if (meta.cwd) {
+                return meta.cwd;
+            }
+        }
+        return null;
+    }
+
+    private readTranscriptFile(folderPath: string, threadId: string): ChatMessage[] {
+        const transcriptPath = path.join(
+            this.projectRoot(folderPath),
+            'agent-transcripts',
+            threadId,
+            `${threadId}.jsonl`,
+        );
+        if (!fs.existsSync(transcriptPath)) {
+            return [];
+        }
+        return this.parseTranscriptFile(transcriptPath);
+    }
+
+    private parseTranscriptFile(transcriptPath: string): ChatMessage[] {
+        const messages: ChatMessage[] = [];
+        const lines = fs.readFileSync(transcriptPath, 'utf8').split('\n');
+        for (const [index, line] of lines.entries()) {
+            if (!line.trim()) {
+                continue;
+            }
+            let parsed: {
+                role?: string;
+                message?: { content?: Array<{ type?: string; text?: string }> };
+            };
+            try {
+                parsed = JSON.parse(line) as typeof parsed;
+            } catch {
+                continue;
+            }
+            if (parsed.role !== 'user' && parsed.role !== 'assistant') {
+                continue;
+            }
+            const parts = parsed.message?.content ?? [];
+            const texts: string[] = [];
+            for (const part of parts) {
+                if (part.type === 'text' && part.text?.trim()) {
+                    texts.push(part.text.trim());
+                }
+            }
+            const text = texts.join('\n').trim();
+            if (!text) {
+                continue;
+            }
+            messages.push({
+                id: `${path.basename(transcriptPath)}-${index}`,
+                role: parsed.role,
+                text,
+                createdAt: index,
+            });
+        }
+        return messages;
+    }
+
+    private readBubbleMessages(globalDb: SqliteDb, threadId: string): ChatMessage[] {
+        const rows = globalDb.all(
+            `SELECT value FROM cursorDiskKV WHERE key LIKE ?`,
+            `bubbleId:${threadId}:%`,
+        );
+        const messages: ChatMessage[] = [];
+        for (const raw of rows) {
+            let bubble: BubbleJson & { bubbleId?: string };
+            try {
+                bubble = JSON.parse(raw) as BubbleJson & { bubbleId?: string };
+            } catch {
+                continue;
+            }
+            if (bubble.type !== 1 && bubble.type !== 2) {
+                continue;
+            }
+            const text = (bubble.text || bubble.rawText || '').trim();
+            if (!text) {
+                continue;
+            }
+            messages.push({
+                id: bubble.bubbleId ?? `${threadId}-${messages.length}`,
+                role: bubble.type === 1 ? 'user' : 'assistant',
+                text,
+                createdAt: this.bubbleTime(bubble.createdAt),
+            });
+        }
+        messages.sort((a, b) => a.createdAt - b.createdAt);
+        return messages;
+    }
+
+    private readWorkspaceFolder(workspaceJsonPath: string): string | null {
+        if (!fs.existsSync(workspaceJsonPath)) {
+            return null;
+        }
+        const raw = fs.readFileSync(workspaceJsonPath, 'utf8');
+        const parsed = JSON.parse(raw) as { folder?: string };
+        if (!parsed.folder) {
+            return null;
+        }
+        return decodeURIComponent(parsed.folder.replace(/^file:\/\//, ''));
+    }
+
+    private readComposers(workspaceId: string): ComposerEntry[] {
+        const dbPath = path.join(
+            this.userDir(),
+            'workspaceStorage',
+            workspaceId,
+            'state.vscdb',
+        );
+        if (!fs.existsSync(dbPath)) {
+            return [];
+        }
+        const db = openReadonlyDb(dbPath);
+        try {
+            const raw = readKv(db, 'ItemTable', 'key', 'value', 'composer.composerData');
+            if (!raw) {
+                return [];
+            }
+            const data = JSON.parse(raw) as ComposerDataFile;
+            if (data.allComposers?.length) {
+                return data.allComposers;
+            }
+            if (data.selectedComposerIds?.length) {
+                return data.selectedComposerIds.map((composerId) => ({ composerId }));
+            }
+            return [];
+        } finally {
+            db.close();
+        }
+    }
+
+    private readComposerName(globalDb: SqliteDb | null, composerId: string): string | null {
+        if (!globalDb) {
+            return null;
+        }
+        const raw = readKv(
+            globalDb,
+            'cursorDiskKV',
+            'key',
+            'value',
+            `composerData:${composerId}`,
+        );
+        if (!raw) {
+            return null;
+        }
+        const data = JSON.parse(raw) as { name?: string; text?: string };
+        if (data.name) {
+            return data.name;
+        }
+        if (data.text?.trim()) {
+            return data.text.trim().slice(0, 60);
+        }
+        return null;
+    }
+
+    private readLastThought(globalDb: SqliteDb, composerId: string): string | null {
+        const rows = globalDb.all(
+            `SELECT value FROM cursorDiskKV WHERE key LIKE ?`,
+            `bubbleId:${composerId}:%`,
+        );
+        let bestText: string | null = null;
+        let bestTime = -1;
+        for (const raw of rows) {
+            let bubble: BubbleJson;
+            try {
+                bubble = JSON.parse(raw) as BubbleJson;
+            } catch {
+                continue;
+            }
+            if (bubble.type !== 2) {
+                continue;
+            }
+            const text = (bubble.text || bubble.rawText || '').trim();
+            if (!text) {
+                continue;
+            }
+            const createdAt = this.bubbleTime(bubble.createdAt);
+            if (createdAt >= bestTime) {
+                bestTime = createdAt;
+                bestText = text;
+            }
+        }
+        if (!bestText) {
+            return null;
+        }
+        return this.clipThought(bestText);
+    }
+
+    private clipThought(text: string): string {
+        const flat = text.replace(/\s+/g, ' ').trim();
+        if (flat.length <= 120) {
+            return flat;
+        }
+        return `${flat.slice(0, 117)}...`;
+    }
+
+    private bubbleTime(createdAt: number | string | undefined): number {
+        if (typeof createdAt === 'number') {
+            return createdAt;
+        }
+        if (typeof createdAt === 'string') {
+            const parsed = Date.parse(createdAt);
+            if (!Number.isNaN(parsed)) {
+                return parsed;
+            }
+        }
+        return 0;
+    }
+
+}
