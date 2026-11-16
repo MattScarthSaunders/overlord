@@ -78,7 +78,7 @@ input:focus-visible {
     background-repeat: no-repeat;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
-    transform: scale(2);
+    transform: scale(2.5);
     transform-origin: center bottom;
 }
 
@@ -92,11 +92,11 @@ input:focus-visible {
 }
 
 .goblin-presenter .cube-label {
-    margin-top: 8px;
+    margin-top: -10px;
 }
 
 .goblin-presenter .cube-counts {
-    margin-top: 28px;
+    margin-top: 10px;
 }
 
 .goblin-presenter.is-hover .cube-label {

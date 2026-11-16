@@ -69,14 +69,14 @@ function truncate(text: string | null): string {
 
 <style scoped>
 .summary-tip {
-    position: fixed;
+    position: absolute;
     z-index: 40;
     left: 50%;
-    top: 88px;
+    top: 12px;
     transform: translateX(-50%);
-    max-width: min(520px, calc(100vw - 48px));
+    max-width: min(520px, 100%);
     width: max-content;
-    min-width: 280px;
+    min-width: min(280px, 100%);
     padding: 12px 14px;
     border: 1px solid var(--line);
     background: var(--panel);

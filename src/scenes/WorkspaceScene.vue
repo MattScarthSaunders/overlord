@@ -1,20 +1,22 @@
 <template>
     <section class="scene">
-        <div
-            ref="scrollEl"
-            class="stage-scroller"
-            @scroll="onStageScroll"
-        >
-            <div ref="stageEl" class="stage-host" />
+        <div class="stage-region">
+            <CharacterSummaryTip
+                :visible="hover.visible.value"
+                :summary="hover.summary.value"
+            />
+            <div
+                ref="scrollEl"
+                class="stage-scroller"
+                @scroll="onStageScroll"
+            >
+                <div ref="stageEl" class="stage-host" />
+            </div>
+            <LoadingThrobber v-if="loading" label="Loading horde..." />
+            <p v-else-if="!items.length" class="status">
+                No open VS Code workspaces. Use Add to open one.
+            </p>
         </div>
-        <LoadingThrobber v-if="loading" label="Loading horde..." />
-        <p v-else-if="!items.length" class="status">
-            No open VS Code workspaces. Use Add to open one.
-        </p>
-        <CharacterSummaryTip
-            :visible="hover.visible.value"
-            :summary="hover.summary.value"
-        />
         <WorkspaceFinderPanel
             v-if="finderOpen"
             @close="finderOpen = false"
@@ -156,8 +158,25 @@ defineExpose({ refresh, openFinder });
 <style scoped>
 .scene {
     position: relative;
+    display: flex;
+    flex-direction: column;
     height: 100%;
+    min-height: 0;
     overflow: hidden;
+}
+
+.stage-region {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.stage-scroller {
+    flex: 1;
+    min-height: 0;
 }
 
 .stage-host {

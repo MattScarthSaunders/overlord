@@ -4,6 +4,10 @@ import {
     type SpriteClip,
     type SpriteFrame,
 } from '../../assets/goblin-scout/GoblinSheet.js';
+import {
+    loadGoblinTunics,
+    pickGoblinTunic,
+} from '../../assets/goblin-scout/GoblinTunics.js';
 import type { CharacterPresenter } from './CharacterPresenter.js';
 import type {
     CharacterActivity,
@@ -188,6 +192,13 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             if (spriteEl) {
                 spriteEl.style.backgroundImage = `url(${goblinSheet.url})`;
                 spriteEl.style.backgroundSize = `${goblinSheet.width}px ${goblinSheet.height}px`;
+                const tunic = pickGoblinTunic(entity.id);
+                void loadGoblinTunics().then((urls) => {
+                    if (!spriteEl) {
+                        return;
+                    }
+                    spriteEl.style.backgroundImage = `url(${urls[tunic]})`;
+                });
             }
             if (labelEl) {
                 labelEl.textContent = entity.label;

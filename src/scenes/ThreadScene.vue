@@ -15,18 +15,20 @@
                 <button type="button" class="primary" @click="goToWorkspace">Go to workspace</button>
             </div>
         </header>
-        <div
-            ref="scrollEl"
-            class="stage-scroller"
-            @scroll="onStageScroll"
-        >
-            <div ref="stageEl" class="stage-host" />
+        <div class="stage-region">
+            <CharacterSummaryTip
+                :visible="hover.visible.value"
+                :summary="hover.summary.value"
+            />
+            <div
+                ref="scrollEl"
+                class="stage-scroller"
+                @scroll="onStageScroll"
+            >
+                <div ref="stageEl" class="stage-host" />
+            </div>
+            <LoadingThrobber v-if="loading" label="Loading threads..." />
         </div>
-        <LoadingThrobber v-if="loading" label="Loading threads..." />
-        <CharacterSummaryTip
-            :visible="hover.visible.value"
-            :summary="hover.summary.value"
-        />
         <ThreadFinderPanel
             v-if="finderOpen"
             :workspace-id="workspaceId"
@@ -190,10 +192,22 @@ async function onThreadRestored() {
 }
 
 .thread-bar {
+    position: relative;
+    z-index: 3;
+    flex: 0 0 auto;
     display: flex;
     gap: 16px;
     align-items: flex-start;
-    padding: 8px 4px 18px;
+    padding: 8px 4px 12px;
+}
+
+.stage-region {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
 }
 
 .titles {
