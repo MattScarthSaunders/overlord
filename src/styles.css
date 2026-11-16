@@ -60,6 +60,7 @@ input:focus-visible {
 
 .cube-presenter,
 .goblin-presenter,
+.hut-presenter,
 .face-presenter {
     display: flex;
     flex-direction: column;
@@ -67,12 +68,14 @@ input:focus-visible {
     gap: 10px;
 }
 
-.goblin-presenter {
+.goblin-presenter,
+.hut-presenter {
     position: relative;
     gap: 0;
 }
 
-.goblin-sprite {
+.goblin-sprite,
+.hut-sprite {
     width: 64px;
     height: 64px;
     background-repeat: no-repeat;
@@ -82,8 +85,16 @@ input:focus-visible {
     transform-origin: center bottom;
 }
 
+.hut-sprite {
+    width: 108px;
+    height: 144px;
+    transform: scale(1.6);
+}
+
 .goblin-presenter .cube-label,
-.goblin-presenter .cube-counts {
+.goblin-presenter .cube-counts,
+.hut-presenter .cube-label,
+.hut-presenter .cube-counts {
     position: absolute;
     left: 50%;
     top: 100%;
@@ -91,32 +102,39 @@ input:focus-visible {
     width: max-content;
 }
 
-.goblin-presenter .cube-label {
+.goblin-presenter .cube-label,
+.hut-presenter .cube-label {
     margin-top: -10px;
 }
 
-.goblin-presenter .cube-counts {
+.goblin-presenter .cube-counts,
+.hut-presenter .cube-counts {
     margin-top: 10px;
 }
 
-.goblin-presenter.is-hover .goblin-sprite {
+.goblin-presenter.is-hover .goblin-sprite,
+.hut-presenter.is-hover .hut-sprite {
     filter:
         drop-shadow(0 0 1px rgba(61, 180, 255, 0.95))
         drop-shadow(0 0 3px rgba(61, 180, 255, 0.7))
         drop-shadow(0 0 7px rgba(61, 180, 255, 0.35));
 }
 
-.goblin-presenter.is-hover .cube-label {
+.goblin-presenter.is-hover .cube-label,
+.hut-presenter.is-hover .cube-label {
     color: var(--accent);
 }
 
-.goblin-presenter.pose-sleeping {
+.goblin-presenter.pose-sleeping,
+.hut-presenter.pose-sleeping {
     opacity: 0.82;
 }
 
-.goblin-presenter.pose-dead {
+.goblin-presenter.pose-dead,
+.hut-presenter.pose-dead {
     opacity: 0.55;
 }
+
 
 .cube-svg {
     width: 112px;

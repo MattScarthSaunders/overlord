@@ -1,5 +1,5 @@
 import { forestGroundDropPx, forestGroundRatio } from '../forest/ForestGround.js';
-import { createActivePresenter } from './CharacterRegistry.js';
+import { createPresenterForKind } from './CharacterRegistry.js';
 import type { CharacterPresenter } from './presenters/CharacterPresenter.js';
 import type {
     CharacterEntity,
@@ -158,7 +158,7 @@ export class CharacterStage {
         host.className = 'character-slot';
         host.setAttribute('aria-label', item.entity.label);
         this.root.appendChild(host);
-        const presenter = createActivePresenter();
+        const presenter = createPresenterForKind(item.entity.kind);
         presenter.mount(host, item.entity, item.personality);
         const slot: Slot = {
             entity: item.entity,

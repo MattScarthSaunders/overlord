@@ -1,12 +1,20 @@
+import type { CharacterKind } from './types.js';
 import type { PresenterFactory } from './presenters/CharacterPresenter.js';
 import { createCubePeoplePresenter } from './presenters/CubePeoplePresenter.js';
 import { createGoblinScoutPresenter } from './presenters/GoblinScoutPresenter.js';
+import { createHutPresenter } from './presenters/HutPresenter.js';
 import { createSimpleFacePresenter } from './presenters/SimpleFacePresenter.js';
 
 const presenters: Record<string, PresenterFactory> = {
     goblinScout: createGoblinScoutPresenter,
+    hut: createHutPresenter,
     cubePeople: createCubePeoplePresenter,
     simpleFace: createSimpleFacePresenter,
+};
+
+const presenterByKind: Record<CharacterKind, string> = {
+    workspace: 'hut',
+    thread: 'goblinScout',
 };
 
 let activePresenterId = 'goblinScout';
@@ -20,6 +28,11 @@ export function setActivePresenter(id: string) {
 
 export function createActivePresenter() {
     return presenters[activePresenterId]!();
+}
+
+export function createPresenterForKind(kind: CharacterKind) {
+    const id = presenterByKind[kind] ?? activePresenterId;
+    return presenters[id]!();
 }
 
 export function registerPresenter(id: string, factory: PresenterFactory) {
