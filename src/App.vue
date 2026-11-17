@@ -2,12 +2,47 @@
     <div class="app-shell" :style="shellStyle">
         <ForestBackdrop />
         <header class="top-bar">
-            <h1>{{ title }}</h1>
-            <div class="top-actions">
+            <div class="top-leading">
                 <button
-                    v-if="view === 'workspaces' && hasApi"
+                    v-if="view === 'threads'"
                     type="button"
-                    class="add"
+                    class="bar-btn"
+                    @click="view = 'workspaces'"
+                >
+                    Back
+                </button>
+                <h1 v-if="view === 'threads' && activeWorkspace">
+                    {{ activeWorkspace.label }}
+                </h1>
+            </div>
+            <div class="top-actions">
+                <template v-if="view === 'threads'">
+                    <button
+                        type="button"
+                        class="bar-btn"
+                        @click="threadScene?.openFinder()"
+                    >
+                        Find threads
+                    </button>
+                    <button
+                        type="button"
+                        class="bar-btn"
+                        @click="threadScene?.regenerate()"
+                    >
+                        Regenerate
+                    </button>
+                    <button
+                        type="button"
+                        class="bar-btn is-primary"
+                        @click="threadScene?.goToWorkspace()"
+                    >
+                        Go to workspace
+                    </button>
+                </template>
+                <button
+                    v-else-if="hasApi"
+                    type="button"
+                    class="bar-btn is-primary"
                     @click="workspaceScene?.openFinder()"
                 >
                     Add
@@ -40,6 +75,7 @@
                 />
                 <ThreadScene
                     v-else
+                    ref="threadScene"
                     :workspace-id="activeWorkspace!.id"
                     :workspace-label="activeWorkspace!.label"
                     :workspace-path="activeWorkspace!.workspacePath!"
@@ -56,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import type { CharacterEntity } from './characters/types.js';
 import ForestBackdrop from './components/ForestBackdrop.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
@@ -72,17 +108,15 @@ const workspaceScene = ref<{
     refresh: () => Promise<void>;
     openFinder: () => void;
 } | null>(null);
+const threadScene = ref<{
+    openFinder: () => void;
+    regenerate: () => Promise<void>;
+    goToWorkspace: () => Promise<void>;
+} | null>(null);
 
 const shellStyle = {
     '--forest-ground': String(forestGroundRatio),
 };
-
-const title = computed(() => {
-    if (view.value === 'threads' && activeWorkspace.value) {
-        return activeWorkspace.value.label;
-    }
-    return 'Your horde';
-});
 
 function openWorkspace(entity: CharacterEntity) {
     activeWorkspace.value = entity;
@@ -119,20 +153,34 @@ async function onSettingsSaved() {
     justify-content: space-between;
     gap: 16px;
     margin-bottom: 18px;
+    min-height: 42px;
+}
+
+.top-leading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
 }
 
 h1 {
     margin: 0;
-    font-size: clamp(1.8rem, 3vw, 2.4rem);
+    min-width: 0;
+    font-size: clamp(1.4rem, 2.4vw, 2rem);
     font-weight: 650;
     color: #e8efe4;
     text-shadow: 0 1px 0 #0a120c, 0 0 18px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .top-actions {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex: 0 0 auto;
 }
 
 .app-main {
@@ -140,7 +188,7 @@ h1 {
     min-height: 0;
 }
 
-.add,
+.bar-btn,
 .cog {
     border: 1px solid rgba(190, 210, 180, 0.28);
     background: rgba(12, 22, 16, 0.72);
@@ -148,21 +196,24 @@ h1 {
     height: 42px;
     display: grid;
     place-items: center;
+    padding: 0 14px;
+    font: inherit;
     backdrop-filter: blur(6px);
+    cursor: pointer;
 }
 
-.add {
+.bar-btn.is-primary {
     background: var(--accent);
     border-color: var(--accent);
     color: #fff;
-    padding: 0 14px;
 }
 
 .cog {
     width: 42px;
+    padding: 0;
 }
 
-.add:hover,
+.bar-btn:hover,
 .cog:hover {
     filter: brightness(1.08);
 }

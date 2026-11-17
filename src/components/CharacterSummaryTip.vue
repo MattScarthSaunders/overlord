@@ -2,6 +2,7 @@
     <div
         v-if="visible"
         class="summary-tip"
+        :class="{ 'is-beside-list': besideList }"
     >
         <div class="tip-head">
             <strong>{{ title }}</strong>
@@ -61,7 +62,6 @@
             >
                 {{ hobbyNote }}
             </p>
-            <p class="workspace">{{ summary.workspaceName }}</p>
             <ul
                 v-if="summary.threads.length"
                 class="threads"
@@ -103,6 +103,7 @@ const props = defineProps<{
     summary: WorkspaceHoverSummary | null;
     feed?: ThreadFeed | null;
     actionLabel?: string | null;
+    besideList?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -116,7 +117,7 @@ const title = computed(() => {
         return props.feed.threadName;
     }
     if (props.summary) {
-        return props.summary.name;
+        return props.summary.workspaceName;
     }
     return 'Summary';
 });
@@ -136,7 +137,7 @@ function truncate(text: string | null, max: number): string {
 <style scoped>
 .summary-tip {
     position: absolute;
-    z-index: 40;
+    z-index: 46;
     left: 50%;
     top: 12px;
     transform: translateX(-50%);
@@ -149,6 +150,12 @@ function truncate(text: string | null, max: number): string {
     background: var(--panel);
     box-shadow: var(--shadow);
     pointer-events: auto;
+}
+
+.summary-tip.is-beside-list {
+    left: 12px;
+    transform: none;
+    width: min(520px, calc(100% - 340px));
 }
 
 .tip-head {
@@ -188,13 +195,6 @@ function truncate(text: string | null, max: number): string {
     color: var(--mute);
     font-size: 0.82rem;
     font-style: italic;
-    line-height: 1.35;
-}
-
-.workspace {
-    margin: 8px 0 0;
-    color: var(--ink);
-    font-size: 0.88rem;
     line-height: 1.35;
 }
 

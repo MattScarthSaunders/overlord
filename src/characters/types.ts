@@ -1,4 +1,4 @@
-export type CharacterKind = 'workspace' | 'thread';
+export type CharacterKind = 'workspace' | 'thread' | 'deadPile';
 
 export type CharacterActivity = 'idle' | 'thinking' | 'active' | 'sleeping' | 'dead';
 
@@ -10,16 +10,24 @@ export type ThreadCounts = {
     dead: number;
 };
 
+export type PileThread = {
+    id: string;
+    label: string;
+    detail: string;
+};
+
 export type CharacterEntity = {
     id: string;
     kind: CharacterKind;
     label: string;
+    detail?: string;
     personalityId: string;
     thought?: string | null;
     workspacePath?: string;
     activity?: CharacterActivity;
     open?: boolean;
     threadCounts?: ThreadCounts;
+    pileThreads?: PileThread[];
 };
 
 export type Pose = {
@@ -35,6 +43,8 @@ export type PresenterSignals = {
     needsWave?: boolean;
     activity?: CharacterActivity;
     threadCounts?: ThreadCounts;
+    label?: string;
+    detail?: string;
 };
 
 export type FacePersonality = {

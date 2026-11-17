@@ -1,28 +1,40 @@
 <template>
     <section class="scene">
-        <header class="thread-bar">
-            <button type="button" class="ghost" @click="emit('back')">Back</button>
-            <div class="titles">
-                <h2>{{ workspaceLabel }}</h2>
-                <p v-if="personality">
-                    {{ personality.name }}
-                    <span v-if="hobby"> · {{ hobby }}</span>
-                </p>
-            </div>
-            <div class="actions">
-                <button type="button" class="ghost" @click="finderOpen = true">Find threads</button>
-                <button type="button" class="ghost" @click="regenerate">Regenerate</button>
-                <button type="button" class="primary" @click="goToWorkspace">Go to workspace</button>
-            </div>
-        </header>
         <div class="stage-region">
             <CharacterSummaryTip
-                :visible="panel.visible.value"
-                :summary="panel.summary.value"
-                :feed="panel.feed.value"
+                :visible="tipVisible"
+                :summary="tipSummary"
+                :feed="tipFeed"
+                :beside-list="deadListOpen"
                 action-label="Open"
                 @action="onPanelAction"
             />
+            <aside
+                v-if="deadListOpen"
+                class="dead-list"
+            >
+                <header>
+                    <strong>{{ deadPileThreads.length }} dead</strong>
+                    <button type="button" class="icon-btn" @click="closeDeadList">Close</button>
+                </header>
+                <ul>
+                    <li
+                        v-for="thread in deadPileThreads"
+                        :key="thread.id"
+                    >
+                        <button
+                            type="button"
+                            class="dead-row"
+                            :class="{ 'is-active': thread.id === selectedThreadId }"
+                            @pointerenter="onDeadThreadHover(thread)"
+                            @click="onDeadThreadSelect(thread)"
+                        >
+                            <span class="name">{{ thread.label }}</span>
+                            <span class="detail">{{ thread.detail }}</span>
+                        </button>
+                    </li>
+                </ul>
+            </aside>
             <div
                 ref="scrollEl"
                 class="stage-scroller"
@@ -43,14 +55,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { CharacterStage } from '../characters/CharacterStage.js';
-import type { CharacterEntity, FacePersonality } from '../characters/types.js';
+import type {
+    CharacterEntity,
+    FacePersonality,
+    PileThread,
+} from '../characters/types.js';
 import CharacterSummaryTip from '../components/CharacterSummaryTip.vue';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
 import ThreadFinderPanel from '../components/ThreadFinderPanel.vue';
 import { noteThreadActivity } from '../characters/WaveAck.js';
 import { useHoverInfo } from '../composables/useHoverInfo.js';
+import { nameFromSeed } from '../../electron/personality/names.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
 
 const props = defineProps<{
@@ -59,7 +76,7 @@ const props = defineProps<{
     workspacePath: string;
 }>();
 
-const emit = defineEmits<{
+defineEmits<{
     back: [];
 }>();
 
@@ -67,16 +84,20 @@ const scrollEl = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
 const finderOpen = ref(false);
+const deadListOpen = ref(false);
+const deadPileThreads = ref<PileThread[]>([]);
 const personality = ref<FacePersonality | null>(null);
-const panel = useHoverInfo();
+const {
+    visible: tipVisible,
+    summary: tipSummary,
+    feed: tipFeed,
+    showThread,
+    hide: hideTip,
+} = useHoverInfo();
 const selected = ref<CharacterEntity | null>(null);
+const selectedThreadId = ref<string | null>(null);
 let stage: CharacterStage | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
-
-const hobby = computed(() => {
-    const traits = personality.value?.traits ?? [];
-    return traits[2] ?? traits.at(-1) ?? '';
-});
 
 onMounted(async () => {
     await setupStage();
@@ -88,8 +109,10 @@ onMounted(async () => {
 watch(
     () => props.workspaceId,
     async () => {
-        panel.hide();
+        hideTip();
         selected.value = null;
+        selectedThreadId.value = null;
+        deadListOpen.value = false;
         await refresh();
     },
 );
@@ -122,18 +145,55 @@ async function setupStage() {
     stage = new CharacterStage(stageEl.value);
     stage.setHandlers({
         onSelect(entity) {
-            selected.value = entity;
-            void panel.showThread(entity.id, entity.label);
+            onCharacterSelect(entity);
         },
     });
     await refresh();
 }
 
-function onPanelAction() {
-    if (!selected.value) {
+function onCharacterSelect(entity: CharacterEntity) {
+    selected.value = entity;
+    if (entity.kind === 'deadPile') {
+        const pile = entity.pileThreads ?? [];
+        deadPileThreads.value = pile;
+        if (pile.length === 1) {
+            const only = pile[0]!;
+            selectedThreadId.value = only.id;
+            deadListOpen.value = false;
+            void showThread(only.id, only.detail);
+            return;
+        }
+        selectedThreadId.value = null;
+        hideTip();
+        deadListOpen.value = true;
         return;
     }
-    void openThread(selected.value.id);
+    deadListOpen.value = false;
+    selectedThreadId.value = entity.id;
+    void showThread(entity.id, entity.detail ?? entity.label);
+}
+
+function closeDeadList() {
+    deadListOpen.value = false;
+    hideTip();
+}
+
+function onDeadThreadHover(thread: PileThread) {
+    selectedThreadId.value = thread.id;
+    void showThread(thread.id, thread.detail);
+}
+
+function onDeadThreadSelect(thread: PileThread) {
+    selectedThreadId.value = thread.id;
+    void showThread(thread.id, thread.detail);
+}
+
+function onPanelAction() {
+    const threadId = selectedThreadId.value;
+    if (!threadId) {
+        return;
+    }
+    void openThread(threadId);
 }
 
 async function refresh(showLoading = true) {
@@ -150,19 +210,64 @@ async function refresh(showLoading = true) {
     for (const thread of listed) {
         noteThreadActivity(thread.id, props.workspaceId, thread.activity);
     }
-    const characters = listed.map((thread) => ({
-        entity: {
-            id: thread.id,
-            kind: 'thread' as const,
-            label: thread.name,
-            personalityId: props.workspaceId,
-            thought: null,
-            workspacePath: props.workspacePath,
-            activity: thread.activity,
-            open: true,
-        },
-        personality: personality.value!,
-    }));
+    const living = [];
+    const dead = [];
+    for (const thread of listed) {
+        const entry = {
+            entity: {
+                id: thread.id,
+                kind: 'thread' as const,
+                label: nameFromSeed(thread.id),
+                detail: thread.name,
+                personalityId: props.workspaceId,
+                thought: null,
+                workspacePath: props.workspacePath,
+                activity: thread.activity,
+                open: true,
+            },
+            personality: personality.value!,
+        };
+        if (thread.activity === 'dead') {
+            dead.push(entry);
+        } else {
+            living.push(entry);
+        }
+    }
+    const characters = [...living];
+    if (dead.length > 0) {
+        const pileThreads = dead.map((entry) => ({
+            id: entry.entity.id,
+            label: entry.entity.label,
+            detail: entry.entity.detail ?? entry.entity.label,
+        }));
+        deadPileThreads.value = pileThreads;
+        const only = pileThreads[0]!;
+        characters.push({
+            entity: {
+                id: `${props.workspaceId}::dead-pile`,
+                kind: 'deadPile' as const,
+                label: dead.length === 1 ? only.label : `${dead.length} dead`,
+                detail: dead.length === 1 ? only.detail : undefined,
+                personalityId: props.workspaceId,
+                thought: null,
+                workspacePath: props.workspacePath,
+                activity: 'dead' as const,
+                open: true,
+                threadCounts: {
+                    active: 0,
+                    thinking: 0,
+                    idle: 0,
+                    sleeping: 0,
+                    dead: dead.length,
+                },
+                pileThreads,
+            },
+            personality: personality.value!,
+        });
+    } else {
+        deadPileThreads.value = [];
+        deadListOpen.value = false;
+    }
     if (stage) {
         await stage.setCharacters(characters, 'thoughts');
     }
@@ -182,9 +287,19 @@ async function goToWorkspace() {
     await window.agentController.openWorkspace(props.workspacePath);
 }
 
+function openFinder() {
+    finderOpen.value = true;
+}
+
 async function onThreadRestored() {
     await refresh();
 }
+
+defineExpose({
+    openFinder,
+    regenerate,
+    goToWorkspace,
+});
 </script>
 
 <style scoped>
@@ -196,16 +311,6 @@ async function onThreadRestored() {
     min-height: 0;
 }
 
-.thread-bar {
-    position: relative;
-    z-index: 3;
-    flex: 0 0 auto;
-    display: flex;
-    gap: 16px;
-    align-items: flex-start;
-    padding: 8px 4px 12px;
-}
-
 .stage-region {
     position: relative;
     z-index: 1;
@@ -215,26 +320,87 @@ async function onThreadRestored() {
     flex-direction: column;
 }
 
-.titles {
-    flex: 1;
-    min-width: 0;
-}
-
-.titles h2 {
-    margin: 0;
-    font-size: 1.35rem;
-}
-
-.titles p {
-    margin: 6px 0 0;
-    color: var(--mute);
-    font-size: 0.92rem;
-}
-
-.actions {
+.dead-list {
+    position: absolute;
+    z-index: 45;
+    top: 12px;
+    right: 12px;
     display: flex;
-    gap: 8px;
+    flex-direction: column;
+    width: min(300px, 42%);
+    max-height: min(360px, calc(100% - 24px));
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    box-shadow: var(--shadow);
 }
+
+.dead-list header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 0 0 auto;
+}
+
+.dead-list header strong {
+    font-size: 1rem;
+}
+
+.dead-list .icon-btn {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    padding: 4px 10px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.dead-list ul {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dead-row {
+    display: grid;
+    grid-template-columns: minmax(72px, 36%) minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    padding: 8px 10px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.dead-row:hover,
+.dead-row.is-active {
+    background: rgba(61, 180, 255, 0.12);
+}
+
+.dead-row .name {
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dead-row .detail {
+    color: var(--mute);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 
 .stage-scroller {
     flex: 1;
@@ -243,20 +409,5 @@ async function onThreadRestored() {
 
 .stage-host {
     height: 100%;
-}
-
-.ghost,
-.primary {
-    border: 1px solid var(--line);
-    background: rgba(12, 22, 16, 0.72);
-    color: var(--ink);
-    padding: 8px 12px;
-    backdrop-filter: blur(6px);
-}
-
-.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
 }
 </style>

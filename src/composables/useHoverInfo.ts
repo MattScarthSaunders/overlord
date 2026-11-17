@@ -63,11 +63,22 @@ export function useHoverInfo() {
         if (showLoading) {
             loading.value = true;
         }
-        const next = await window.agentController.getThreadFeed(threadId, threadName);
-        if (id !== requestId) {
-            return;
+        try {
+            const next = await window.agentController.getThreadFeed(threadId, threadName);
+            if (id !== requestId) {
+                return;
+            }
+            feed.value = next;
+        } catch {
+            if (id !== requestId) {
+                return;
+            }
+            feed.value = {
+                threadId,
+                threadName,
+                entries: [],
+            };
         }
-        feed.value = next;
         loading.value = false;
     }
 
@@ -80,7 +91,11 @@ export function useHoverInfo() {
         };
         visible.value = true;
         summary.value = null;
-        feed.value = null;
+        feed.value = {
+            threadId,
+            threadName,
+            entries: [],
+        };
         await loadThreadFeed(threadId, threadName, id, true);
         if (id !== requestId) {
             return;

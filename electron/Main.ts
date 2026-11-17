@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AppSettings } from './Api.js';
 import { CursorAdapter } from './adapters/CursorAdapter.js';
+import { nameFromSeed } from './personality/names.js';
 import { PersonalityStore } from './personality/PersonalityStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -104,7 +105,7 @@ function registerIpc() {
                 );
                 lines.push({
                     id: thread.id,
-                    name: thread.name,
+                    name: nameFromSeed(thread.id),
                     activity: thread.activity,
                     lastMessage,
                 });

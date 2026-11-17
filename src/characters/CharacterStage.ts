@@ -182,12 +182,16 @@ export class CharacterStage {
         const activity = slot.entity.activity ?? 'idle';
         const needsWave = slot.entity.kind === 'workspace'
             ? workspaceNeedsWave(slot.entity.id)
-            : threadNeedsWave(slot.entity.id);
+            : slot.entity.kind === 'thread'
+                ? threadNeedsWave(slot.entity.id)
+                : false;
         slot.signals = {
             ...slot.signals,
             activity,
             needsWave,
             threadCounts: slot.entity.threadCounts,
+            label: slot.entity.label,
+            detail: slot.entity.detail,
         };
         slot.presenter.update(slot.signals);
     }

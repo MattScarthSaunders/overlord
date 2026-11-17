@@ -92,6 +92,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let root: HTMLElement | null = null;
     let spriteEl: HTMLElement | null = null;
     let labelEl: HTMLElement | null = null;
+    let detailEl: HTMLElement | null = null;
     let countsEl: HTMLElement | null = null;
     let activity: CharacterActivity = 'idle';
     let hovering = false;
@@ -185,10 +186,12 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             root.innerHTML = `
                 <div class="goblin-sprite" aria-hidden="true"></div>
                 <div class="cube-label"></div>
+                <div class="cube-detail" hidden></div>
                 <div class="cube-counts" hidden></div>
             `;
             spriteEl = root.querySelector('.goblin-sprite');
             labelEl = root.querySelector('.cube-label');
+            detailEl = root.querySelector('.cube-detail');
             countsEl = root.querySelector('.cube-counts');
             if (spriteEl) {
                 spriteEl.style.backgroundImage = `url(${goblinSheet.url})`;
@@ -203,6 +206,11 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             }
             if (labelEl) {
                 labelEl.textContent = entity.label;
+            }
+            if (detailEl) {
+                const detail = entity.detail?.trim();
+                detailEl.hidden = !detail;
+                detailEl.textContent = detail ?? '';
             }
             host.appendChild(root);
             activity = entity.activity ?? 'idle';
@@ -250,6 +258,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             root = null;
             spriteEl = null;
             labelEl = null;
+            detailEl = null;
             countsEl = null;
         },
     };

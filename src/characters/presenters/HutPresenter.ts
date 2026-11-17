@@ -179,6 +179,7 @@ export function createHutPresenter(): CharacterPresenter {
             this.update({
                 activity,
                 threadCounts: entity.threadCounts,
+                label: entity.label,
             });
             lastTs = 0;
             raf = requestAnimationFrame(tick);
@@ -189,6 +190,9 @@ export function createHutPresenter(): CharacterPresenter {
             }
             if (signals.activity) {
                 activity = signals.activity;
+            }
+            if ('label' in signals && labelEl && signals.label) {
+                labelEl.textContent = signals.label;
             }
             if ('threadCounts' in signals) {
                 paintCounts(countsEl, signals.threadCounts);
