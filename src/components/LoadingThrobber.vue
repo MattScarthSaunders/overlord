@@ -24,7 +24,7 @@ withDefaults(defineProps<{
     justify-content: center;
     gap: 14px;
     background: rgba(247, 244, 239, 0.72);
-    color: var(--mute);
+    color: var(--ink-on-light);
 }
 
 .throbber {

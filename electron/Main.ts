@@ -2,13 +2,14 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AppSettings } from './Api.js';
-import { CursorAdapter } from './adapters/CursorAdapter.js';
-import { nameFromSeed } from './personality/names.js';
-import { PersonalityStore } from './personality/PersonalityStore.js';
+import { ControllerService } from './ControllerService.js';
+import { McpHttpServer } from './mcp/McpHttpServer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const store = new PersonalityStore();
-const cursorAdapter = new CursorAdapter(store.getSettings().cursorUserDir);
+const mcpPort = Number(process.env.AGENT_CONTROLLER_MCP_PORT ?? 7810);
+const bootstrapToken = process.env.AGENT_CONTROLLER_MCP_TOKEN?.trim() || null;
+const service = new ControllerService(undefined, bootstrapToken);
+const mcpServer = new McpHttpServer(service, { port: mcpPort });
 let mainWindow: BrowserWindow | null = null;
 
 function createWindow() {
@@ -37,139 +38,86 @@ function createWindow() {
 }
 
 function registerIpc() {
-    ipcMain.handle('listWorkspaces', async () => {
-        cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
-        const workspaces = await cursorAdapter.listWorkspaces();
-        const enriched = [];
-        for (const workspace of workspaces) {
-            const threads = await cursorAdapter.listThreads(workspace.id);
-            const counts = {
-                active: 0,
-                thinking: 0,
-                idle: 0,
-                sleeping: 0,
-                dead: 0,
-            };
-            for (const thread of threads) {
-                if (store.isThreadClosed(thread.id)) {
-                    continue;
-                }
-                counts[thread.activity] += 1;
-            }
-            enriched.push({
-                ...workspace,
-                threadCounts: counts,
-            });
-        }
-        return enriched;
-    });
-    ipcMain.handle('listCatalogWorkspaces', async () => {
-        cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
-        return cursorAdapter.listCatalogWorkspaces();
-    });
-    ipcMain.handle('listThreads', async (_event, workspaceId: string) => {
-        cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
-        const threads = await cursorAdapter.listThreads(workspaceId);
-        return threads.filter((thread) => !store.isThreadClosed(thread.id));
+    ipcMain.handle('listWorkspaces', () => service.listWorkspaces());
+    ipcMain.handle('listCatalogWorkspaces', () => service.listCatalogWorkspaces());
+    ipcMain.handle('listThreads', (_event, workspaceId: string) => {
+        return service.listThreads(workspaceId);
     });
     ipcMain.handle(
         'getThreadThought',
-        async (_event, threadId: string, workspacePath: string) => {
-            cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
-            return cursorAdapter.getThreadThought(threadId, workspacePath);
+        (_event, threadId: string, workspacePath: string) => {
+            return service.getThreadThought(threadId, workspacePath);
         },
     );
     ipcMain.handle(
         'getWorkspaceHoverSummary',
-        async (
+        (
             _event,
             workspaceId: string,
             workspacePath: string,
             workspaceName: string,
         ) => {
-            cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
-            const personality = store.getPersonality(workspaceId);
-            const hobby = personality.traits[2] ?? personality.traits.at(-1) ?? '';
-            const threads = await cursorAdapter.listThreads(workspaceId);
-            const lines = [];
-            for (const thread of threads) {
-                if (store.isThreadClosed(thread.id)) {
-                    continue;
-                }
-                if (thread.activity !== 'active' && thread.activity !== 'idle') {
-                    continue;
-                }
-                const lastMessage = await cursorAdapter.getThreadThought(
-                    thread.id,
-                    workspacePath,
-                );
-                lines.push({
-                    id: thread.id,
-                    name: nameFromSeed(thread.id),
-                    activity: thread.activity,
-                    lastMessage,
-                });
-            }
-            return {
-                name: personality.name,
-                hobby,
-                workspaceName,
+            return service.getWorkspaceHoverSummary(
+                workspaceId,
                 workspacePath,
-                threads: lines,
-            };
+                workspaceName,
+            );
         },
     );
     ipcMain.handle(
         'getThreadFeed',
-        async (_event, threadId: string, threadName: string) => {
-            cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
-            return cursorAdapter.getThreadFeed(threadId, threadName);
+        (_event, threadId: string, threadName: string) => {
+            return service.getThreadFeed(threadId, threadName);
         },
     );
-    ipcMain.handle('getPersonality', async (_event, workspaceId: string) => {
-        return store.getPersonality(workspaceId);
+    ipcMain.handle('getPersonality', (_event, workspaceId: string) => {
+        return service.getPersonality(workspaceId);
     });
-    ipcMain.handle('getPersonalities', async (_event, workspaceIds: string[]) => {
-        return store.getPersonalities(workspaceIds);
+    ipcMain.handle('getPersonalities', (_event, workspaceIds: string[]) => {
+        return service.getPersonalities(workspaceIds);
     });
-    ipcMain.handle('regeneratePersonality', async (_event, workspaceId: string) => {
-        return store.regeneratePersonality(workspaceId);
+    ipcMain.handle('regeneratePersonality', (_event, workspaceId: string) => {
+        return service.regeneratePersonality(workspaceId);
     });
-    ipcMain.handle('closeThread', async (_event, threadId: string) => {
-        store.closeThread(threadId);
+    ipcMain.handle('closeThread', (_event, threadId: string) => {
+        service.closeThread(threadId);
     });
-    ipcMain.handle('reopenThread', async (_event, threadId: string) => {
-        store.reopenThread(threadId);
+    ipcMain.handle('reopenThread', (_event, threadId: string) => {
+        service.reopenThread(threadId);
     });
-    ipcMain.handle('listWorkspaceThreads', async (_event, workspaceId: string) => {
-        cursorAdapter.setUserDir(store.getSettings().cursorUserDir);
-        const threads = await cursorAdapter.listThreads(workspaceId);
-        return threads.map((thread) => ({
-            ...thread,
-            present: !store.isThreadClosed(thread.id),
-        }));
+    ipcMain.handle('listWorkspaceThreads', (_event, workspaceId: string) => {
+        return service.listWorkspaceThreads(workspaceId);
     });
-    ipcMain.handle('openWorkspace', async (_event, workspacePath: string) => {
-        await cursorAdapter.openWorkspace(workspacePath);
+    ipcMain.handle('openWorkspace', (_event, workspacePath: string) => {
+        return service.openWorkspace(workspacePath);
     });
-    ipcMain.handle('openThread', async (_event, threadId: string, workspacePath: string) => {
-        await cursorAdapter.openThread(threadId, workspacePath);
+    ipcMain.handle(
+        'openThread',
+        (_event, threadId: string, workspacePath: string) => {
+            return service.openThread(threadId, workspacePath);
+        },
+    );
+    ipcMain.handle('getSettings', () => service.getSettings());
+    ipcMain.handle('saveSettings', (_event, settings: AppSettings) => {
+        return service.saveSettings(settings);
     });
-    ipcMain.handle('getSettings', async () => {
-        return store.getSettings();
+    ipcMain.handle('listBrowsers', () => service.listBrowsers());
+    ipcMain.handle('openBrowser', () => service.openBrowser());
+    ipcMain.handle('listMcpTokens', () => service.listMcpTokens());
+    ipcMain.handle('createMcpToken', (_event, label: string) => {
+        return service.createMcpToken(label);
     });
-    ipcMain.handle('saveSettings', async (_event, settings: AppSettings) => {
-        const saved = store.saveSettings(settings);
-        cursorAdapter.setUserDir(saved.cursorUserDir);
-        return saved;
+    ipcMain.handle('revokeMcpToken', (_event, tokenId: string) => {
+        service.revokeMcpToken(tokenId);
     });
     ipcMain.handle('openExternal', async (_event, url: string) => {
         await shell.openExternal(url);
     });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
     registerIpc();
+    await mcpServer.start();
     createWindow();
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) {
@@ -182,4 +130,8 @@ app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
         app.quit();
     }
+});
+
+app.on('before-quit', () => {
+    void mcpServer.stop();
 });

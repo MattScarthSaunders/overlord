@@ -25,10 +25,22 @@ export type ThreadSummary = {
     id: string;
     workspaceId: string;
     name: string;
+    goblinName: string;
     thought: string | null;
     busy: boolean;
     activity: ThreadActivity;
     updatedAt: number | null;
+};
+
+export type GoblinMatch = {
+    goblinName: string;
+    threadId: string;
+    threadTitle: string;
+    workspaceId: string;
+    workspacePath: string;
+    workspaceName: string;
+    activity: ThreadActivity;
+    present: boolean;
 };
 
 export type ThreadPresence = ThreadSummary & {
@@ -83,9 +95,22 @@ export type WorkspaceHoverSummary = {
     threads: HoverThreadLine[];
 };
 
+export type BrowserOption = {
+    id: string;
+    label: string;
+};
+
 export type AppSettings = {
     cursorUserDir: string | null;
     cursorApiKey: string | null;
+    preferredBrowser: string | null;
+};
+
+export type McpAccessToken = {
+    id: string;
+    label: string;
+    token: string;
+    createdAt: number;
 };
 
 export type AgentControllerApi = {
@@ -117,4 +142,9 @@ export type AgentControllerApi = {
     openThread: (threadId: string, workspacePath: string) => Promise<void>;
     getSettings: () => Promise<AppSettings>;
     saveSettings: (settings: AppSettings) => Promise<AppSettings>;
+    listBrowsers: () => Promise<BrowserOption[]>;
+    openBrowser: () => Promise<void>;
+    listMcpTokens: () => Promise<McpAccessToken[]>;
+    createMcpToken: (label: string) => Promise<McpAccessToken>;
+    revokeMcpToken: (tokenId: string) => Promise<void>;
 };

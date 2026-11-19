@@ -30,6 +30,11 @@ const api: AgentControllerApi = {
         ipcRenderer.invoke('openThread', threadId, workspacePath),
     getSettings: () => ipcRenderer.invoke('getSettings'),
     saveSettings: (settings: AppSettings) => ipcRenderer.invoke('saveSettings', settings),
+    listBrowsers: () => ipcRenderer.invoke('listBrowsers'),
+    openBrowser: () => ipcRenderer.invoke('openBrowser'),
+    listMcpTokens: () => ipcRenderer.invoke('listMcpTokens'),
+    createMcpToken: (label) => ipcRenderer.invoke('createMcpToken', label),
+    revokeMcpToken: (tokenId) => ipcRenderer.invoke('revokeMcpToken', tokenId),
 };
 
 contextBridge.exposeInMainWorld('agentController', api);

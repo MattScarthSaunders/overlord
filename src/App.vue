@@ -50,6 +50,20 @@
                 <button
                     type="button"
                     class="cog"
+                    aria-label="Open browser"
+                    :disabled="!hasApi"
+                    @click="openBrowser"
+                >
+                    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                        <path
+                            fill="currentColor"
+                            d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm7.4 9h-3.16a15.4 15.4 0 0 0-1.2-5.1A8.03 8.03 0 0 1 19.4 11ZM12 4c.9 0 2.3 1.9 3.05 5H8.95C9.7 5.9 11.1 4 12 4ZM4.6 13h3.16a15.4 15.4 0 0 0 1.2 5.1A8.03 8.03 0 0 1 4.6 13Zm3.16-2H4.6a8.03 8.03 0 0 1 4.36-5.1A15.4 15.4 0 0 0 7.76 11ZM12 20c-.9 0-2.3-1.9-3.05-5h6.1C14.3 18.1 12.9 20 12 20Zm1.24-7H10.76a13.5 13.5 0 0 1-1.08-4h5.64a13.5 13.5 0 0 1-1.08 4Zm2.84 5.1a15.4 15.4 0 0 0 1.2-5.1h3.16a8.03 8.03 0 0 1-4.36 5.1Z"
+                        />
+                    </svg>
+                </button>
+                <button
+                    type="button"
+                    class="cog"
                     aria-label="Settings"
                     :disabled="!hasApi"
                     @click="settingsOpen = true"
@@ -121,6 +135,10 @@ const shellStyle = {
 function openWorkspace(entity: CharacterEntity) {
     activeWorkspace.value = entity;
     view.value = 'threads';
+}
+
+async function openBrowser() {
+    await window.agentController.openBrowser();
 }
 
 async function onSettingsSaved() {

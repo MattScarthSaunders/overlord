@@ -22,6 +22,23 @@ Opens an Electron window. Workspaces are read from Cursor’s local storage (mac
 
 Personalities live in `~/.agent-controller/store.json` and never affect agent ability.
 
+## MCP
+
+While the app is running it serves a Streamable HTTP MCP endpoint on localhost:
+
+```
+http://127.0.0.1:7810/mcp
+```
+
+Clients can `POST` JSON-RPC `tools/list` and `tools/call` (same shape Hexi uses for upstream MCPs). Tools cover workspace/thread reads plus actions like open workspace/thread, regenerate personality, and close/reopen threads.
+
+Issue **one access token per user** in Settings → MCP access tokens. Tokens live in `~/.agent-controller/store.json`. Once any token exists, every caller must send `Authorization: Bearer <token>` — any issued token is accepted.
+
+| Env | Default | Meaning |
+| --- | --- | --- |
+| `AGENT_CONTROLLER_MCP_PORT` | `7810` | Listen port (`127.0.0.1` only) |
+| `AGENT_CONTROLLER_MCP_TOKEN` | unset | Optional bootstrap token accepted in addition to issued ones |
+
 ## Docs
 
 - [Future adapters (Claude / Codex)](docs/future-adapters.md)

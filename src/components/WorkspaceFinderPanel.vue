@@ -121,9 +121,7 @@ h2 {
 
 header p,
 .hint,
-.status,
-.meta,
-.path {
+.status {
     color: var(--mute);
 }
 
@@ -144,7 +142,7 @@ header p {
     padding: 10px 12px;
     border: 1px solid var(--line);
     background: #fff;
-    color: var(--ink);
+    color: var(--ink-on-light);
     font: inherit;
 }
 
@@ -166,6 +164,7 @@ header p {
     padding: 12px;
     border: 1px solid var(--line);
     background: #fff;
+    color: var(--ink-on-light);
     text-align: left;
 }
 
@@ -180,7 +179,12 @@ header p {
 
 .name {
     font-size: 0.95rem;
-    color: var(--ink);
+    color: var(--ink-on-light);
+}
+
+.meta,
+.path {
+    color: var(--mute-on-light);
 }
 
 .meta {
@@ -195,6 +199,7 @@ header p {
 .icon-btn {
     border: 1px solid var(--line);
     background: #fff;
+    color: var(--ink-on-light);
     padding: 8px 14px;
 }
 </style>

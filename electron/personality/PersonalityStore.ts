@@ -1,7 +1,13 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AppSettings, ChatMessage, Personality } from '../Api.js';
+import type {
+    AppSettings,
+    ChatMessage,
+    McpAccessToken,
+    Personality,
+} from '../Api.js';
 import { generatePersonality } from './generatePersonality.js';
 
 type StoreFile = {
@@ -9,6 +15,7 @@ type StoreFile = {
     settings: AppSettings;
     closedThreads: string[];
     threadMessages: Record<string, ChatMessage[]>;
+    mcpTokens: McpAccessToken[];
 };
 
 export class PersonalityStore {
@@ -94,6 +101,42 @@ export class PersonalityStore {
         this.write(store);
     }
 
+    listMcpTokens(): McpAccessToken[] {
+        return this.read().mcpTokens;
+    }
+
+    createMcpToken(label: string): McpAccessToken {
+        const trimmed = label.trim();
+        if (!trimmed) {
+            throw new Error('Token label is required');
+        }
+        const store = this.read();
+        const created: McpAccessToken = {
+            id: randomUUID(),
+            label: trimmed,
+            token: randomBytes(32).toString('hex'),
+            createdAt: Date.now(),
+        };
+        store.mcpTokens.push(created);
+        this.write(store);
+        return created;
+    }
+
+    revokeMcpToken(tokenId: string): void {
+        const store = this.read();
+        store.mcpTokens = store.mcpTokens.filter((entry) => entry.id !== tokenId);
+        this.write(store);
+    }
+
+    hasMcpToken(token: string): boolean {
+        for (const entry of this.read().mcpTokens) {
+            if (entry.token === token) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private read(): StoreFile {
         if (!fs.existsSync(this.filePath)) {
             return this.emptyStore();
@@ -105,9 +148,11 @@ export class PersonalityStore {
             settings: {
                 cursorUserDir: parsed.settings?.cursorUserDir ?? null,
                 cursorApiKey: parsed.settings?.cursorApiKey ?? null,
+                preferredBrowser: parsed.settings?.preferredBrowser ?? null,
             },
             closedThreads: parsed.closedThreads ?? [],
             threadMessages: parsed.threadMessages ?? {},
+            mcpTokens: Array.isArray(parsed.mcpTokens) ? parsed.mcpTokens : [],
         };
     }
 
@@ -125,9 +170,11 @@ export class PersonalityStore {
             settings: {
                 cursorUserDir: null,
                 cursorApiKey: null,
+                preferredBrowser: null,
             },
             closedThreads: [],
             threadMessages: {},
+            mcpTokens: [],
         };
     }
 

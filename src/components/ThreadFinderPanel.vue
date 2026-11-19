@@ -135,6 +135,7 @@ header p {
     padding: 12px;
     border: 1px solid var(--line);
     background: #fff;
+    color: var(--ink-on-light);
     text-align: left;
 }
 
@@ -155,10 +156,11 @@ header p {
 
 .name {
     font-size: 0.95rem;
+    color: var(--ink-on-light);
 }
 
 .badge {
-    color: var(--mute);
+    color: var(--mute-on-light);
     font-size: 0.78rem;
 }
 
@@ -169,6 +171,7 @@ header p {
 .icon-btn {
     border: 1px solid var(--line);
     background: #fff;
+    color: var(--ink-on-light);
     padding: 8px 14px;
 }
 </style>
