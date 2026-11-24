@@ -35,6 +35,23 @@ const api: AgentControllerApi = {
     listMcpTokens: () => ipcRenderer.invoke('listMcpTokens'),
     createMcpToken: (label) => ipcRenderer.invoke('createMcpToken', label),
     revokeMcpToken: (tokenId) => ipcRenderer.invoke('revokeMcpToken', tokenId),
+    handGetStatus: () => ipcRenderer.invoke('handGetStatus'),
+    handStart: () => ipcRenderer.invoke('handStart'),
+    handStop: () => ipcRenderer.invoke('handStop'),
+    handRestart: () => ipcRenderer.invoke('handRestart'),
+    handSaveEnv: (updates) => ipcRenderer.invoke('handSaveEnv', updates),
+    handSelectPerson: (personId) => ipcRenderer.invoke('handSelectPerson', personId),
+    handOnboardPerson: (body) => ipcRenderer.invoke('handOnboardPerson', body),
+    handBindDevice: (deviceId, personId) =>
+        ipcRenderer.invoke('handBindDevice', deviceId, personId),
+    handSaveVault: (personId, tokens) =>
+        ipcRenderer.invoke('handSaveVault', personId, tokens),
+    handClearVault: (personId, serviceName) =>
+        ipcRenderer.invoke('handClearVault', personId, serviceName),
+    handOpenPath: (which) => ipcRenderer.invoke('handOpenPath', which),
+    getOpenAtLogin: () => ipcRenderer.invoke('getOpenAtLogin'),
+    setOpenAtLogin: (enabled) => ipcRenderer.invoke('setOpenAtLogin', enabled),
+    openLoginItemsSettings: () => ipcRenderer.invoke('openLoginItemsSettings'),
 };
 
 contextBridge.exposeInMainWorld('agentController', api);

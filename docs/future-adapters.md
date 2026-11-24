@@ -1,6 +1,6 @@
 # Future adapters
 
-v1 only wires Cursor. The app already exposes a shared adapter shape so Claude Code and Codex can plug in without rewriting the UI.
+Cursor and Claude Code are wired. Codex can plug in on the same adapter shape without rewriting the UI.
 
 ## Interface
 
@@ -9,18 +9,24 @@ type AgentAdapter = {
     listWorkspaces: () => Promise<WorkspaceRecord[]>;
     listThreads: (workspaceId: string) => Promise<ThreadRecord[]>;
     openWorkspace: (workspacePath: string) => Promise<void>;
+    openThread: (threadId: string, workspacePath: string) => Promise<void>;
 };
 ```
 
-Personality keys should become `provider:workspaceId` (for example `cursor:abc123`, `claude:...`, `codex:...`) when more than one provider is enabled.
+Personality keys for Claude are `claude:<hash>`. Cursor keeps its existing ids. Codex should use `codex:...` the same way.
 
 ## Claude Code
 
+Implemented in `electron/adapters/ClaudeAdapter.ts`.
+
 - Sessions live under `~/.claude/projects/<encoded-path>/<session-id>.jsonl`
 - Encoded path is the absolute project path with non-alphanumeric characters replaced by `-`
-- One directory ≈ one workspace; each `.jsonl` file ≈ one thread
-- Last thought: last assistant message text in the transcript
-- Open: `claude --resume <session-id>` from the project directory, or open the folder in the preferred editor
+- Real path comes from each transcript’s `cwd` field (encoding is lossy)
+- One directory ≈ one workspace; each top-level `.jsonl` file ≈ one thread
+- Last thought: last assistant text in the transcript
+- Activity uses the same rules as Cursor (active / thinking / idle / sleeping / dead). Claude-specific tail parsing: `tool_result` user lines and trailing `thinking` blocks count as working; `end_turn` stop reasons, interrupts and local slash-command output end the turn; `isMeta` and `isSidechain` lines are ignored
+- Open thread: `claude --resume <session-id>` in Terminal (macOS) from the project directory
+- Settings: enable toggle + optional config dir (`CLAUDE_CONFIG_DIR`)
 
 ## Codex
 
@@ -32,18 +38,16 @@ Personality keys should become `provider:workspaceId` (for example `cursor:abc12
 
 ## Settings UI
 
-Add provider toggles and optional path overrides next to the existing Cursor user-directory field:
-
-- Enable Cursor / Claude / Codex
+- Enable Claude (done) / Codex (later)
 - Override roots (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) when needed
 
-## Suggested file layout later
+## Suggested file layout
 
 ```
 electron/adapters/
   AgentAdapter.ts   # already present as types.ts shape
   CursorAdapter.ts
-  ClaudeAdapter.ts
+  ClaudeAdapter.ts  # done
   CodexAdapter.ts
   AdapterRegistry.ts
 ```

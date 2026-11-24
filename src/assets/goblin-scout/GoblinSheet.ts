@@ -30,6 +30,7 @@ type AsepriteMeta = {
             w: number;
             h: number;
         };
+        hatOffsetY?: number;
         frameTags: Array<{
             name: string;
             from: number;
@@ -62,11 +63,17 @@ function clipFromTag(name: string): SpriteClip {
 
 const sleeping = clipFromTag('sleeping');
 
+// Jobs a goblin cycles through while 'active'. Drawn by scripts/build-goblin-sheet.py.
+export const goblinWorkClipIds = ['read', 'think', 'saw', 'anvil', 'weld', 'write'] as const;
+export type GoblinWorkClipId = (typeof goblinWorkClipIds)[number];
+
 export const goblinSheet = {
     url: sheetUrl,
     width: aseprite.meta.size.w,
     height: aseprite.meta.size.h,
     frameSize: 64,
+    // Every frame is repeated this many pixels lower with a purple hat on.
+    hatOffsetY: aseprite.meta.hatOffsetY ?? 0,
     clips: {
         idle: clipFromTag('idle'),
         sleeping: {
@@ -79,6 +86,12 @@ export const goblinSheet = {
         dead: clipFromTag('dead'),
         rolling: clipFromTag('rolling'),
         wave: clipFromTag('wave'),
+        read: clipFromTag('read'),
+        think: clipFromTag('think'),
+        saw: clipFromTag('saw'),
+        anvil: clipFromTag('anvil'),
+        weld: clipFromTag('weld'),
+        write: clipFromTag('write'),
     },
 };
 

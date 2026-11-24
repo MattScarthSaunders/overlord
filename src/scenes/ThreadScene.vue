@@ -233,7 +233,9 @@ async function refresh(showLoading = true) {
             living.push(entry);
         }
     }
-    const characters = [...living];
+    const items: Array<{ entity: CharacterEntity; personality: FacePersonality }> = [
+        ...living,
+    ];
     if (dead.length > 0) {
         const pileThreads = dead.map((entry) => ({
             id: entry.entity.id,
@@ -242,16 +244,16 @@ async function refresh(showLoading = true) {
         }));
         deadPileThreads.value = pileThreads;
         const only = pileThreads[0]!;
-        characters.push({
+        items.push({
             entity: {
                 id: `${props.workspaceId}::dead-pile`,
-                kind: 'deadPile' as const,
+                kind: 'deadPile',
                 label: dead.length === 1 ? only.label : `${dead.length} dead`,
-                detail: dead.length === 1 ? only.detail : undefined,
+                detail: dead.length === 1 ? only.detail : `${dead.length} dead`,
                 personalityId: props.workspaceId,
                 thought: null,
                 workspacePath: props.workspacePath,
-                activity: 'dead' as const,
+                activity: 'dead',
                 open: true,
                 threadCounts: {
                     active: 0,
@@ -269,7 +271,7 @@ async function refresh(showLoading = true) {
         deadListOpen.value = false;
     }
     if (stage) {
-        await stage.setCharacters(characters, 'thoughts');
+        await stage.setCharacters(items, 'thoughts');
     }
     loading.value = false;
 }

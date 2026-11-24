@@ -148,7 +148,10 @@ export class PersonalityStore {
             settings: {
                 cursorUserDir: parsed.settings?.cursorUserDir ?? null,
                 cursorApiKey: parsed.settings?.cursorApiKey ?? null,
+                claudeEnabled: parsed.settings?.claudeEnabled !== false,
+                claudeConfigDir: parsed.settings?.claudeConfigDir ?? null,
                 preferredBrowser: parsed.settings?.preferredBrowser ?? null,
+                handStartOnLaunch: parsed.settings?.handStartOnLaunch === true,
             },
             closedThreads: parsed.closedThreads ?? [],
             threadMessages: parsed.threadMessages ?? {},
@@ -170,7 +173,10 @@ export class PersonalityStore {
             settings: {
                 cursorUserDir: null,
                 cursorApiKey: null,
+                claudeEnabled: true,
+                claudeConfigDir: null,
                 preferredBrowser: null,
+                handStartOnLaunch: false,
             },
             closedThreads: [],
             threadMessages: {},

@@ -21,12 +21,14 @@ Scenes (`WorkspaceScene`, `ThreadScene`) never import SVG internals. They feed e
 | `sleeping` | No update for 2 hours–1 day |
 | `dead` | No update for more than 1 day |
 
-Active and thinking are the busy poses. Goblin visuals map `active`→rolling; `thinking` uses the idle clip.
+Active and thinking are the busy poses. Goblin visuals map `active`→a work clip (read, think, saw, anvil, weld, write), switching to a different job every 6–14s; `thinking` uses the idle clip.
 
 ## Default cast
 
 - Presenter: `GoblinScoutPresenter` (Goblin Scout reduced sheet)
-- Clips: idle, sleeping, dead, rolling, wave (hover while idle) — full original sheet kept under `src/assets/goblin-scout/full/`
+- Clips: idle, sleeping, dead, rolling, wave (hover while idle), plus work clips read/think/saw/anvil/weld/write — full original sheet kept under `src/assets/goblin-scout/full/`
+- Hats: ~40% of goblins (seeded by entity id) wear a purple floppy hat (it falls off onto the ground in front of them while they sleep); the sheet holds a hatted copy of every row at `hatOffsetY`
+- Sheet source: `base.png`/`base.json` are the original reduced sheet; `python3 scripts/build-goblin-sheet.py` draws the work clips and hats and writes `sheet.png`/`sheet.json`
 - Registry default: `goblinScout`
 - Fallback presenters: `cubePeople`, `simpleFace`
 

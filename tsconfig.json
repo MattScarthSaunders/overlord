@@ -12,9 +12,18 @@
         "skipLibCheck": true,
         "noEmit": true,
         "paths": {
-            "@/*": ["./src/*"]
+            "@/*": ["./src/*"],
+            "@hand/protocol": ["./hand/packages/protocol/src/index.ts"],
+            "@hand/store": ["./hand/packages/store/src/index.ts"],
+            "@hand/brand": ["./hand/packages/brand/src/index.ts"]
         },
         "types": ["vite/client"]
     },
-    "include": ["src/**/*.ts", "src/**/*.vue", "electron/**/*.ts", "env.d.ts"]
+    "include": [
+        "src/**/*.ts",
+        "src/**/*.vue",
+        "electron/**/*.ts",
+        "hand/**/*.ts",
+        "env.d.ts"
+    ]
 }

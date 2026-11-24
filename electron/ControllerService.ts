@@ -11,6 +11,7 @@ import type {
     WorkspaceHoverSummary,
     WorkspaceSummary,
 } from './Api.js';
+import { ClaudeAdapter } from './adapters/ClaudeAdapter.js';
 import { CursorAdapter } from './adapters/CursorAdapter.js';
 import type { ThreadRecord } from './adapters/types.js';
 import { BrowserLauncher } from './BrowserLauncher.js';
@@ -21,6 +22,7 @@ export class ControllerService {
 
     private readonly store: PersonalityStore;
     private readonly cursorAdapter: CursorAdapter;
+    private readonly claudeAdapter: ClaudeAdapter;
     private readonly browserLauncher: BrowserLauncher;
     private readonly bootstrapToken: string | null;
 
@@ -29,17 +31,22 @@ export class ControllerService {
         bootstrapToken: string | null = null,
     ) {
         this.store = store;
-        this.cursorAdapter = new CursorAdapter(store.getSettings().cursorUserDir);
+        const settings = store.getSettings();
+        this.cursorAdapter = new CursorAdapter(settings.cursorUserDir);
+        this.claudeAdapter = new ClaudeAdapter(settings.claudeConfigDir);
         this.browserLauncher = new BrowserLauncher();
         this.bootstrapToken = bootstrapToken;
     }
 
     async listWorkspaces(): Promise<WorkspaceSummary[]> {
-        this.syncUserDir();
-        const workspaces = await this.cursorAdapter.listWorkspaces();
+        this.syncAdapters();
+        const workspaces = [
+            ...await this.cursorAdapter.listWorkspaces(),
+            ...await this.claudeWorkspaces(),
+        ];
         const enriched: WorkspaceSummary[] = [];
         for (const workspace of workspaces) {
-            const threads = await this.cursorAdapter.listThreads(workspace.id);
+            const threads = await this.listAdapterThreads(workspace.id);
             const counts = {
                 active: 0,
                 thinking: 0,
@@ -62,13 +69,18 @@ export class ControllerService {
     }
 
     async listCatalogWorkspaces(): Promise<WorkspaceCatalogEntry[]> {
-        this.syncUserDir();
-        return this.cursorAdapter.listCatalogWorkspaces();
+        this.syncAdapters();
+        const catalog = [
+            ...await this.cursorAdapter.listCatalogWorkspaces(),
+            ...await this.claudeCatalog(),
+        ];
+        catalog.sort((a, b) => a.name.localeCompare(b.name));
+        return catalog;
     }
 
     async listThreads(workspaceId: string): Promise<ThreadSummary[]> {
-        this.syncUserDir();
-        const threads = await this.cursorAdapter.listThreads(workspaceId);
+        this.syncAdapters();
+        const threads = await this.listAdapterThreads(workspaceId);
         const present: ThreadSummary[] = [];
         for (const thread of threads) {
             if (this.store.isThreadClosed(thread.id)) {
@@ -83,7 +95,10 @@ export class ControllerService {
         threadId: string,
         workspacePath: string,
     ): Promise<string | null> {
-        this.syncUserDir();
+        this.syncAdapters();
+        if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
+            return this.claudeAdapter.getThreadThought(threadId, workspacePath);
+        }
         return this.cursorAdapter.getThreadThought(threadId, workspacePath);
     }
 
@@ -92,10 +107,10 @@ export class ControllerService {
         workspacePath: string,
         workspaceName: string,
     ): Promise<WorkspaceHoverSummary> {
-        this.syncUserDir();
+        this.syncAdapters();
         const personality = this.store.getPersonality(workspaceId);
         const hobby = personality.traits[2] ?? personality.traits.at(-1) ?? '';
-        const threads = await this.cursorAdapter.listThreads(workspaceId);
+        const threads = await this.listAdapterThreads(workspaceId);
         const lines = [];
         for (const thread of threads) {
             if (this.store.isThreadClosed(thread.id)) {
@@ -104,10 +119,7 @@ export class ControllerService {
             if (thread.activity !== 'active' && thread.activity !== 'idle') {
                 continue;
             }
-            const lastMessage = await this.cursorAdapter.getThreadThought(
-                thread.id,
-                workspacePath,
-            );
+            const lastMessage = await this.getThreadThought(thread.id, workspacePath);
             lines.push({
                 id: thread.id,
                 name: nameFromSeed(thread.id),
@@ -128,7 +140,10 @@ export class ControllerService {
         threadId: string,
         threadName: string,
     ): Promise<ThreadFeed> {
-        this.syncUserDir();
+        this.syncAdapters();
+        if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
+            return this.claudeAdapter.getThreadFeed(threadId, threadName);
+        }
         return this.cursorAdapter.getThreadFeed(threadId, threadName);
     }
 
@@ -153,8 +168,8 @@ export class ControllerService {
     }
 
     async listWorkspaceThreads(workspaceId: string): Promise<ThreadPresence[]> {
-        this.syncUserDir();
-        const threads = await this.cursorAdapter.listThreads(workspaceId);
+        this.syncAdapters();
+        const threads = await this.listAdapterThreads(workspaceId);
         const result: ThreadPresence[] = [];
         for (const thread of threads) {
             result.push({
@@ -166,16 +181,16 @@ export class ControllerService {
     }
 
     async findGoblins(name: string): Promise<GoblinMatch[]> {
-        this.syncUserDir();
+        this.syncAdapters();
         const needle = name.trim().toLowerCase();
         if (!needle) {
             return [];
         }
-        const workspaces = await this.cursorAdapter.listCatalogWorkspaces();
+        const workspaces = await this.listCatalogWorkspaces();
         const exact: GoblinMatch[] = [];
         const partial: GoblinMatch[] = [];
         for (const workspace of workspaces) {
-            const threads = await this.cursorAdapter.listThreads(workspace.id);
+            const threads = await this.listAdapterThreads(workspace.id);
             for (const thread of threads) {
                 const goblinName = nameFromSeed(thread.id);
                 const goblinKey = goblinName.toLowerCase();
@@ -225,7 +240,7 @@ export class ControllerService {
         if (!match.present) {
             this.store.reopenThread(match.threadId);
         }
-        await this.cursorAdapter.openThread(match.threadId, match.workspacePath);
+        await this.openThread(match.threadId, match.workspacePath);
         return {
             ok: true,
             match: {
@@ -237,10 +252,16 @@ export class ControllerService {
     }
 
     async openWorkspace(workspacePath: string): Promise<void> {
+        this.syncAdapters();
         await this.cursorAdapter.openWorkspace(workspacePath);
     }
 
     async openThread(threadId: string, workspacePath: string): Promise<void> {
+        this.syncAdapters();
+        if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
+            await this.claudeAdapter.openThread(threadId, workspacePath);
+            return;
+        }
         await this.cursorAdapter.openThread(threadId, workspacePath);
     }
 
@@ -251,6 +272,7 @@ export class ControllerService {
     saveSettings(settings: AppSettings): AppSettings {
         const saved = this.store.saveSettings(settings);
         this.cursorAdapter.setUserDir(saved.cursorUserDir);
+        this.claudeAdapter.setConfigDir(saved.claudeConfigDir);
         return saved;
     }
 
@@ -298,8 +320,38 @@ export class ControllerService {
         };
     }
 
-    private syncUserDir(): void {
-        this.cursorAdapter.setUserDir(this.store.getSettings().cursorUserDir);
+    private syncAdapters(): void {
+        const settings = this.store.getSettings();
+        this.cursorAdapter.setUserDir(settings.cursorUserDir);
+        this.claudeAdapter.setConfigDir(settings.claudeConfigDir);
+    }
+
+    private claudeEnabled(): boolean {
+        return this.store.getSettings().claudeEnabled;
+    }
+
+    private async claudeWorkspaces() {
+        if (!this.claudeEnabled()) {
+            return [];
+        }
+        return this.claudeAdapter.listWorkspaces();
+    }
+
+    private async claudeCatalog() {
+        if (!this.claudeEnabled()) {
+            return [];
+        }
+        return this.claudeAdapter.listCatalogWorkspaces();
+    }
+
+    private async listAdapterThreads(workspaceId: string): Promise<ThreadRecord[]> {
+        if (this.claudeAdapter.ownsWorkspace(workspaceId)) {
+            if (!this.claudeEnabled()) {
+                return [];
+            }
+            return this.claudeAdapter.listThreads(workspaceId);
+        }
+        return this.cursorAdapter.listThreads(workspaceId);
     }
 
 }

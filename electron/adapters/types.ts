@@ -12,7 +12,7 @@ export type WorkspaceRecord = {
     id: string;
     path: string;
     name: string;
-    provider: 'cursor';
+    provider: 'cursor' | 'claude';
     threadCounts?: ThreadCounts;
 };
 

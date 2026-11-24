@@ -13,14 +13,21 @@ Opens an Electron window. Workspaces are read from Cursor’s local storage (mac
 
 ## What you get
 
-- One character per Cursor workspace
+- One character per Cursor / Claude Code workspace
 - Long-hover (2s) shows personality
 - Click opens threads for that workspace
 - Thought snippets from the last assistant message
 - **Go to workspace** opens the folder in Cursor
-- Settings cog for Cursor user-dir override
+- Settings cog for Cursor user-dir override and Claude Code toggle
+- Optional Hexi local server / puck tab (tucked under Settings → Local server)
 
 Personalities live in `~/.agent-controller/store.json` and never affect agent ability.
+
+## Local server / puck
+
+Settings → **Local server** ports Hexi’s desk gateway (ports `7801–7803`, config in `~/.hand`). Start/stop from that tab, or enable **Start local server when app launches**.
+
+Puck WebSocket: `ws://hexi.local:7801/device` (or your Mac’s LAN IP on `:7801`). Voice turns can call Agent Controller actions in-process (`agent_controller.*` tools) without going through the MCP HTTP endpoint.
 
 ## MCP
 
@@ -41,5 +48,5 @@ Issue **one access token per user** in Settings → MCP access tokens. Tokens li
 
 ## Docs
 
-- [Future adapters (Claude / Codex)](docs/future-adapters.md)
+- [Adapters (Claude / Codex)](docs/future-adapters.md)
 - [Character system expansion](docs/character-system.md)

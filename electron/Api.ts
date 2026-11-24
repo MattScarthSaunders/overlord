@@ -12,7 +12,7 @@ export type WorkspaceSummary = {
     id: string;
     path: string;
     name: string;
-    provider: 'cursor';
+    provider: 'cursor' | 'claude';
     threadCounts: ThreadCounts;
 };
 
@@ -103,7 +103,54 @@ export type BrowserOption = {
 export type AppSettings = {
     cursorUserDir: string | null;
     cursorApiKey: string | null;
+    claudeEnabled: boolean;
+    claudeConfigDir: string | null;
     preferredBrowser: string | null;
+    handStartOnLaunch: boolean;
+};
+
+export type HandEnvField = {
+    key: string;
+    label: string;
+    secret: boolean;
+    required?: boolean;
+    placeholder?: string;
+    value: string;
+    configured: boolean;
+};
+
+export type HandServerStatus = {
+    home: string;
+    envPath: string;
+    logPath: string;
+    hostname: string;
+    running: boolean;
+    gateway: string;
+    deviceGateway: string;
+    lanIps: string[];
+    needsOpenAi: boolean;
+    startOnLaunch: boolean;
+    fields: HandEnvField[];
+    health: unknown;
+    devices: Array<{
+        id: string;
+        online?: boolean;
+        person_id?: string;
+    }>;
+    people: Array<{
+        id: string;
+        name?: string;
+        email?: string;
+    }>;
+    selectedPersonId: string;
+    vault: unknown;
+};
+
+export type HandActionResult = {
+    ok: boolean;
+    already?: boolean;
+    error?: string;
+    message?: string;
 };
 
 export type McpAccessToken = {
@@ -147,4 +194,25 @@ export type AgentControllerApi = {
     listMcpTokens: () => Promise<McpAccessToken[]>;
     createMcpToken: (label: string) => Promise<McpAccessToken>;
     revokeMcpToken: (tokenId: string) => Promise<void>;
+    handGetStatus: () => Promise<HandServerStatus>;
+    handStart: () => Promise<HandActionResult>;
+    handStop: () => Promise<HandActionResult>;
+    handRestart: () => Promise<HandActionResult>;
+    handSaveEnv: (updates: Record<string, string>) => Promise<HandActionResult>;
+    handSelectPerson: (personId: string) => Promise<HandActionResult>;
+    handOnboardPerson: (body: {
+        name: string;
+        email: string;
+        role_group?: string;
+    }) => Promise<unknown>;
+    handBindDevice: (deviceId: string, personId: string) => Promise<unknown>;
+    handSaveVault: (
+        personId: string,
+        tokens: { a3?: string; hotel?: string },
+    ) => Promise<unknown>;
+    handClearVault: (personId: string, service: string) => Promise<unknown>;
+    handOpenPath: (which: 'env' | 'log' | 'home') => Promise<string>;
+    getOpenAtLogin: () => Promise<boolean>;
+    setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
+    openLoginItemsSettings: () => Promise<void>;
 };

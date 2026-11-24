@@ -1,0 +1,26 @@
+:root {
+  --ubio-ink: #1a1816;
+  --ubio-ink-soft: #5c574e;
+  --ubio-ink-muted: #a69f92;
+  --ubio-parchment: #f7f4ef;
+  --ubio-parchment-deep: #f0ece4;
+  --ubio-line: #d8d3cb;
+  --ubio-line-soft: #e8e4dd;
+  --ubio-white: #ffffff;
+  --ubio-neutral: #f6f6f4;
+  --ubio-cool: #f7f7fa;
+  --ubio-indigo: #4f46e5;
+  --ubio-indigo-400: #6366f1;
+  --ubio-indigo-tint: #eef0fe;
+  --ubio-coral: #d9573a;
+  --ubio-status-pass: #15803d;
+  --ubio-status-pass-bg: #dcfce7;
+  --ubio-status-drift: #b45309;
+  --ubio-status-drift-bg: #fef3c7;
+  --ubio-status-fail: #dc2626;
+  --ubio-status-fail-bg: #fee2e2;
+  --ubio-dark-bg: #17140f;
+  --ubio-dark-ink: #f0ece4;
+  --ubio-font-sans: "Source Sans 3", "Source Sans Pro", ui-sans-serif, system-ui, sans-serif;
+  --ubio-font-mono: "Source Code Pro", ui-monospace, monospace;
+}

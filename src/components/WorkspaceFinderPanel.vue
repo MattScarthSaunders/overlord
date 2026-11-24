@@ -4,7 +4,7 @@
             <header>
                 <div>
                     <h2>Add workspace</h2>
-                    <p>Cursor workspaces with threads</p>
+                    <p>Cursor and Claude workspaces with threads</p>
                 </div>
                 <button type="button" class="icon-btn" @click="emit('close')">Close</button>
             </header>

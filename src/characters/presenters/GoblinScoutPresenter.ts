@@ -1,11 +1,14 @@
 import {
     goblinSheet,
+    goblinWorkClipIds,
     type GoblinClipId,
+    type GoblinWorkClipId,
     type SpriteClip,
     type SpriteFrame,
 } from '../../assets/goblin-scout/GoblinSheet.js';
 import {
     loadGoblinTunics,
+    pickGoblinHat,
     pickGoblinTunic,
 } from '../../assets/goblin-scout/GoblinTunics.js';
 import type { CharacterPresenter } from './CharacterPresenter.js';
@@ -65,9 +68,22 @@ function paintCounts(countsEl: HTMLElement | null, counts?: ThreadCounts) {
     countsEl.hidden = shown === 0;
 }
 
-function activityClip(activity: CharacterActivity): GoblinClipId {
+// How long a goblin sticks at one job before switching (ms).
+const WORK_MIN_MS = 6000;
+const WORK_MAX_MS = 14000;
+
+function pickWork(previous: GoblinWorkClipId | null): GoblinWorkClipId {
+    const choices = goblinWorkClipIds.filter((id) => id !== previous);
+    return choices[Math.floor(Math.random() * choices.length)];
+}
+
+function workDuration() {
+    return WORK_MIN_MS + Math.random() * (WORK_MAX_MS - WORK_MIN_MS);
+}
+
+function activityClip(activity: CharacterActivity, work: GoblinWorkClipId): GoblinClipId {
     if (activity === 'active') {
-        return 'rolling';
+        return work;
     }
     if (activity === 'sleeping') {
         return 'sleeping';
@@ -105,19 +121,22 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let elapsed = 0;
     let raf = 0;
     let lastTs = 0;
+    let hatY = 0;
+    let work: GoblinWorkClipId = pickWork(null);
+    let workLeft = workDuration();
 
     function currentClipId(): GoblinClipId {
         if (needsWave && activity === 'idle') {
             return 'wave';
         }
-        return activityClip(activity);
+        return activityClip(activity, work);
     }
 
     function applyFrame(frame: SpriteFrame) {
         if (!spriteEl) {
             return;
         }
-        spriteEl.style.backgroundPosition = `-${frame.x}px -${frame.y}px`;
+        spriteEl.style.backgroundPosition = `-${frame.x}px -${frame.y + hatY}px`;
     }
 
     function playClip(clipId: GoblinClipId) {
@@ -156,8 +175,18 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         if (!lastTs) {
             lastTs = ts;
         }
-        elapsed += ts - lastTs;
+        const delta = ts - lastTs;
+        elapsed += delta;
         lastTs = ts;
+        if (activity === 'active') {
+            workLeft -= delta;
+            if (workLeft <= 0) {
+                work = pickWork(work);
+                workLeft = workDuration();
+                syncClip();
+                return;
+            }
+        }
         if (elapsed < frame.duration) {
             return;
         }
@@ -197,6 +226,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
                 spriteEl.style.backgroundImage = `url(${goblinSheet.url})`;
                 spriteEl.style.backgroundSize = `${goblinSheet.width}px ${goblinSheet.height}px`;
                 const tunic = pickGoblinTunic(entity.id);
+                hatY = pickGoblinHat(entity.id) ? goblinSheet.hatOffsetY : 0;
                 void loadGoblinTunics().then((urls) => {
                     if (!spriteEl) {
                         return;

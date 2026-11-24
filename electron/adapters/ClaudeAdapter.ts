@@ -1,0 +1,581 @@
+import { createHash } from 'node:crypto';
+import { execFile, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import type {
+    ThreadFeed,
+    ThreadFeedEntry,
+    ThreadFeedStep,
+    WorkspaceCatalogEntry,
+} from '../Api.js';
+import type {
+    AgentAdapter,
+    ThreadActivity,
+    ThreadRecord,
+    WorkspaceRecord,
+} from './types.js';
+
+const execFileAsync = promisify(execFile);
+const editorApps = ['Visual Studio Code', 'Cursor'] as const;
+const hourMs = 60 * 60 * 1000;
+const dayMs = 24 * hourMs;
+const sleepAfterMs = 2 * hourMs;
+const deadAfterMs = dayMs;
+const idPrefix = 'claude:';
+// An assistant text block with no stop_reason may still be mid-turn; trust it this long.
+const streamingGraceMs = 45 * 1000;
+const endedStopReasons = new Set(['end_turn', 'stop_sequence', 'max_tokens', 'refusal']);
+const turnEndedUserPrefixes = [
+    '[Request interrupted by user',
+    '<local-command-stdout>',
+    '<local-command-stderr>',
+    '<local-command-caveat>',
+];
+
+type SessionLine = {
+    type?: string;
+    cwd?: string;
+    timestamp?: string;
+    uuid?: string;
+    isMeta?: boolean;
+    isSidechain?: boolean;
+    title?: string;
+    slug?: string;
+    message?: {
+        role?: string;
+        stop_reason?: string | null;
+        content?: string | Array<{
+            type?: string;
+            text?: string;
+            name?: string;
+            input?: Record<string, unknown>;
+        }>;
+    };
+};
+
+type ProjectEntry = {
+    workspace: WorkspaceRecord;
+    projectDir: string;
+};
+
+export class ClaudeAdapter implements AgentAdapter {
+
+    constructor(private configDir: string | null = null) {}
+
+    setConfigDir(configDir: string | null) {
+        this.configDir = configDir;
+    }
+
+    ownsWorkspace(workspaceId: string): boolean {
+        return workspaceId.startsWith(idPrefix);
+    }
+
+    ownsThread(threadId: string): boolean {
+        return this.sessionPathForThread(threadId) !== null;
+    }
+
+    async listWorkspaces(): Promise<WorkspaceRecord[]> {
+        const workspaces: WorkspaceRecord[] = [];
+        for (const entry of this.projectIndex().values()) {
+            workspaces.push(entry.workspace);
+        }
+        workspaces.sort((a, b) => a.name.localeCompare(b.name));
+        return workspaces;
+    }
+
+    async listCatalogWorkspaces(): Promise<WorkspaceCatalogEntry[]> {
+        const catalog: WorkspaceCatalogEntry[] = [];
+        for (const entry of this.projectIndex().values()) {
+            catalog.push({
+                ...entry.workspace,
+                threadCount: this.sessionFiles(entry.projectDir).length,
+                open: true,
+            });
+        }
+        catalog.sort((a, b) => a.name.localeCompare(b.name));
+        return catalog;
+    }
+
+    async listThreads(workspaceId: string): Promise<ThreadRecord[]> {
+        const entry = this.projectIndex().get(workspaceId);
+        if (!entry) {
+            return [];
+        }
+        const threads: ThreadRecord[] = [];
+        for (const filePath of this.sessionFiles(entry.projectDir)) {
+            const threadId = path.basename(filePath, '.jsonl');
+            const updatedAt = fs.statSync(filePath).mtimeMs;
+            const activity = this.threadActivity(filePath, updatedAt);
+            threads.push({
+                id: threadId,
+                workspaceId,
+                name: this.sessionTitle(filePath, threadId),
+                thought: null,
+                busy: activity === 'active' || activity === 'thinking',
+                activity,
+                updatedAt,
+            });
+        }
+        threads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+        return threads;
+    }
+
+    async getThreadThought(
+        threadId: string,
+        _workspacePath: string,
+    ): Promise<string | null> {
+        const sessionPath = this.sessionPathForThread(threadId);
+        if (!sessionPath) {
+            return null;
+        }
+        return this.readLastAssistantText(sessionPath);
+    }
+
+    async getThreadFeed(
+        threadId: string,
+        threadName: string,
+    ): Promise<ThreadFeed> {
+        const sessionPath = this.sessionPathForThread(threadId);
+        const entries = sessionPath ? this.parseFeed(sessionPath) : [];
+        return {
+            threadId,
+            threadName,
+            entries: entries.slice(-16),
+        };
+    }
+
+    async openWorkspace(workspacePath: string): Promise<void> {
+        if (process.platform === 'darwin') {
+            for (const app of editorApps) {
+                try {
+                    await execFileAsync('open', ['-a', app, workspacePath]);
+                    return;
+                } catch {
+                    continue;
+                }
+            }
+            await execFileAsync('open', [workspacePath]);
+            return;
+        }
+        for (const cli of ['code', 'cursor']) {
+            try {
+                await execFileAsync(cli, ['-r', workspacePath]);
+                return;
+            } catch {
+                continue;
+            }
+        }
+    }
+
+    async openThread(threadId: string, workspacePath: string): Promise<void> {
+        if (process.platform === 'darwin') {
+            const command = `cd ${shellQuote(workspacePath)} && claude --resume ${shellQuote(threadId)}`;
+            await execFileAsync('osascript', [
+                '-e',
+                `tell application "Terminal" to do script ${shellQuote(command)}`,
+                '-e',
+                'tell application "Terminal" to activate',
+            ]);
+            return;
+        }
+        const child = spawn('claude', ['--resume', threadId], {
+            cwd: workspacePath,
+            detached: true,
+            stdio: 'ignore',
+        });
+        child.unref();
+    }
+
+    private rootDir(): string {
+        if (this.configDir) {
+            return this.configDir;
+        }
+        if (process.env.CLAUDE_CONFIG_DIR) {
+            return process.env.CLAUDE_CONFIG_DIR;
+        }
+        return path.join(os.homedir(), '.claude');
+    }
+
+    private projectsRoot(): string {
+        return path.join(this.rootDir(), 'projects');
+    }
+
+    private projectIndex(): Map<string, ProjectEntry> {
+        const byId = new Map<string, ProjectEntry>();
+        const root = this.projectsRoot();
+        if (!fs.existsSync(root)) {
+            return byId;
+        }
+        for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+            if (!entry.isDirectory()) {
+                continue;
+            }
+            const projectDir = path.join(root, entry.name);
+            const sessions = this.sessionFiles(projectDir);
+            if (!sessions.length) {
+                continue;
+            }
+            const folderPath = this.cwdFromSession(sessions[0]!) ?? this.decodeProjectName(entry.name);
+            const workspace = this.workspaceFromPath(folderPath);
+            byId.set(workspace.id, {
+                workspace,
+                projectDir,
+            });
+        }
+        return byId;
+    }
+
+    private workspaceFromPath(folderPath: string): WorkspaceRecord {
+        return {
+            id: `${idPrefix}${createHash('md5').update(folderPath).digest('hex')}`,
+            path: folderPath,
+            name: path.basename(folderPath) || folderPath,
+            provider: 'claude',
+        };
+    }
+
+    private sessionFiles(projectDir: string): string[] {
+        if (!fs.existsSync(projectDir)) {
+            return [];
+        }
+        const files: string[] = [];
+        for (const entry of fs.readdirSync(projectDir, { withFileTypes: true })) {
+            if (!entry.isFile() || !entry.name.endsWith('.jsonl')) {
+                continue;
+            }
+            files.push(path.join(projectDir, entry.name));
+        }
+        return files;
+    }
+
+    private sessionPathForThread(threadId: string): string | null {
+        const root = this.projectsRoot();
+        if (!fs.existsSync(root)) {
+            return null;
+        }
+        for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+            if (!entry.isDirectory()) {
+                continue;
+            }
+            const sessionPath = path.join(root, entry.name, `${threadId}.jsonl`);
+            if (fs.existsSync(sessionPath)) {
+                return sessionPath;
+            }
+        }
+        return null;
+    }
+
+    private cwdFromSession(sessionPath: string): string | null {
+        for (const line of this.readTailLines(sessionPath, 8 * 1024)) {
+            const parsed = this.parseLine(line);
+            if (parsed?.cwd) {
+                return parsed.cwd;
+            }
+        }
+        for (const line of this.readHeadLines(sessionPath, 8 * 1024)) {
+            const parsed = this.parseLine(line);
+            if (parsed?.cwd) {
+                return parsed.cwd;
+            }
+        }
+        return null;
+    }
+
+    private decodeProjectName(encoded: string): string {
+        if (encoded.startsWith('-')) {
+            return `/${encoded.slice(1).replaceAll('-', '/')}`;
+        }
+        return encoded.replaceAll('-', '/');
+    }
+
+    private sessionTitle(sessionPath: string, threadId: string): string {
+        for (const line of this.readTailLines(sessionPath, 64 * 1024)) {
+            const parsed = this.parseLine(line);
+            if (!parsed) {
+                continue;
+            }
+            if (parsed.type === 'ai-title') {
+                const title = parsed.title?.trim()
+                    || this.contentText(parsed.message?.content).trim();
+                if (title) {
+                    return title;
+                }
+            }
+            if (parsed.slug?.trim()) {
+                return parsed.slug.trim().replaceAll('-', ' ');
+            }
+        }
+        return `Session ${threadId.slice(0, 8)}`;
+    }
+
+    private threadActivity(sessionPath: string, updatedAt: number): ThreadActivity {
+        // Same rules as Cursor: working → active, waiting on a reply → thinking,
+        // then idle / sleeping / dead by age.
+        const tail = this.readTranscriptTail(sessionPath, updatedAt);
+        if (tail.kind === 'assistant' && tail.working) {
+            return 'active';
+        }
+        if (tail.kind === 'user' && Date.now() - updatedAt < dayMs) {
+            return 'thinking';
+        }
+        if (Date.now() - updatedAt >= deadAfterMs) {
+            return 'dead';
+        }
+        if (Date.now() - updatedAt >= sleepAfterMs) {
+            return 'sleeping';
+        }
+        return 'idle';
+    }
+
+    /**
+     * Claude Code transcripts differ from Cursor's: tool results come back as
+     * `user` lines, each content block is its own line, and slash commands /
+     * interrupts are logged as user text. Normalise to Cursor's tail kinds.
+     */
+    private readTranscriptTail(sessionPath: string, updatedAt: number): {
+        kind: 'user' | 'assistant' | 'turn_ended' | 'unknown';
+        working?: boolean;
+    } {
+        for (const line of this.readTailLines(sessionPath, 48 * 1024)) {
+            const parsed = this.parseLine(line);
+            if (!parsed || parsed.isMeta || parsed.isSidechain) {
+                continue;
+            }
+            const role = parsed.message?.role;
+            const content = parsed.message?.content;
+            if (parsed.type === 'user' || role === 'user') {
+                if (this.hasPart(content, 'tool_result')) {
+                    // Tool finished; the agent is mid-turn and about to continue.
+                    return { kind: 'assistant', working: true };
+                }
+                const text = this.contentText(content).trim();
+                if (turnEndedUserPrefixes.some((prefix) => text.startsWith(prefix))) {
+                    return { kind: 'turn_ended' };
+                }
+                return { kind: 'user' };
+            }
+            if (parsed.type === 'assistant' || role === 'assistant') {
+                if (this.hasToolUse(content)) {
+                    return { kind: 'assistant', working: true };
+                }
+                const stopReason = parsed.message?.stop_reason;
+                if (stopReason && endedStopReasons.has(stopReason)) {
+                    return { kind: 'assistant', working: false };
+                }
+                const lastPart = Array.isArray(content) ? content.at(-1)?.type : undefined;
+                if (lastPart === 'thinking' || lastPart === 'redacted_thinking') {
+                    return { kind: 'assistant', working: true };
+                }
+                return {
+                    kind: 'assistant',
+                    working: !stopReason && Date.now() - updatedAt < streamingGraceMs,
+                };
+            }
+        }
+        return { kind: 'unknown' };
+    }
+
+    private hasPart(
+        content: string | Array<{ type?: string }> | undefined,
+        type: string,
+    ): boolean {
+        return Array.isArray(content) && content.some((part) => part.type === type);
+    }
+
+    private readLastAssistantText(sessionPath: string): string | null {
+        for (const line of this.readTailLines(sessionPath, 48 * 1024)) {
+            const parsed = this.parseLine(line);
+            if (!parsed) {
+                continue;
+            }
+            const isAssistant = parsed.type === 'assistant'
+                || parsed.message?.role === 'assistant';
+            if (!isAssistant) {
+                continue;
+            }
+            const text = this.contentText(parsed.message?.content).trim();
+            if (text) {
+                return this.clipThought(text);
+            }
+        }
+        return null;
+    }
+
+    private parseFeed(sessionPath: string): ThreadFeedEntry[] {
+        const entries: ThreadFeedEntry[] = [];
+        const lines = fs.readFileSync(sessionPath, 'utf8').split('\n');
+        for (const [index, line] of lines.entries()) {
+            const parsed = this.parseLine(line);
+            if (!parsed) {
+                continue;
+            }
+            const role = parsed.type === 'user' || parsed.message?.role === 'user'
+                ? 'user'
+                : parsed.type === 'assistant' || parsed.message?.role === 'assistant'
+                    ? 'assistant'
+                    : null;
+            if (!role) {
+                continue;
+            }
+            if (role === 'user' && parsed.isMeta) {
+                continue;
+            }
+            const parts = Array.isArray(parsed.message?.content)
+                ? parsed.message.content
+                : [];
+            const texts: string[] = [];
+            const steps: ThreadFeedStep[] = [];
+            if (typeof parsed.message?.content === 'string') {
+                const text = parsed.message.content.trim();
+                if (text) {
+                    texts.push(text);
+                }
+            }
+            for (const part of parts) {
+                if (part.type === 'text' && part.text?.trim()) {
+                    texts.push(part.text.trim());
+                    continue;
+                }
+                if (part.type === 'tool_use' && part.name) {
+                    steps.push({
+                        name: part.name,
+                        detail: this.toolStepDetail(part.name, part.input ?? {}),
+                    });
+                }
+            }
+            const text = texts.join('\n').trim() || null;
+            if (!text && !steps.length) {
+                continue;
+            }
+            entries.push({
+                id: `${path.basename(sessionPath)}-${index}`,
+                role,
+                text,
+                steps,
+            });
+        }
+        return entries;
+    }
+
+    private toolStepDetail(name: string, input: Record<string, unknown>): string {
+        if (name === 'Bash' || name === 'Shell') {
+            const description = typeof input.description === 'string' ? input.description : '';
+            const command = typeof input.command === 'string' ? input.command : '';
+            return this.clipThought(description || command);
+        }
+        if (name === 'Read' || name === 'Write' || name === 'Edit' || name === 'NotebookEdit') {
+            const filePath = typeof input.file_path === 'string'
+                ? input.file_path
+                : typeof input.path === 'string'
+                    ? input.path
+                    : '';
+            return filePath ? path.basename(filePath) : '';
+        }
+        if (name === 'Grep') {
+            const pattern = typeof input.pattern === 'string' ? input.pattern : '';
+            return this.clipThought(pattern);
+        }
+        if (name === 'Glob') {
+            const pattern = typeof input.pattern === 'string'
+                ? input.pattern
+                : typeof input.glob_pattern === 'string'
+                    ? input.glob_pattern
+                    : '';
+            return this.clipThought(pattern);
+        }
+        if (typeof input.path === 'string') {
+            return path.basename(input.path);
+        }
+        if (typeof input.file_path === 'string') {
+            return path.basename(input.file_path);
+        }
+        return '';
+    }
+
+    private contentText(
+        content: string | Array<{ type?: string; text?: string }> | undefined,
+    ): string {
+        if (!content) {
+            return '';
+        }
+        if (typeof content === 'string') {
+            return content;
+        }
+        const texts: string[] = [];
+        for (const part of content) {
+            if (part.type === 'text' && part.text?.trim()) {
+                texts.push(part.text.trim());
+            }
+        }
+        return texts.join('\n');
+    }
+
+    private hasToolUse(
+        content: string | Array<{ type?: string }> | undefined,
+    ): boolean {
+        if (!Array.isArray(content)) {
+            return false;
+        }
+        for (const part of content) {
+            if (part.type === 'tool_use') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private parseLine(line: string): SessionLine | null {
+        const trimmed = line.trim();
+        if (!trimmed) {
+            return null;
+        }
+        try {
+            return JSON.parse(trimmed) as SessionLine;
+        } catch {
+            return null;
+        }
+    }
+
+    private readTailLines(filePath: string, maxBytes: number): string[] {
+        const stat = fs.statSync(filePath);
+        const size = Math.min(stat.size, maxBytes);
+        const buffer = Buffer.alloc(size);
+        const fd = fs.openSync(filePath, 'r');
+        fs.readSync(fd, buffer, 0, size, Math.max(0, stat.size - size));
+        fs.closeSync(fd);
+        const lines = buffer.toString('utf8').split('\n');
+        const result: string[] = [];
+        for (let index = lines.length - 1; index >= 0; index -= 1) {
+            const line = lines[index];
+            if (line?.trim()) {
+                result.push(line);
+            }
+        }
+        return result;
+    }
+
+    private readHeadLines(filePath: string, maxBytes: number): string[] {
+        const stat = fs.statSync(filePath);
+        const size = Math.min(stat.size, maxBytes);
+        const buffer = Buffer.alloc(size);
+        const fd = fs.openSync(filePath, 'r');
+        fs.readSync(fd, buffer, 0, size, 0);
+        fs.closeSync(fd);
+        return buffer.toString('utf8').split('\n').filter((line) => line.trim());
+    }
+
+    private clipThought(text: string): string {
+        const compact = text.replace(/\s+/g, ' ').trim();
+        if (compact.length <= 160) {
+            return compact;
+        }
+        return `${compact.slice(0, 157)}...`;
+    }
+
+}
+
+function shellQuote(value: string): string {
+    return `'${value.replaceAll("'", `'"'"'`)}'`;
+}
