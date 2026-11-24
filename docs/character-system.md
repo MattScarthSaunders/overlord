@@ -38,3 +38,18 @@ Active and thinking are the busy poses. Goblin visuals map `active`→a work cli
 registerPresenter('pixiCast', createPixiCastPresenter);
 setActivePresenter('pixiCast');
 ```
+
+## Campfire
+
+Workspaces are drawn as campfires (`CampfirePresenter`, registered as `campfire`); the hut presenter and sheet are still in the registry if you want to swap back. Clicking a campfire opens the usual thread view.
+
+- Scene drawn in 112×68 art pixels and scaled 2.4×; each workspace gets a 315px cell
+- Fire sheet: `src/assets/campfire/sheet.png`, built by `python3 scripts/build-campfire-sheet.py`
+- Up to 5 of the workspace's threads sit round it as goblins (`members`, most lively first), each with its usual tunic and hat and animated by its own thread's activity
+
+| Fire clip | When | Goblins |
+|---|---|---|
+| `roaring` + bright flickering glow | any thread active / thinking | active ones alternate idle and waving |
+| `small` + soft glow | any idle | idle |
+| `smoking` (embers, smoke) | any sleeping | asleep |
+| `charcoal` | only dead threads (or none) | skeletons |

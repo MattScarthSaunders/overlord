@@ -13,7 +13,7 @@ Opens an Electron window. Workspaces are read from Cursor’s local storage (mac
 
 ## What you get
 
-- One character per Cursor / Claude Code workspace
+- One campfire per Cursor / Claude Code workspace, with a goblin for each thread sitting round it. The fire roars while any thread is working, burns low when idle, smokes over sleeping goblins, and goes to charcoal and skeletons when only dead threads remain
 - Long-hover (2s) shows personality
 - Click opens threads for that workspace
 - Thought snippets from the last assistant message

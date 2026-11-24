@@ -674,3 +674,149 @@ input:focus-visible {
     font-style: italic;
     color: var(--mute);
 }
+
+/* ---------------------------------------------------------------- campfire */
+/* Workspace-less Claude threads: goblins around a fire, left of the huts. */
+
+.campfire-presenter {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+}
+
+.campfire-scene {
+    position: relative;
+    transform: scale(2.4);
+    transform-origin: center bottom;
+    overflow: visible;
+}
+
+.campfire-fire,
+.campfire-goblin {
+    position: absolute;
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+}
+
+.campfire-fire {
+    z-index: 2;
+}
+
+.campfire-goblin {
+    width: 64px;
+    height: 64px;
+}
+
+.campfire-goblin.faces-left {
+    transform: scaleX(-1);
+}
+
+.campfire-glow {
+    position: absolute;
+    z-index: 0;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    transition: width 0.6s ease, height 0.6s ease, opacity 0.6s ease;
+}
+
+.campfire-presenter.fire-roaring .campfire-glow {
+    width: 150px;
+    height: 96px;
+    background: radial-gradient(
+        closest-side,
+        rgba(255, 196, 92, 0.55),
+        rgba(246, 120, 40, 0.28) 55%,
+        rgba(214, 64, 30, 0) 100%
+    );
+    animation: campfire-flicker 0.9s ease-in-out infinite alternate;
+}
+
+.campfire-presenter.fire-small .campfire-glow {
+    width: 84px;
+    height: 52px;
+    background: radial-gradient(
+        closest-side,
+        rgba(255, 186, 92, 0.32),
+        rgba(246, 120, 40, 0.12) 60%,
+        rgba(214, 64, 30, 0) 100%
+    );
+    animation: campfire-flicker 1.6s ease-in-out infinite alternate;
+}
+
+.campfire-presenter.fire-smoking .campfire-glow {
+    width: 44px;
+    height: 22px;
+    background: radial-gradient(closest-side, rgba(204, 62, 30, 0.22), rgba(204, 62, 30, 0));
+    animation: campfire-flicker 3.2s ease-in-out infinite alternate;
+}
+
+.campfire-presenter.fire-charcoal .campfire-glow {
+    opacity: 0;
+}
+
+/* Fire light catches the goblins sitting round it. */
+.campfire-presenter.fire-roaring .campfire-goblin {
+    filter: brightness(1.12) sepia(0.18) saturate(1.15);
+}
+
+.campfire-presenter.fire-smoking .campfire-scene {
+    filter: brightness(0.88);
+}
+
+.campfire-presenter.fire-charcoal .campfire-scene {
+    filter: saturate(0.6) brightness(0.8);
+}
+
+@keyframes campfire-flicker {
+    0% {
+        opacity: 0.78;
+        transform: translate(-50%, -50%) scale(0.96);
+    }
+    40% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1.03);
+    }
+    70% {
+        opacity: 0.86;
+        transform: translate(-50%, -52%) scale(0.99);
+    }
+    100% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1.05);
+    }
+}
+
+.campfire-presenter .cube-label,
+.campfire-presenter .cube-counts {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translateX(-50%);
+    width: max-content;
+    line-height: 1.25;
+}
+
+.campfire-presenter .cube-label {
+    margin-top: -14px;
+}
+
+.campfire-presenter .cube-counts {
+    margin-top: 16px;
+}
+
+.campfire-presenter.is-hover .campfire-scene {
+    filter:
+        drop-shadow(0 0 1px rgba(61, 180, 255, 0.95))
+        drop-shadow(0 0 3px rgba(61, 180, 255, 0.7))
+        drop-shadow(0 0 7px rgba(61, 180, 255, 0.35));
+}
+
+.campfire-presenter.is-hover .cube-label {
+    color: var(--accent);
+}

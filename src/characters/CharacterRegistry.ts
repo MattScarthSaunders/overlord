@@ -1,5 +1,6 @@
 import type { CharacterKind } from './types.js';
 import type { PresenterFactory } from './presenters/CharacterPresenter.js';
+import { createCampfirePresenter } from './presenters/CampfirePresenter.js';
 import { createCubePeoplePresenter } from './presenters/CubePeoplePresenter.js';
 import { createGoblinScoutPresenter } from './presenters/GoblinScoutPresenter.js';
 import { createHutPresenter } from './presenters/HutPresenter.js';
@@ -12,10 +13,12 @@ const presenters: Record<string, PresenterFactory> = {
     cubePeople: createCubePeoplePresenter,
     simpleFace: createSimpleFacePresenter,
     skeletonPile: createSkeletonPilePresenter,
+    campfire: createCampfirePresenter,
 };
 
 const presenterByKind: Record<CharacterKind, string> = {
-    workspace: 'hut',
+    // Huts (presenter 'hut') are still registered; workspaces are campfires now.
+    workspace: 'campfire',
     thread: 'goblinScout',
     deadPile: 'skeletonPile',
 };

@@ -1,0 +1,209 @@
+{
+  "frames": {
+    "campfire #roaring 0.aseprite": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 90
+    },
+    "campfire #roaring 1.aseprite": {
+      "frame": {
+        "x": 48,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 90
+    },
+    "campfire #roaring 2.aseprite": {
+      "frame": {
+        "x": 96,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 90
+    },
+    "campfire #roaring 3.aseprite": {
+      "frame": {
+        "x": 144,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 90
+    },
+    "campfire #roaring 4.aseprite": {
+      "frame": {
+        "x": 192,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 90
+    },
+    "campfire #roaring 5.aseprite": {
+      "frame": {
+        "x": 240,
+        "y": 0,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 90
+    },
+    "campfire #small 0.aseprite": {
+      "frame": {
+        "x": 0,
+        "y": 56,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 160
+    },
+    "campfire #small 1.aseprite": {
+      "frame": {
+        "x": 48,
+        "y": 56,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 160
+    },
+    "campfire #small 2.aseprite": {
+      "frame": {
+        "x": 96,
+        "y": 56,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 160
+    },
+    "campfire #small 3.aseprite": {
+      "frame": {
+        "x": 144,
+        "y": 56,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 160
+    },
+    "campfire #smoking 0.aseprite": {
+      "frame": {
+        "x": 192,
+        "y": 56,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 220
+    },
+    "campfire #smoking 1.aseprite": {
+      "frame": {
+        "x": 240,
+        "y": 56,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 220
+    },
+    "campfire #smoking 2.aseprite": {
+      "frame": {
+        "x": 0,
+        "y": 112,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 220
+    },
+    "campfire #smoking 3.aseprite": {
+      "frame": {
+        "x": 48,
+        "y": 112,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 220
+    },
+    "campfire #smoking 4.aseprite": {
+      "frame": {
+        "x": 96,
+        "y": 112,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 220
+    },
+    "campfire #smoking 5.aseprite": {
+      "frame": {
+        "x": 144,
+        "y": 112,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 220
+    },
+    "campfire #smoking 6.aseprite": {
+      "frame": {
+        "x": 192,
+        "y": 112,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 220
+    },
+    "campfire #smoking 7.aseprite": {
+      "frame": {
+        "x": 240,
+        "y": 112,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 220
+    },
+    "campfire #charcoal 0.aseprite": {
+      "frame": {
+        "x": 0,
+        "y": 168,
+        "w": 48,
+        "h": 56
+      },
+      "duration": 1000
+    }
+  },
+  "meta": {
+    "app": "scripts/build-campfire-sheet.py",
+    "image": "sheet.png",
+    "size": {
+      "w": 288,
+      "h": 224
+    },
+    "frameTags": [
+      {
+        "name": "roaring",
+        "from": 1,
+        "to": 6,
+        "direction": "forward"
+      },
+      {
+        "name": "small",
+        "from": 7,
+        "to": 10,
+        "direction": "forward"
+      },
+      {
+        "name": "smoking",
+        "from": 11,
+        "to": 18,
+        "direction": "forward"
+      },
+      {
+        "name": "charcoal",
+        "from": 19,
+        "to": 19,
+        "direction": "forward"
+      }
+    ]
+  }
+}

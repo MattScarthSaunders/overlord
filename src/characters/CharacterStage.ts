@@ -34,6 +34,7 @@ export class CharacterStage {
     private onThoughtClick: ((entity: CharacterEntity) => void) | null = null;
     private mountToken = 0;
     private order: string[] = [];
+    private cellWidths: number[] = [];
     private resizeObserver: ResizeObserver;
 
     constructor(root: HTMLElement) {
@@ -62,6 +63,7 @@ export class CharacterStage {
     ) {
         this.layout = layout;
         this.order = items.map((item) => item.entity.id);
+        this.cellWidths = items.map((item) => this.cellWidthFor(item.entity));
         const nextIds = new Set(this.order);
         for (const [id, slot] of this.slots) {
             if (!nextIds.has(id)) {
@@ -192,6 +194,7 @@ export class CharacterStage {
             threadCounts: slot.entity.threadCounts,
             label: slot.entity.label,
             detail: slot.entity.detail,
+            members: slot.entity.members,
         };
         slot.presenter.update(slot.signals);
     }
@@ -259,13 +262,30 @@ export class CharacterStage {
         return Math.min(target, maxY);
     }
 
+    private cellWidthFor(entity: CharacterEntity): number {
+        if (entity.kind === 'workspace') {
+            // A campfire and its goblin circle are wider than a single character.
+            return 315;
+        }
+        return this.layout === 'thoughts' ? 160 : 140;
+    }
+
     private layoutPose(index: number, count: number): Pose {
-        const cellWidth = this.layout === 'thoughts' ? 160 : 140;
+        const fallback = this.layout === 'thoughts' ? 160 : 140;
+        const widthAt = (i: number) => this.cellWidths[i] ?? fallback;
         const sidePad = 32;
-        const x = sidePad + index * cellWidth + cellWidth / 2;
+        let offset = 0;
+        for (let i = 0; i < index; i += 1) {
+            offset += widthAt(i);
+        }
+        const x = sidePad + offset + widthAt(index) / 2;
         const y = this.groundY();
         const parentWidth = this.root.parentElement?.clientWidth ?? this.root.clientWidth;
-        const contentWidth = sidePad * 2 + Math.max(1, count) * cellWidth;
+        let total = 0;
+        for (let i = 0; i < Math.max(1, count); i += 1) {
+            total += widthAt(i);
+        }
+        const contentWidth = sidePad * 2 + total;
         this.root.style.width = `${Math.max(parentWidth, contentWidth)}px`;
         this.root.style.minWidth = `${Math.max(parentWidth, contentWidth)}px`;
         return {

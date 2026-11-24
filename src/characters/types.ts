@@ -16,6 +16,12 @@ export type PileThread = {
     detail: string;
 };
 
+/** One goblin sitting at a workspace's campfire (one of its threads). */
+export type CampfireMember = {
+    id: string;
+    activity: CharacterActivity;
+};
+
 export type CharacterEntity = {
     id: string;
     kind: CharacterKind;
@@ -28,6 +34,7 @@ export type CharacterEntity = {
     open?: boolean;
     threadCounts?: ThreadCounts;
     pileThreads?: PileThread[];
+    members?: CampfireMember[];
 };
 
 export type Pose = {
@@ -45,6 +52,7 @@ export type PresenterSignals = {
     threadCounts?: ThreadCounts;
     label?: string;
     detail?: string;
+    members?: CampfireMember[];
 };
 
 export type FacePersonality = {

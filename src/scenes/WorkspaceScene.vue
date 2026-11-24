@@ -32,6 +32,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { CharacterStage } from '../characters/CharacterStage.js';
 import type {
+    CampfireMember,
     CharacterActivity,
     CharacterEntity,
     FacePersonality,
@@ -58,6 +59,30 @@ const selected = ref<CharacterEntity | null>(null);
 let stage: CharacterStage | null = null;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 const personalityById = new Map<string, FacePersonality>();
+
+// Goblins sitting round a workspace's campfire: livelier threads first.
+// Dead threads only show (as skeletons) when nothing else is left.
+const campfireSeats = 5;
+const activityRank: Record<CharacterActivity, number> = {
+    active: 0,
+    thinking: 1,
+    idle: 2,
+    sleeping: 3,
+    dead: 4,
+};
+
+function campfireMembers(
+    threads: Array<{ id: string; activity: CharacterActivity; updatedAt: number | null }>,
+): CampfireMember[] {
+    const ranked = [...threads].sort((a, b) => {
+        const rank = activityRank[a.activity] - activityRank[b.activity];
+        return rank || (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+    });
+    const living = ranked.filter((thread) => thread.activity !== 'dead');
+    return (living.length ? living : ranked)
+        .slice(0, campfireSeats)
+        .map((thread) => ({ id: thread.id, activity: thread.activity }));
+}
 
 function activityFromCounts(counts: ThreadCounts): CharacterActivity {
     if (counts.active > 0) {
@@ -137,6 +162,7 @@ async function refresh(showLoading = true) {
                 activity: activityFromCounts(workspace.threadCounts),
                 open: true,
                 threadCounts: workspace.threadCounts,
+                members: campfireMembers(threads),
             },
             personality: nextPersonality,
         });
