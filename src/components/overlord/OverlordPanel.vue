@@ -302,7 +302,8 @@ function inkMarkdown(text: string): string {
     position: absolute;
     z-index: 3;
     left: 0;
-    bottom: 6px;
+    /* His cloak trails off the bottom of the window. */
+    bottom: -36px;
     transform: translateY(-100vh);
     filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.35));
 }

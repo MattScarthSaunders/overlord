@@ -107,6 +107,7 @@ import NewThreadPanel from './components/NewThreadPanel.vue';
 import OverlordPanel from './components/overlord/OverlordPanel.vue';
 import OverlordSummoner from './components/overlord/OverlordSummoner.vue';
 import { departOverlord, raiseSwing } from './components/overlord/swingMotion.js';
+import { summonerHiddenAt } from './components/overlord/overlordArt.js';
 import { useOverlordSpeaking } from './components/overlord/speaking.js';
 import PennantBanner from './components/scroll/PennantBanner.vue';
 import RuneButton from './components/scroll/RuneButton.vue';
@@ -258,7 +259,7 @@ function onOverlordLeave(el: Element, done: () => void) {
 /** The peeking overlord is reeled up as the full one comes down. */
 function onSummonerLeave(el: Element, done: () => void) {
     const swing = (el as HTMLElement).querySelector<HTMLElement>('[data-swing]');
-    void (swing ? raiseSwing(swing, 'translateY(-176px)', 380) : Promise.resolve()).finally(done);
+    void (swing ? raiseSwing(swing, summonerHiddenAt, 380) : Promise.resolve()).finally(done);
 }
 
 function reportUi() {

@@ -9,9 +9,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import OverlordGoblin from './OverlordGoblin.vue';
-import { overlordArt as art, ropeColors } from './overlordArt.js';
+import { overlordArt as art, ropeColors, swayKey, type SwayState } from './overlordArt.js';
 
 /**
  * The overlord on his rope swing. The ropes run up past the top of the window,
@@ -62,6 +62,10 @@ function ropeStyle(left: number) {
     };
 }
 
+// The rider reads the angle so his cloak can trail behind the motion.
+const sway: SwayState = { angle: 0 };
+provide(swayKey, sway);
+
 // Idle sway: a pendulum whose amplitude eases towards 1 (idle) or 0 (busy).
 const period = 3600;
 let amplitude = 0;
@@ -80,10 +84,12 @@ function step(now: number) {
     if (pendulumEl.value) {
         pendulumEl.value.style.transform = `rotate(${angle.toFixed(3)}deg)`;
     }
+    sway.angle = angle;
     if (!props.idle && amplitude < 0.01) {
         // At rest: park it exactly upright and stop animating.
         amplitude = 0;
         phase = 0;
+        sway.angle = 0;
         if (pendulumEl.value) {
             pendulumEl.value.style.transform = '';
         }

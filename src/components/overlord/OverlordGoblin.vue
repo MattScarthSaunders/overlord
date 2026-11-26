@@ -8,8 +8,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { overlordArt as art, ropeColors } from './overlordArt.js';
+import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { overlordArt as art, ropeColors, swayKey, type SwayState } from './overlordArt.js';
 
 /**
  * The overlord: a chubby, friendly little goblin sitting on a cushioned rope
@@ -58,7 +58,62 @@ const c = {
     bulb: ['#e0b23a', '#ffe27a', '#fffbe0'],
     bulbBase: ['#6d717a', '#a4a9b2'],
     ray: '#ffe27a',
+    velvet: ['#6e1222', '#9e1c30', '#c43349'],
+    ermine: ['#d9d3c6', '#f6f3ec', '#ffffff'],
+    spot: '#1d1d1d',
+    scarf: ['#1d3a73', '#2d5aa8', '#4b7fcc'],
+    tunic: ['#4f331d', '#74502f', '#946c44'],
 };
+
+// His cloak: far too big, hanging from his shoulders down behind him and the
+// whole swing, hemmed in ermine.
+const cloakTop = 41;
+const cloakHem = 89;
+const cloakShape = polygon([
+    [29, cloakTop], [51, cloakTop], [57, 45], [59.5, 55], [60.5, 70], [62, cloakHem], [18, cloakHem],
+    [19.5, 70], [20.5, 55], [23, 45],
+]);
+
+// The swing he rides (if any) shares its angle; the cloak trails behind the
+// motion, most at the hem.
+const sway = inject<SwayState>(swayKey, { angle: 0 });
+let lastAngle = 0;
+let lastSwayAt = 0;
+let cloakLag = 0;
+
+function updateCloakLag(now: number) {
+    const dt = lastSwayAt ? Math.max(1, now - lastSwayAt) : 70;
+    const velocity = ((sway.angle - lastAngle) / dt) * 1000; // degrees per second
+    lastAngle = sway.angle;
+    lastSwayAt = now;
+    const target = Math.max(-3, Math.min(3, -velocity * 1.6));
+    cloakLag += (target - cloakLag) * Math.min(1, dt / 250);
+}
+
+/** The cloak, sheared sideways by the lag (fixed at the shoulders). */
+function cloak(x: number, y: number): boolean {
+    const down = Math.max(0, (y + 0.5 - cloakTop) / (cloakHem - cloakTop));
+    return cloakShape(x - cloakLag * down ** 1.6, y);
+}
+// Where it drapes over his shoulders and the tops of his arms.
+const drapes = union(ellipse(30.5, 45, 6, 3.4), ellipse(49.5, 45, 6, 3.4));
+
+function ermine(x: number, y: number): string {
+    return (x * 3 + y * 5) % 11 === 0 ? c.spot : (x + y) % 5 === 0 ? c.ermine[0]! : c.ermine[1]!;
+}
+
+/** A bare stump arm from the shoulder to the hand. */
+function arm(sx: number, sy: number, hx: number, hy: number) {
+    part(capsule(sx, sy, hx, hy, 2.6), cel((sx + hx) / 2, (sy + hy) / 2 - 1, 5, 3, c.skin));
+}
+
+/** Ragged hem of his tunic: torn into uneven points. */
+const tears = [0, 1, 2, 1, 0, 1, 0, 2, 1, 0, 1, 2, 0, 0, 2, 1, 0, 1, 0, 2, 1, 0, 2, 1];
+function tunicHem(x: number): number {
+    return 59 + tears[((x % tears.length) + tears.length) % tears.length]!;
+}
+// Below his tummy the tunic hangs on over his lap.
+const tunicSkirt = polygon([[29, 50], [51, 50], [52.5, 63], [27.5, 63]]);
 
 /** One stage of his working loop, with progress `t` (0–1) through it. */
 type Work = { phase: 'write' | 'think' | 'idea'; t: number; now: number };
@@ -207,23 +262,6 @@ function part(shape: Shape, shade: Shade, outline = true, dy = 0) {
     }
 }
 
-/**
- * A limb laid over what's already drawn: outlined against everything except
- * `seamless` (the body it grows out of), so it stays merged with him.
- */
-function limb(shape: Shape, shade: Shade, seamless: Shape, dy = 0) {
-    for (let y = 0; y < art.height; y += 1) {
-        for (let x = 0; x < art.width; x += 1) {
-            if (shape(x, y - dy)) {
-                plot(x, y, shade(x, y - dy));
-            } else if (!seamless(x, y - dy) && (shape(x - 1, y - dy) || shape(x + 1, y - dy)
-                || shape(x, y - dy - 1) || shape(x, y - dy + 1))) {
-                plot(x, y, c.outline);
-            }
-        }
-    }
-}
-
 function line(x0: number, y0: number, x1: number, y1: number, color: string) {
     const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
     for (let i = 0; i <= steps; i += 1) {
@@ -331,6 +369,18 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     const h = bob; // head offset while talking
     const [leftRope, rightRope] = art.ropes;
 
+    // The cloak hangs behind everything: him, the ropes and the seat.
+    part(cloak, (x, y) => {
+        if (!cloak(x, y + 2)) {
+            return ermine(x, y);
+        }
+        // Long vertical folds that spread a little towards the hem.
+        const down = Math.max(0, (y + 0.5 - cloakTop) / (cloakHem - cloakTop));
+        const spread = (x - cloakLag * down ** 1.6 - 40) * (1 - (y - cloakTop) / 120);
+        const band = ((Math.round(spread) % 7) + 7) % 7;
+        return band === 0 ? c.velvet[0]! : band === 1 ? c.velvet[2]! : c.velvet[1]!;
+    });
+
     // The swing: a plank seat hung from two ropes, knotted underneath.
     part(polygon([[12, 61], [68, 61], [68, 65], [12, 65]]), (x, y) => (y === 61 ? c.wood[3]! : y === 64 ? c.wood[1]! : c.wood[2]!));
     for (const [x, y] of [[20, 63], [21, 63], [22, 63], [45, 62], [46, 62], [58, 63], [59, 63]] as const) {
@@ -354,33 +404,41 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
         plot(tx + 1, 62, c.gold[0]!);
     }
 
-    // Body, arms and legs as one silhouette: limbs are rounded stumps that
-    // grow out of the body with no outline between them. The arms rest on the
-    // ropes; the legs hang from the outer corners of his underside.
+    // His body, covered by a torn brown tunic that hangs down over his lap.
     const torso = union(ellipse(40, 51.5, 11.5, 8.5), ellipse(40, 46.5, 8.5, 6));
-    const limbs: Array<[Shape, Shade]> = [
-        // Arms reach just past the ropes (they hold on from behind). While
-        // working he lets go; his arms are drawn over the book instead.
-        ...(work ? [] : [
-            [capsule(34, 50, leftRope - 0.5, 45, 2.6), cel(26, 46.5, 9, 3.5, c.skin)],
-            [capsule(46, 50, rightRope + 4.5, 45, 2.6), cel(54, 46.5, 9, 3.5, c.skin)],
-        ] as Array<[Shape, Shade]>),
-        // Legs: a kick lifts the foot straight up (and a touch outwards).
-        [capsule(32, 55.5, 31.5 - kick[0] * 1.5, 61.5 - kick[0] * 4, 2.8), cel(31.5, 59 - kick[0] * 2, 3, 4, c.skin)],
-        [capsule(48, 55.5, 48.5 + kick[1] * 1.5, 61.5 - kick[1] * 4, 2.8), cel(48.5, 59 - kick[1] * 2, 3, 4, c.skin)],
-    ];
-    const torsoShade = cel(40, 49, 11.5, 12, c.skin);
-    part(
-        union(torso, ...limbs.map(([shape]) => shape)),
-        (x, y) => (torso(x, y) ? torsoShade : limbs.find(([shape]) => shape(x, y))![1])(x, y),
-    );
+    const tunic: Shape = (x, y) => (torso(x, y) || tunicSkirt(x, y)) && y < tunicHem(x);
+    const cloth = cel(40, 50, 12, 12, c.tunic);
+    part(tunic, cloth);
+    // A patch, and a couple of darker creases.
+    for (const [x, y] of [[43, 49], [44, 49], [45, 49], [43, 50], [44, 50], [45, 50]] as const) {
+        plot(x, y, c.tunic[2]!);
+    }
+    for (const [x, y] of [[44, 48], [42, 50], [46, 50], [44, 51], [36, 56], [37, 57], [36, 58]] as const) {
+        plot(x, y, c.tunic[0]!);
+    }
+    // His bare legs dangle from under the hem.
+    for (const [hipX, out, lift] of [[32, -1, kick[0]], [48, 1, kick[1]]] as const) {
+        part(
+            capsule(hipX, 60, hipX + out * (0.5 + lift * 1.5), 63.5 - lift * 3.5, 2.8),
+            cel(hipX, 62 - lift * 2, 3, 3, c.skin),
+        );
+    }
+
+    // The end of his scarf hangs down his front, fringed.
+    part(polygon([[45, 42], [51.5, 42], [53, 56], [46.5, 57]]), (x, y) => (
+        (y + 1) % 5 === 0 ? c.gold[1]! : x % 3 === 0 ? c.scarf[0]! : c.scarf[1]!
+    ));
+    for (let x = 46; x <= 53; x += 2) {
+        plot(x, 57.5 - (x > 49 ? 1 : 0) | 0, c.scarf[1]!);
+        plot(x, 58.5 - (x > 49 ? 1 : 0) | 0, c.scarf[0]!);
+    }
+
     // Working: the book on his lap, one hand steadying it, the other writing
     // (or, while pondering, holding the quill up to his lips; drawn later).
-    const underArm: Shape = (x, y) => torso(x, y) && !book(x, y);
     if (work) {
         const written = work.phase === 'write' ? Math.floor(work.t * (lineCount * lineLength)) : lineCount * lineLength;
         const [nx, ny] = drawBook(written);
-        limb(capsule(31, 46.5, 25.5, 51, 2.6), cel(28, 48.5, 4, 4, c.skin), underArm);
+        arm(31, 45.5, 25.5, 51);
         if (work.phase === 'write') {
             // Little scribbling strokes as he goes; his hand rests on the page
             // just right of the nib.
@@ -388,25 +446,26 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
             const nibX = nx + 0.5;
             const nibY = ny + 0.5 - wiggle;
             quill(nibX, nibY, nibX + 7, nibY - 10);
-            const hx = nibX + 3.4;
-            const hy = nibY + 0.6;
-            limb(capsule(50, 46, hx, hy, 2.6), cel((50 + hx) / 2, (46 + hy) / 2, 4, 4, c.skin), underArm);
-        } else {
-            // The other arm is up by his chin; just the shoulder shows here.
-            limb(capsule(50, 47, 51, 44, 2.6), cel(50, 45, 4, 4, c.skin), underArm);
+            arm(50, 45.5, nibX + 3.4, nibY + 0.6);
+        }
+    } else {
+        // Holding the ropes: the ropes pass in front of his hands, and his
+        // fingers curl round them.
+        arm(30, 47, leftRope - 0.5, 45);
+        arm(50, 47, rightRope + 4.5, 45);
+        for (const ropeX of [leftRope, rightRope]) {
+            rope(ropeX, 50, 40);
+            for (const x of [ropeX + 1, ropeX + 2]) {
+                plot(x, 44, c.outline);
+                plot(x, 45, c.skin[1]!);
+                plot(x, 46, c.skin[0]!);
+                plot(x, 47, c.outline);
+            }
         }
     }
 
-    // The ropes pass in front of his hands, and his fingers curl round them.
-    for (const ropeX of work ? [] : [leftRope, rightRope]) {
-        rope(ropeX, 50, 40);
-        for (const x of [ropeX + 1, ropeX + 2]) {
-            plot(x, 44, c.outline);
-            plot(x, 45, c.skin[1]!);
-            plot(x, 46, c.skin[0]!);
-            plot(x, 47, c.outline);
-        }
-    }
+    // The cloak drapes over his shoulders and the tops of his arms.
+    part(drapes, (x, y) => (y < 43 ? c.velvet[2]! : !drapes(x, y + 1) ? c.velvet[0]! : c.velvet[1]!));
 
     // His left ear is squashed flat under the crown, drooping out and down.
     const flatEar: Array<[number, number]> = [
@@ -508,11 +567,19 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
         }
     }
 
+    // A big knitted scarf wound twice round his neck, up over his chin.
+    // Ribbed knit with gold stripes, lit along the top of each roll.
+    const knit = (top: number) => (x: number, y: number) => (
+        (x + 3) % 10 === 0 ? c.gold[1]! : y < top ? c.scarf[2]! : x % 3 === 0 ? c.scarf[0]! : c.scarf[1]!
+    );
+    part(ellipse(40, 41.6, 19.5, 3.6), knit(39.4), true, h);
+    part(ellipse(40, 37.4, 18, 3.4), (x, y) => knit(35.2)(x + 5, y), true, h);
+
     // Pondering: the quill comes up and its feather taps his lips.
     if (work && work.phase !== 'write') {
         const tap = work.phase === 'think' ? Math.floor(work.now / 260) % 2 : 0;
-        quill(56.5, 44.5, 45.5, 34.5 + tap, h);
-        limb(capsule(50, 47, 53, 40.5, 2.6), cel(51.5, 43, 4, 4, c.skin), torso);
+        quill(56.5, 44.5, 45.5, 33 + tap, h);
+        arm(50, 47, 53, 40.5);
     }
 
     drawCrown(h);
@@ -591,6 +658,7 @@ let lastTalk = 0;
 
 function tick() {
     const now = performance.now();
+    updateCloakLag(now);
     if (now >= nextBlink) {
         blinkUntil = now + 160;
         nextBlink = now + 2500 + Math.random() * 3500;

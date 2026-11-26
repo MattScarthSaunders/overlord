@@ -29,6 +29,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import OverlordSwing from './OverlordSwing.vue';
+import { summonerHiddenAt } from './overlordArt.js';
 import { lowerSwing, raiseSwing } from './swingMotion.js';
 
 /**
@@ -48,7 +49,7 @@ const emit = defineEmits<{ summon: [] }>();
 const hovered = ref(false);
 const swingRef = ref<{ el: HTMLElement | null } | null>(null);
 const shown = computed(() => hovered.value || props.busy);
-const hiddenAt = 'translateY(-176px)';
+const hiddenAt = summonerHiddenAt;
 
 function move(show: boolean) {
     const el = swingRef.value?.el;
@@ -84,7 +85,7 @@ watch(shown, move);
     top: 0;
     left: 50%;
     width: 160px;
-    height: 152px;
+    height: 180px;
     padding: 0;
     border: 0;
     background: none;
@@ -95,7 +96,7 @@ watch(shown, move);
 }
 
 .hanger .peek-swing {
-    transform: translateY(-176px);
+    transform: translateY(-204px);
     pointer-events: auto;
     filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.35));
 }
