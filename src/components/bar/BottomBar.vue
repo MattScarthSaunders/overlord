@@ -1,5 +1,7 @@
 <template>
-    <footer class="bottom-bar">
+    <footer ref="barEl" class="bottom-bar">
+        <!-- The bar itself: a crumbling stone wall, full height where things sit on it. -->
+        <canvas ref="wallEl" class="bar-wall" aria-hidden="true" />
         <UsageOrb
             class="orb-left"
             name="Claude"
@@ -24,6 +26,7 @@
             </div>
         </Transition>
         <div
+            ref="middleEl"
             class="bar-middle"
             @pointerover="showHint"
             @pointerout="hideHint"
@@ -48,6 +51,43 @@ import { onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import type { AgentProvider, ProviderUsage } from '../../../electron/Api.js';
 import UsageOrb from './UsageOrb.vue';
 import TitleBanner from '../scroll/TitleBanner.vue';
+import { scrollPixelScale } from '../scroll/scrollArt.js';
+import { drawStoneWall } from './stoneWall.js';
+
+const barEl = ref<HTMLElement | null>(null);
+const wallEl = ref<HTMLCanvasElement | null>(null);
+const middleEl = ref<HTMLElement | null>(null);
+let wallObserver: ResizeObserver | null = null;
+let wallFrame = 0;
+// The wall's canvas reaches this far above the bar, for the humps of wall
+// that rise past its edge into the scene.
+const wallOverhang = 18;
+
+/** Redraw the wall to the bar's size, standing tall under the orbs and buttons. */
+function drawWall() {
+    cancelAnimationFrame(wallFrame);
+    wallFrame = requestAnimationFrame(() => {
+        const bar = barEl.value;
+        const canvas = wallEl.value;
+        if (!bar || !canvas) {
+            return;
+        }
+        const box = bar.getBoundingClientRect();
+        if (box.width === 0) {
+            return;
+        }
+        const margin = 16;
+        const keep = [...bar.querySelectorAll('.usage-orb'), ...(middleEl.value ? [middleEl.value] : [])]
+            .map((el) => el.getBoundingClientRect())
+            .map((r) => ({ from: r.left - box.left - margin, to: r.right - box.left + margin }));
+        // A fallen-in hole is about an orb wide.
+        const orb = bar.querySelector('.usage-orb')?.getBoundingClientRect();
+        drawStoneWall(canvas, box.width, box.height, scrollPixelScale, keep, {
+            overhang: wallOverhang,
+            holeWidth: orb?.width || 96,
+        });
+    });
+}
 
 // The bar names its runes on its banner, not with the browser's tooltip.
 provide('runeNativeTooltip', false);
@@ -123,6 +163,14 @@ onMounted(() => {
         }
     }, refreshMs);
     document.addEventListener('visibilitychange', onVisible);
+    wallObserver = new ResizeObserver(drawWall);
+    if (barEl.value) {
+        wallObserver.observe(barEl.value);
+    }
+    if (middleEl.value) {
+        wallObserver.observe(middleEl.value);
+    }
+    drawWall();
     // Settings turned an orb on or off.
     window.addEventListener('agent-controller:usage-settings', load);
 });
@@ -130,6 +178,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.clearInterval(timer);
     window.clearTimeout(hideTimer);
+    wallObserver?.disconnect();
+    cancelAnimationFrame(wallFrame);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('agent-controller:usage-settings', load);
 });
@@ -141,11 +191,15 @@ onBeforeUnmount(() => {
     z-index: 4;
     flex: 0 0 84px;
     height: 84px;
-    background:
-        linear-gradient(to bottom, rgba(120, 104, 84, 0.35), rgba(0, 0, 0, 0) 3px),
-        linear-gradient(to bottom, #1b1814, #0d0b09);
-    border-top: 2px solid #3d362e;
-    box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.55);
+    background: #1a1d19;
+}
+
+.bar-wall {
+    position: absolute;
+    top: -18px;
+    left: 0;
+    image-rendering: pixelated;
+    pointer-events: none;
 }
 
 /* The orbs sit low in the bar's ends and rise above it into the scene. */
