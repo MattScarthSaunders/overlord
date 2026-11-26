@@ -124,9 +124,35 @@ function createWindow() {
     } else {
         mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
     }
+    // Links never navigate or open windows in the app: web links go to the
+    // user's browser instead.
+    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+        void openLink(url);
+        return { action: 'deny' };
+    });
+    mainWindow.webContents.on('will-navigate', (event, url) => {
+        const current = mainWindow?.webContents.getURL();
+        if (current && new URL(url).origin !== new URL(current).origin) {
+            event.preventDefault();
+            void openLink(url);
+        }
+    });
     mainWindow.on('closed', () => {
         mainWindow = null;
     });
+}
+
+/** Open a link in the user's default app, but only web and mail links. */
+async function openLink(url: string) {
+    let parsed: URL;
+    try {
+        parsed = new URL(url);
+    } catch {
+        return;
+    }
+    if (['http:', 'https:', 'mailto:'].includes(parsed.protocol)) {
+        await shell.openExternal(parsed.toString());
+    }
 }
 
 function registerTerminalIpc() {
@@ -282,7 +308,7 @@ function registerIpc() {
         service.revokeMcpToken(tokenId);
     });
     ipcMain.handle('openExternal', async (_event, url: string) => {
-        await shell.openExternal(url);
+        await openLink(url);
     });
     ipcMain.handle('handGetStatus', async () => {
         const settings = service.getSettings();

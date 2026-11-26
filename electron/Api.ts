@@ -348,6 +348,8 @@ export type AgentControllerApi = {
     listMcpTokens: () => Promise<McpAccessToken[]>;
     createMcpToken: (label: string) => Promise<McpAccessToken>;
     revokeMcpToken: (tokenId: string) => Promise<void>;
+    /** Open a web or mail link in the user's default app (http, https and mailto only). */
+    openExternal: (url: string) => Promise<void>;
     handGetStatus: () => Promise<HandServerStatus>;
     handStart: () => Promise<HandActionResult>;
     handStop: () => Promise<HandActionResult>;

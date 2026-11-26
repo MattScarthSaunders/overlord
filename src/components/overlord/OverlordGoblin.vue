@@ -39,7 +39,7 @@ const c = {
     earInner: ['#d45f88', '#ec7fa4', '#f6a6c2'],
     eye: '#1d1d1d',
     shine: '#ffffff',
-    blush: '#f4a3b8',
+    white: ['#d6dade', '#ffffff'],
     mouth: '#5a1a22',
     tongue: '#e8798a',
     fang: '#ffffff',
@@ -91,10 +91,10 @@ function updateCloakLag(now: number) {
 }
 
 /** The cloak, sheared sideways by the lag (fixed at the shoulders). */
-function cloak(x: number, y: number): boolean {
+const cloak = bounded((x: number, y: number): boolean => {
     const down = Math.max(0, (y + 0.5 - cloakTop) / (cloakHem - cloakTop));
     return cloakShape(x - cloakLag * down ** 1.6, y);
-}
+}, [18 - 4, cloakTop, 62 + 4, cloakHem]);
 // Where it drapes over his shoulders and the tops of his arms.
 const drapes = union(ellipse(30.5, 45, 6, 3.4), ellipse(49.5, 45, 6, 3.4));
 
@@ -158,11 +158,36 @@ function crownFrame(x: number, y: number): [number, number] {
     return [dx * cos + dy * sin, -(-dx * sin + dy * cos)];
 }
 
+/** Back from the crown's frame to art pixels (the inverse of crownFrame). */
+function fromCrownFrame(u: number, v: number): [number, number] {
+    const cos = Math.cos(crown.tilt);
+    const sin = Math.sin(crown.tilt);
+    return [crown.cx + u * cos + v * sin - 0.5, crown.cy + u * sin - v * cos - 0.5];
+}
+
+/** A box around a region of the crown's frame. */
+function crownBounds(u0: number, v0: number, u1: number, v1: number): Bounds {
+    const corners = [fromCrownFrame(u0, v0), fromCrownFrame(u1, v0), fromCrownFrame(u0, v1), fromCrownFrame(u1, v1)];
+    return [
+        Math.min(...corners.map(([x]) => x)), Math.min(...corners.map(([, y]) => y)),
+        Math.max(...corners.map(([x]) => x)), Math.max(...corners.map(([, y]) => y)),
+    ];
+}
+
 function nearestSpike(u: number): number {
     return crown.spikes.reduce((best, c) => (Math.abs(u - c) < Math.abs(u - best) ? c : best));
 }
 
-type Shape = (x: number, y: number) => boolean;
+/**
+ * Whether an art pixel is inside a shape. `bounds` ([x0, y0, x1, y1], art
+ * pixels) is an optional box the shape fits in, so drawing only scans there.
+ */
+type Shape = ((x: number, y: number) => boolean) & { bounds?: Bounds };
+type Bounds = [number, number, number, number];
+
+function bounded(shape: (x: number, y: number) => boolean, bounds: Bounds): Shape {
+    return Object.assign(shape, { bounds });
+}
 type Shade = (x: number, y: number) => string;
 
 let pixels: string[][] = [];
@@ -186,15 +211,28 @@ function kickLift(now: number): [number, number] {
 }
 
 function ellipse(cx: number, cy: number, rx: number, ry: number): Shape {
-    return (x, y) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1;
+    return bounded(
+        (x, y) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1,
+        [cx - rx, cy - ry, cx + rx, cy + ry],
+    );
 }
 
 function union(...shapes: Shape[]): Shape {
-    return (x, y) => shapes.some((shape) => shape(x, y));
+    const fn = (x: number, y: number) => shapes.some((shape) => shape(x, y));
+    if (!shapes.every((shape) => shape.bounds)) {
+        return fn;
+    }
+    const all = shapes.map((shape) => shape.bounds!);
+    return bounded(fn, [
+        Math.min(...all.map((b) => b[0])), Math.min(...all.map((b) => b[1])),
+        Math.max(...all.map((b) => b[2])), Math.max(...all.map((b) => b[3])),
+    ]);
 }
 
 function polygon(points: Array<[number, number]>): Shape {
-    return (x, y) => {
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    return bounded((x, y) => {
         const px = x + 0.5;
         const py = y + 0.5;
         let inside = false;
@@ -206,19 +244,19 @@ function polygon(points: Array<[number, number]>): Shape {
             }
         }
         return inside;
-    };
+    }, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
 }
 
 /** A rounded stroke from (x1, y1) to (x2, y2): arms. */
 function capsule(x1: number, y1: number, x2: number, y2: number, r: number): Shape {
-    return (x, y) => {
+    return bounded((x, y) => {
         const px = x + 0.5;
         const py = y + 0.5;
         const dx = x2 - x1;
         const dy = y2 - y1;
         const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)));
         return (px - (x1 + t * dx)) ** 2 + (py - (y1 + t * dy)) ** 2 <= r * r;
-    };
+    }, [Math.min(x1, x2) - r, Math.min(y1, y2) - r, Math.max(x1, x2) + r, Math.max(y1, y2) + r]);
 }
 
 /** Flat cel shading: a shadow crescent low on the right, a small highlight. */
@@ -250,8 +288,14 @@ function plot(x: number, y: number, color: string) {
 
 /** Fill a shape with a 1px outline around it (drawn over what's behind). */
 function part(shape: Shape, shade: Shade, outline = true, dy = 0) {
-    for (let y = 0; y < art.height; y += 1) {
-        for (let x = 0; x < art.width; x += 1) {
+    // Only scan the shape's box (plus a pixel for its outline).
+    const [bx0, by0, bx1, by1] = shape.bounds ?? [0, 0, art.width, art.height];
+    const x0 = Math.max(0, Math.floor(bx0) - 2);
+    const x1 = Math.min(art.width - 1, Math.ceil(bx1) + 2);
+    const y0 = Math.max(0, Math.floor(by0 + dy) - 2);
+    const y1 = Math.min(art.height - 1, Math.ceil(by1 + dy) + 2);
+    for (let y = y0; y <= y1; y += 1) {
+        for (let x = x0; x <= x1; x += 1) {
             if (shape(x, y - dy)) {
                 plot(x, y, shade(x, y - dy));
             } else if (outline && (shape(x - 1, y - dy) || shape(x + 1, y - dy)
@@ -406,7 +450,7 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
 
     // His body, covered by a torn brown tunic that hangs down over his lap.
     const torso = union(ellipse(40, 51.5, 11.5, 8.5), ellipse(40, 46.5, 8.5, 6));
-    const tunic: Shape = (x, y) => (torso(x, y) || tunicSkirt(x, y)) && y < tunicHem(x);
+    const tunic = bounded((x, y) => (torso(x, y) || tunicSkirt(x, y)) && y < tunicHem(x), [27, 40, 53, 63]);
     const cloth = cel(40, 50, 12, 12, c.tunic);
     part(tunic, cloth);
     // A patch, and a couple of darker creases.
@@ -495,37 +539,52 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     const head = union(ellipse(40, 25, 20, 16.5), ellipse(40, 31, 21, 11));
     part(head, cel(40, 26, 21, 17, c.skin), true, h);
 
-    // Eyes: shiny black beads set low and wide, or happy arches while blinking.
-    // Writing, he looks down at the page; pondering, up at nothing much.
-    const look = work?.phase === 'write' ? 1 : work ? -1 : 0;
-    for (const ex of [28, 52]) {
-        const x0 = Math.floor(ex);
-        if (blinking) {
-            for (const [x, y] of [[-2, 1], [-1, 0], [0, 0], [1, 1]] as const) {
-                plot(x0 + x, 25 + y + h, c.eye);
-            }
-        } else {
-            // A hand-placed 5×5 circle with a glint up and to the left.
-            const dot = ['.###.', '#####', '#####', '#####', '.###.'];
-            dot.forEach((row, dy) => {
-                [...row].forEach((cell, dx) => {
-                    if (cell === '#') {
-                        plot(x0 - 2 + dx, 24 + dy + h + look, dx === 1 && dy === 1 ? c.shine : c.eye);
+    // Eyes: big round googly whites, the pupils wandering about with not a
+    // thought behind them (the one under the crown droops down and out, the
+    // other gazes up and away). Writing, both look down at the page. Blinking
+    // closes them into happy arches.
+    const eyeShape = [
+        '..######..',
+        '.########.',
+        '##########',
+        '##########',
+        '##########',
+        '##########',
+        '##########',
+        '##########',
+        '.########.',
+        '..######..',
+    ];
+    const inEye = (col: number, row: number) => eyeShape[row]?.[col] === '#';
+    const pupil = ['.##.', '####', '####', '.##.'];
+    const writing = work?.phase === 'write';
+    for (const [left, pupilCol, pupilRow] of [
+        [23, writing ? 3 : 1, writing ? 5 : 5],
+        [47, writing ? 3 : 5, writing ? 5 : 1],
+    ] as const) {
+        const top = 21 + h;
+        for (let row = -1; row <= 10; row += 1) {
+            for (let col = -1; col <= 10; col += 1) {
+                if (inEye(col, row)) {
+                    if (blinking) {
+                        plot(left + col, top + row, c.skin[1]!);
+                        continue;
                     }
-                });
-            });
-        }
-    }
-    // Rosy cheeks.
-    // Just under each eye, nudged a pixel outwards.
-    for (const bx of [24, 51]) {
-        ['.####.', '######', '.####.'].forEach((row, dy) => {
-            [...row].forEach((cell, dx) => {
-                if (cell === '#') {
-                    plot(bx + dx, 30 + dy + h, c.blush);
+                    const p = pupil[row - pupilRow]?.[col - pupilCol] === '#';
+                    const glint = row === pupilRow + 1 && col === pupilCol + 1;
+                    const shade = col + row > 13;
+                    plot(left + col, top + row, p ? (glint ? c.shine : c.eye) : shade ? c.white[0] : c.white[1]);
+                } else if (inEye(col - 1, row) || inEye(col + 1, row) || inEye(col, row - 1) || inEye(col, row + 1)) {
+                    plot(left + col, top + row, blinking ? c.skin[1]! : c.outline);
                 }
-            });
-        });
+            }
+        }
+        if (blinking) {
+            // A happy closed arch.
+            for (const [col, row] of [[0, 6], [1, 5], [2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [7, 4], [8, 5], [9, 6]] as const) {
+                plot(left + col, top + row, c.eye);
+            }
+        }
     }
 
     // Mouth: a wide smile with a fang pointing up from each tip, or
@@ -590,7 +649,7 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
 }
 
 function drawCrown(h: number) {
-    const shape: Shape = (x, y) => {
+    const shape = bounded((x, y) => {
         const [u, v] = crownFrame(x, y);
         if (Math.abs(u) > crown.halfWidth || v < 0) {
             return false;
@@ -602,7 +661,7 @@ function drawCrown(h: number) {
         const height = crown.spikeHeight(spike);
         const across = Math.abs(u - spike) / crown.spikeHalf;
         return across <= 1 && v - crown.band <= height * (1 - across);
-    };
+    }, crownBounds(-crown.halfWidth, 0, crown.halfWidth, crown.band + 11));
     part(shape, (x, y) => {
         const [u, v] = crownFrame(x, y);
         if (v <= crown.band) {
@@ -615,10 +674,10 @@ function drawCrown(h: number) {
 
     // A pearl on every point and jewels set in the band.
     const blob = (cu: number, cv: number, r: number, ramp: string[]) => {
-        part((x, y) => {
+        part(bounded((x, y) => {
             const [u, v] = crownFrame(x, y);
             return (u - cu) ** 2 + (v - cv) ** 2 <= r * r;
-        }, (x, y) => {
+        }, crownBounds(cu - r, cv - r, cu + r, cv + r)), (x, y) => {
             const [u, v] = crownFrame(x, y);
             return u - cu + (cv - v) < -0.4 ? ramp[1]! : ramp[0]!;
         }, true, h);
@@ -656,9 +715,44 @@ const talkCycle = [2, 3, 1, 3, 2, 0, 2, 3, 3, 1, 0, 2];
 let talkStep = 0;
 let lastTalk = 0;
 
+// Only redraw when something visible changed, and not at all while he's off
+// screen (the peeking overlord spends most of its time hidden).
+let lastFrameKey = '';
+let onScreen = true;
+let visibility: IntersectionObserver | null = null;
+
+function frameKey(now: number, mouth: number, blinking: boolean, bob: number, kick: [number, number], work: Work | null): string {
+    const parts: Array<string | number | boolean> = [
+        mouth, blinking, bob, Math.round(kick[0] * 16), Math.round(kick[1] * 16), Math.round(cloakLag * 4),
+    ];
+    if (work) {
+        parts.push(
+            work.phase,
+            work.phase === 'write' ? Math.floor(work.t * lineCount * lineLength) : 0,
+            Math.floor(now / 90) % 2,
+            Math.floor(now / 260) % 2,
+            work.phase === 'idea' ? Math.round(Math.min(1, 0.45 + work.t * 5) * 10) : 0,
+            Math.floor(now / 140) % 3,
+        );
+    }
+    return parts.join(',');
+}
+
+function drawIfChanged(now: number, mouth: number, blinking: boolean, bob: number, kick: [number, number], work: Work | null = null) {
+    const key = frameKey(now, mouth, blinking, bob, kick, work);
+    if (key === lastFrameKey) {
+        return;
+    }
+    lastFrameKey = key;
+    draw(mouth, blinking, bob, kick, work);
+}
+
 function tick() {
     const now = performance.now();
     updateCloakLag(now);
+    if (!onScreen) {
+        return;
+    }
     if (now >= nextBlink) {
         blinkUntil = now + 160;
         nextBlink = now + 2500 + Math.random() * 3500;
@@ -673,16 +767,16 @@ function tick() {
         const work = workAt(now);
         const mouth = work.phase === 'think' ? -1 : work.phase === 'idea' ? -2 : 0;
         // Head bowed a touch over the page while he writes.
-        draw(mouth, blinking, work.phase === 'write' ? 1 : 0, kick, work);
+        drawIfChanged(now, mouth, blinking, work.phase === 'write' ? 1 : 0, kick, work);
     } else if (props.talking) {
         if (now - lastTalk >= 110) {
             lastTalk = now;
             talkStep = (talkStep + 1) % talkCycle.length;
         }
         const mouth = talkCycle[talkStep]!;
-        draw(mouth, blinking, mouth >= 2 ? -1 : 0, kick);
+        drawIfChanged(now, mouth, blinking, mouth >= 2 ? -1 : 0, kick);
     } else {
-        draw(0, blinking, 0, kick);
+        drawIfChanged(now, 0, blinking, 0, kick);
     }
 }
 
@@ -690,12 +784,19 @@ onMounted(() => {
     tick();
     // Fast enough for the kicks to read as a swing rather than a jump.
     frameTimer = window.setInterval(tick, 70);
+    if (canvasEl.value && 'IntersectionObserver' in window) {
+        visibility = new IntersectionObserver(([entry]) => {
+            onScreen = entry?.isIntersecting ?? true;
+        });
+        visibility.observe(canvasEl.value);
+    }
 });
 
 onBeforeUnmount(() => {
     if (frameTimer !== null) {
         window.clearInterval(frameTimer);
     }
+    visibility?.disconnect();
 });
 
 watch(() => props.talking, tick);

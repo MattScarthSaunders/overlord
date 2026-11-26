@@ -84,6 +84,7 @@ const api: AgentControllerApi = {
     listMcpTokens: () => ipcRenderer.invoke('listMcpTokens'),
     createMcpToken: (label) => ipcRenderer.invoke('createMcpToken', label),
     revokeMcpToken: (tokenId) => ipcRenderer.invoke('revokeMcpToken', tokenId),
+    openExternal: (url) => ipcRenderer.invoke('openExternal', url),
     handGetStatus: () => ipcRenderer.invoke('handGetStatus'),
     handStart: () => ipcRenderer.invoke('handStart'),
     handStop: () => ipcRenderer.invoke('handStop'),

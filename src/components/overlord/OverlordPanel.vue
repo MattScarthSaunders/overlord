@@ -57,7 +57,7 @@
                             </li>
                         </ul>
                     </div>
-                    <ol class="chat">
+                    <ol class="chat" @click="openLink">
                         <li
                             v-for="entry in entries"
                             :key="entry.id"
@@ -253,20 +253,56 @@ async function onConfigured(config: OverlordConfig) {
     inputEl.value?.focus();
 }
 
-/** Escape, then allow **bold**, `code` and line breaks. */
+/** Markdown links, then bare web addresses (not ending in trailing punctuation). */
+const linkPattern = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'*_`])/g;
+
+/** Escape, then allow links, **bold**, `code` and line breaks. */
 function inkMarkdown(text: string): string {
-    const escaped = text
+    const escape = (value: string) => value
         .replaceAll('&', '&amp;')
         .replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;')
         .replaceAll('"', '&quot;');
-    return escaped
+    const styled = (value: string) => escape(value)
         .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
         .replace(/`([^`]+)`/g, '<code>$1</code>');
+    let html = '';
+    let last = 0;
+    for (const match of text.matchAll(linkPattern)) {
+        const [whole, label, labelledUrl, bareUrl] = match;
+        const url = labelledUrl ?? bareUrl!;
+        html += styled(text.slice(last, match.index));
+        html += `<a class="ink-link" href="${escape(url)}" title="${escape(url)}">${styled(label ?? url)}</a>`;
+        last = match.index + whole.length;
+    }
+    return html + styled(text.slice(last));
+}
+
+/** Links in his replies open in the user's browser, never in the app. */
+function openLink(event: MouseEvent) {
+    const link = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a.ink-link');
+    if (!link) {
+        return;
+    }
+    event.preventDefault();
+    void window.agentController.openExternal(link.getAttribute('href') ?? '');
 }
 </script>
 
 <style scoped>
+.chat :deep(.ink-link) {
+    color: #4b2a86;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.chat :deep(.ink-link:hover) {
+    color: #7b2a17;
+}
+
 .overlord-layer {
     position: fixed;
     inset: 0;
