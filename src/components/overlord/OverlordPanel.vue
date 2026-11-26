@@ -69,7 +69,7 @@
                             <span v-if="entry.role === 'overlord'" v-html="inkMarkdown(entry.text)" />
                             <span v-else>{{ entry.text }}</span>
                         </li>
-                        <li v-if="busy && !speakingNow" class="entry is-thinking">
+                        <li v-if="busy && !speaking" class="entry is-thinking">
                             Thinking{{ '.'.repeat(dots) }}
                         </li>
                     </ol>
@@ -99,7 +99,7 @@
                     </div>
                 </template>
             </ScrollPanel>
-            <OverlordSwing class="overlord-body" :talking="busy" :idle="idle" :scale="3" />
+            <OverlordSwing class="overlord-body" :talking="speaking" :working="busy && !speaking" :idle="idle" :scale="3" />
         </div>
     </div>
 </template>
@@ -111,6 +111,7 @@ import RuneButton from '../scroll/RuneButton.vue';
 import ScrollPanel from '../scroll/ScrollPanel.vue';
 import OverlordSwing from './OverlordSwing.vue';
 import { arriveOverlord } from './swingMotion.js';
+import { useOverlordSpeaking } from './speaking.js';
 import OverlordSetupForm from './OverlordSetupForm.vue';
 
 const emit = defineEmits<{ close: [] }>();
@@ -131,7 +132,6 @@ const configured = ref(true);
 const setupOpen = ref(false);
 const draft = ref('');
 const confirmingReset = ref(false);
-const lastEventAt = ref(0);
 const dots = ref(1);
 // Nothing happening for a while: he starts swinging his legs, er, swing.
 const idle = ref(false);
@@ -152,10 +152,7 @@ let unsubscribe: (() => void) | null = null;
 let dotsTimer: number | null = null;
 
 /** Text is streaming in right now (vs. thinking or calling tools). */
-const speakingNow = computed(() => {
-    const last = entries.value.at(-1);
-    return last?.role === 'overlord' && Date.now() - lastEventAt.value < 1500;
-});
+const { speaking, onEvent: trackSpeaking } = useOverlordSpeaking();
 
 onMounted(async () => {
     if (layerEl.value) {
@@ -189,7 +186,7 @@ onBeforeUnmount(() => {
 });
 
 async function onEvent(event: OverlordEvent) {
-    lastEventAt.value = Date.now();
+    trackSpeaking(event);
     poke();
     const follow = scrollRef.value?.isAtBottom() ?? true;
     if (event.type === 'busy') {

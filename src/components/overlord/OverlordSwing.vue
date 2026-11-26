@@ -3,7 +3,7 @@
         <div ref="pendulumEl" class="pendulum">
             <span class="rope" :style="ropeStyle(art.ropes[0])" />
             <span class="rope" :style="ropeStyle(art.ropes[1])" />
-            <OverlordGoblin class="rider" data-rider :talking="talking" :scale="scale" />
+            <OverlordGoblin class="rider" data-rider :talking="talking" :working="working" :scale="scale" />
         </div>
     </div>
 </template>
@@ -23,12 +23,15 @@ import { overlordArt as art, ropeColors } from './overlordArt.js';
  */
 const props = withDefaults(defineProps<{
     talking?: boolean;
+    /** Busy on something (not talking): writing in his book. */
+    working?: boolean;
     scale?: number;
     idle?: boolean;
     /** Widest sway, in degrees about the pivot far above. */
     sway?: number;
 }>(), {
     talking: false,
+    working: false,
     scale: 3,
     idle: false,
     sway: 0.9,

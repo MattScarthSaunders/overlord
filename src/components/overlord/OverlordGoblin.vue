@@ -15,13 +15,18 @@ import { overlordArt as art, ropeColors } from './overlordArt.js';
  * The overlord: a chubby, friendly little goblin sitting on a cushioned rope
  * swing, holding on to the ropes. Shaded pixel art at a much finer grain than
  * the scouts in the forest. While `talking` his mouth chatters and his head
- * bobs; otherwise he blinks (happy closed eyes) now and then.
+ * bobs; otherwise he blinks (happy closed eyes) now and then. While
+ * `working` he lets go of the ropes and writes in a big book on his lap,
+ * stops to ponder with the quill to his lips, has an idea (a light bulb) and
+ * gets back to writing.
  */
 const props = withDefaults(defineProps<{
     talking?: boolean;
+    working?: boolean;
     scale?: number;
 }>(), {
     talking: false,
+    working: false,
     scale: 3,
 });
 
@@ -44,7 +49,34 @@ const c = {
     ruby: ['#a3243c', '#f07a8a'],
     sapphire: ['#2f4fae', '#8ab0f0'],
     pearl: ['#d8cdb4', '#fff6e0'],
+    leather: ['#5e1f1a', '#8a3024', '#a8452f'],
+    page: ['#d9c8a0', '#f4ead2', '#fffaf0'],
+    ink: '#6b5a44',
+    feather: ['#cfc8b8', '#f2eee4', '#ffffff'],
+    shaft: '#5b3a1e',
+    nib: '#2b2b2b',
+    bulb: ['#e0b23a', '#ffe27a', '#fffbe0'],
+    bulbBase: ['#6d717a', '#a4a9b2'],
+    ray: '#ffe27a',
 };
+
+/** One stage of his working loop, with progress `t` (0–1) through it. */
+type Work = { phase: 'write' | 'think' | 'idea'; t: number; now: number };
+
+const workPhases: Array<[Work['phase'], number]> = [['write', 2800], ['think', 2000], ['idea', 1100]];
+const workCycle = workPhases.reduce((sum, [, ms]) => sum + ms, 0);
+let workStart = 0;
+
+function workAt(now: number): Work {
+    let into = (now - workStart) % workCycle;
+    for (const [phase, ms] of workPhases) {
+        if (into < ms) {
+            return { phase, t: into / ms, now };
+        }
+        into -= ms;
+    }
+    return { phase: 'write', t: 0, now };
+}
 
 /**
  * His crown, far too big for him: drawn in its own frame (u along the band,
@@ -82,6 +114,21 @@ let pixels: string[][] = [];
 let frameTimer: number | null = null;
 let blinkUntil = 0;
 let nextBlink = performance.now() + 2500;
+// Now and then he kicks his legs like a toddler: each leg swings up twice,
+// the two taking turns.
+const kickDuration = 1100;
+let kickStart = -Infinity;
+let nextKick = performance.now() + 3000 + Math.random() * 3000;
+
+/** How far each foot is lifted (0–1) at `now`. */
+function kickLift(now: number): [number, number] {
+    const t = (now - kickStart) / kickDuration;
+    if (t < 0 || t >= 1) {
+        return [0, 0];
+    }
+    const wave = Math.sin(t * Math.PI * 4);
+    return [Math.max(0, wave), Math.max(0, -wave)];
+}
 
 function ellipse(cx: number, cy: number, rx: number, ry: number): Shape {
     return (x, y) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1;
@@ -160,6 +207,115 @@ function part(shape: Shape, shade: Shade, outline = true, dy = 0) {
     }
 }
 
+/**
+ * A limb laid over what's already drawn: outlined against everything except
+ * `seamless` (the body it grows out of), so it stays merged with him.
+ */
+function limb(shape: Shape, shade: Shade, seamless: Shape, dy = 0) {
+    for (let y = 0; y < art.height; y += 1) {
+        for (let x = 0; x < art.width; x += 1) {
+            if (shape(x, y - dy)) {
+                plot(x, y, shade(x, y - dy));
+            } else if (!seamless(x, y - dy) && (shape(x - 1, y - dy) || shape(x + 1, y - dy)
+                || shape(x, y - dy - 1) || shape(x, y - dy + 1))) {
+                plot(x, y, c.outline);
+            }
+        }
+    }
+}
+
+function line(x0: number, y0: number, x1: number, y1: number, color: string) {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= steps; i += 1) {
+        plot(Math.round(x0 + ((x1 - x0) * i) / steps), Math.round(y0 + ((y1 - y0) * i) / steps), color);
+    }
+}
+
+/** A quill from its nib to its feather tip; the vane covers the upper part. */
+function quill(nx: number, ny: number, tx: number, ty: number, dy = 0) {
+    line(nx, ny + dy, tx, ty + dy, c.shaft);
+    plot(Math.round(nx), Math.round(ny + dy), c.nib);
+    const vx = nx + (tx - nx) * 0.45;
+    const vy = ny + (ty - ny) * 0.45;
+    part(capsule(vx, vy, tx, ty, 1.5), cel((vx + tx) / 2, (vy + ty) / 2, 2, 3, c.feather), true, dy);
+    line(vx, vy + dy, tx, ty + dy, c.feather[0]!);
+}
+
+// The open book on his lap (left page, then the right one mirrored).
+const leftPage: Array<[number, number]> = [[23, 46.5], [39.5, 49], [39.5, 58.5], [23, 56]];
+const rightPage = leftPage.map(([x, y]) => [80 - x, y] as [number, number]);
+const bookCover = polygon([[21.5, 48], [40, 51], [58.5, 48], [58.5, 58], [40, 61], [21.5, 58]]);
+const book = union(bookCover, polygon(leftPage), polygon(rightPage));
+const lineLength = 12;
+const lineCount = 4;
+
+/** Where line `k`, letter `i` of the writing sits on a page (they follow the page's slant). */
+function letterOn(side: 'left' | 'right', k: number, i: number): [number, number] {
+    const slope = 2.5 / 16.5;
+    if (side === 'left') {
+        const x = 25 + i;
+        return [x, Math.round(49.5 + 2 * k - (39.5 - x) * slope)];
+    }
+    const x = 42 + i;
+    return [x, Math.round(49.5 + 2 * k - (x - 40.5) * slope)];
+}
+
+/** Gaps between words, the same every time. */
+function isGap(k: number, i: number) {
+    return (i * 7 + k * 3) % 5 === 0;
+}
+
+/** Draw the book and the writing so far; returns where the nib is. */
+function drawBook(written: number): [number, number] {
+    part(bookCover, cel(40, 54, 18, 6, c.leather));
+    const pageShade = (spineSide: number): Shade => (x, y) => {
+        const fromSpine = Math.abs(x + 0.5 - 40);
+        return fromSpine < 1.6 ? c.page[0]! : (x + y + spineSide) % 17 === 0 ? c.page[0]! : fromSpine > 13 ? c.page[2]! : c.page[1]!;
+    };
+    part(polygon(leftPage), pageShade(0));
+    part(polygon(rightPage), pageShade(5));
+    for (let k = 0; k < lineCount; k += 1) {
+        for (let i = 0; i < lineLength - (k === lineCount - 1 ? 4 : 0); i += 1) {
+            if (!isGap(k, i)) {
+                const [x, y] = letterOn('left', k, i);
+                plot(x, y, c.ink);
+            }
+        }
+    }
+    let nib = letterOn('right', 0, 0);
+    for (let n = 0; n < written; n += 1) {
+        const k = Math.floor(n / lineLength);
+        const i = n % lineLength;
+        nib = letterOn('right', k, i);
+        if (!isGap(k, i)) {
+            plot(nib[0], nib[1], c.ink);
+        }
+    }
+    return nib;
+}
+
+/** A light bulb popping on beside his head (to the upper right). */
+function drawBulb(t: number, now: number) {
+    const grow = Math.min(1, 0.45 + t * 5);
+    const glass = ellipse(70.5, 5.2, 3.6 * grow, 4.1 * grow);
+    part(glass, cel(70, 4.6, 3.6, 4.1, c.bulb));
+    plot(69, 3, c.bulb[2]!);
+    plot(69, 4, c.bulb[2]!);
+    // A screw base with grey bands.
+    part(polygon([[68.5, 9], [72.5, 9], [72.5, 12], [68.5, 12]]), (x, y) => (y % 2 === 0 ? c.bulbBase[1]! : c.bulbBase[0]!));
+    if (grow < 1 || Math.floor(now / 140) % 3 === 0) {
+        return;
+    }
+    // Rays.
+    for (const [x0, y0, x1, y1] of [
+        [62, 5, 64, 5], [77, 5, 79, 5],
+        [63, 0, 65, 2], [78, 0, 76, 2],
+        [64, 9, 65, 8], [77, 9, 76, 8],
+    ] as const) {
+        line(x0, y0, x1, y1, c.ray);
+    }
+}
+
 /** A twisted rope from the top of the art down to `bottom`. */
 function rope(left: number, bottom: number, top = 0) {
     for (let y = top; y <= bottom; y += 1) {
@@ -170,7 +326,7 @@ function rope(left: number, bottom: number, top = 0) {
     }
 }
 
-function draw(mouth: number, blinking: boolean, bob: number) {
+function draw(mouth: number, blinking: boolean, bob: number, kick: [number, number] = [0, 0], work: Work | null = null) {
     pixels = Array.from({ length: art.height }, () => Array<string>(art.width).fill(''));
     const h = bob; // head offset while talking
     const [leftRope, rightRope] = art.ropes;
@@ -203,19 +359,46 @@ function draw(mouth: number, blinking: boolean, bob: number) {
     // ropes; the legs hang from the outer corners of his underside.
     const torso = union(ellipse(40, 51.5, 11.5, 8.5), ellipse(40, 46.5, 8.5, 6));
     const limbs: Array<[Shape, Shade]> = [
-        // Arms reach just past the ropes (they hold on from behind).
-        [capsule(34, 50, leftRope - 0.5, 45, 2.6), cel(26, 46.5, 9, 3.5, c.skin)],
-        [capsule(46, 50, rightRope + 4.5, 45, 2.6), cel(54, 46.5, 9, 3.5, c.skin)],
-        [capsule(32, 55.5, 31.5, 61.5, 2.8), cel(31.5, 59, 3, 4, c.skin)],
-        [capsule(48, 55.5, 48.5, 61.5, 2.8), cel(48.5, 59, 3, 4, c.skin)],
+        // Arms reach just past the ropes (they hold on from behind). While
+        // working he lets go; his arms are drawn over the book instead.
+        ...(work ? [] : [
+            [capsule(34, 50, leftRope - 0.5, 45, 2.6), cel(26, 46.5, 9, 3.5, c.skin)],
+            [capsule(46, 50, rightRope + 4.5, 45, 2.6), cel(54, 46.5, 9, 3.5, c.skin)],
+        ] as Array<[Shape, Shade]>),
+        // Legs: a kick lifts the foot straight up (and a touch outwards).
+        [capsule(32, 55.5, 31.5 - kick[0] * 1.5, 61.5 - kick[0] * 4, 2.8), cel(31.5, 59 - kick[0] * 2, 3, 4, c.skin)],
+        [capsule(48, 55.5, 48.5 + kick[1] * 1.5, 61.5 - kick[1] * 4, 2.8), cel(48.5, 59 - kick[1] * 2, 3, 4, c.skin)],
     ];
     const torsoShade = cel(40, 49, 11.5, 12, c.skin);
     part(
         union(torso, ...limbs.map(([shape]) => shape)),
         (x, y) => (torso(x, y) ? torsoShade : limbs.find(([shape]) => shape(x, y))![1])(x, y),
     );
+    // Working: the book on his lap, one hand steadying it, the other writing
+    // (or, while pondering, holding the quill up to his lips; drawn later).
+    const underArm: Shape = (x, y) => torso(x, y) && !book(x, y);
+    if (work) {
+        const written = work.phase === 'write' ? Math.floor(work.t * (lineCount * lineLength)) : lineCount * lineLength;
+        const [nx, ny] = drawBook(written);
+        limb(capsule(31, 46.5, 25.5, 51, 2.6), cel(28, 48.5, 4, 4, c.skin), underArm);
+        if (work.phase === 'write') {
+            // Little scribbling strokes as he goes; his hand rests on the page
+            // just right of the nib.
+            const wiggle = Math.floor(work.now / 90) % 2;
+            const nibX = nx + 0.5;
+            const nibY = ny + 0.5 - wiggle;
+            quill(nibX, nibY, nibX + 7, nibY - 10);
+            const hx = nibX + 3.4;
+            const hy = nibY + 0.6;
+            limb(capsule(50, 46, hx, hy, 2.6), cel((50 + hx) / 2, (46 + hy) / 2, 4, 4, c.skin), underArm);
+        } else {
+            // The other arm is up by his chin; just the shoulder shows here.
+            limb(capsule(50, 47, 51, 44, 2.6), cel(50, 45, 4, 4, c.skin), underArm);
+        }
+    }
+
     // The ropes pass in front of his hands, and his fingers curl round them.
-    for (const ropeX of [leftRope, rightRope]) {
+    for (const ropeX of work ? [] : [leftRope, rightRope]) {
         rope(ropeX, 50, 40);
         for (const x of [ropeX + 1, ropeX + 2]) {
             plot(x, 44, c.outline);
@@ -254,6 +437,8 @@ function draw(mouth: number, blinking: boolean, bob: number) {
     part(head, cel(40, 26, 21, 17, c.skin), true, h);
 
     // Eyes: shiny black beads set low and wide, or happy arches while blinking.
+    // Writing, he looks down at the page; pondering, up at nothing much.
+    const look = work?.phase === 'write' ? 1 : work ? -1 : 0;
     for (const ex of [28, 52]) {
         const x0 = Math.floor(ex);
         if (blinking) {
@@ -266,7 +451,7 @@ function draw(mouth: number, blinking: boolean, bob: number) {
             dot.forEach((row, dy) => {
                 [...row].forEach((cell, dx) => {
                     if (cell === '#') {
-                        plot(x0 - 2 + dx, 24 + dy + h, dx === 1 && dy === 1 ? c.shine : c.eye);
+                        plot(x0 - 2 + dx, 24 + dy + h + look, dx === 1 && dy === 1 ? c.shine : c.eye);
                     }
                 });
             });
@@ -286,7 +471,15 @@ function draw(mouth: number, blinking: boolean, bob: number) {
 
     // Mouth: a wide smile with a fang pointing up from each tip, or
     // chattering away (fangs rising from the lower lip).
-    if (mouth === 0) {
+    if (mouth === -1) {
+        // Pursed, thinking: "hmm".
+        for (const [x, y] of [[37, 35], [38, 35], [39, 35], [40, 35], [41, 34]] as const) {
+            plot(x, y + h, c.mouth);
+        }
+    } else if (mouth === -2) {
+        // A delighted little "oh!".
+        part(ellipse(40, 35.5, 2.3, 2), flat(c.mouth), true, h);
+    } else if (mouth === 0) {
         const smile = [
             [33, 34], [34, 35], [35, 35], [36, 35], [37, 35], [38, 35], [39, 35], [40, 35],
             [41, 35], [42, 35], [43, 35], [44, 35], [45, 35], [46, 35], [47, 34],
@@ -315,7 +508,17 @@ function draw(mouth: number, blinking: boolean, bob: number) {
         }
     }
 
+    // Pondering: the quill comes up and its feather taps his lips.
+    if (work && work.phase !== 'write') {
+        const tap = work.phase === 'think' ? Math.floor(work.now / 260) % 2 : 0;
+        quill(56.5, 44.5, 45.5, 34.5 + tap, h);
+        limb(capsule(50, 47, 53, 40.5, 2.6), cel(51.5, 43, 4, 4, c.skin), torso);
+    }
+
     drawCrown(h);
+    if (work?.phase === 'idea') {
+        drawBulb(work.t, work.now);
+    }
     render();
 }
 
@@ -384,6 +587,7 @@ function render() {
 // Mouth shapes cycled while talking: never quite regular, like speech.
 const talkCycle = [2, 3, 1, 3, 2, 0, 2, 3, 3, 1, 0, 2];
 let talkStep = 0;
+let lastTalk = 0;
 
 function tick() {
     const now = performance.now();
@@ -392,18 +596,32 @@ function tick() {
         nextBlink = now + 2500 + Math.random() * 3500;
     }
     const blinking = now < blinkUntil;
-    if (props.talking) {
-        talkStep = (talkStep + 1) % talkCycle.length;
+    if (now >= nextKick) {
+        kickStart = now;
+        nextKick = now + kickDuration + 3000 + Math.random() * 3000;
+    }
+    const kick = kickLift(now);
+    if (props.working && !props.talking) {
+        const work = workAt(now);
+        const mouth = work.phase === 'think' ? -1 : work.phase === 'idea' ? -2 : 0;
+        // Head bowed a touch over the page while he writes.
+        draw(mouth, blinking, work.phase === 'write' ? 1 : 0, kick, work);
+    } else if (props.talking) {
+        if (now - lastTalk >= 110) {
+            lastTalk = now;
+            talkStep = (talkStep + 1) % talkCycle.length;
+        }
         const mouth = talkCycle[talkStep]!;
-        draw(mouth, blinking, mouth >= 2 ? -1 : 0);
+        draw(mouth, blinking, mouth >= 2 ? -1 : 0, kick);
     } else {
-        draw(0, blinking, 0);
+        draw(0, blinking, 0, kick);
     }
 }
 
 onMounted(() => {
     tick();
-    frameTimer = window.setInterval(tick, 110);
+    // Fast enough for the kicks to read as a swing rather than a jump.
+    frameTimer = window.setInterval(tick, 70);
 });
 
 onBeforeUnmount(() => {
@@ -413,6 +631,12 @@ onBeforeUnmount(() => {
 });
 
 watch(() => props.talking, tick);
+watch(() => props.working, (working) => {
+    if (working) {
+        workStart = performance.now();
+    }
+    tick();
+});
 </script>
 
 <style scoped>

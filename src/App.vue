@@ -87,6 +87,7 @@
             <OverlordSummoner
                 v-if="hasApi && !overlordOpen"
                 :busy="overlordBusy"
+                :talking="overlordSpeaking"
                 @summon="overlordOpen = true"
             />
         </Transition>
@@ -106,6 +107,7 @@ import NewThreadPanel from './components/NewThreadPanel.vue';
 import OverlordPanel from './components/overlord/OverlordPanel.vue';
 import OverlordSummoner from './components/overlord/OverlordSummoner.vue';
 import { departOverlord, raiseSwing } from './components/overlord/swingMotion.js';
+import { useOverlordSpeaking } from './components/overlord/speaking.js';
 import PennantBanner from './components/scroll/PennantBanner.vue';
 import RuneButton from './components/scroll/RuneButton.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
@@ -125,6 +127,7 @@ const initialThreadTitle = ref<string | null>(null);
 const terminalThreadId = ref<string | null>(null);
 const overlordOpen = ref(false);
 const overlordBusy = ref(false);
+const { speaking: overlordSpeaking, onEvent: trackOverlordSpeaking } = useOverlordSpeaking();
 const activeWorkspace = ref<CharacterEntity | null>(null);
 const workspaceScene = ref<{
     refresh: () => Promise<void>;
@@ -234,6 +237,7 @@ async function onOverlordCommand(command: OverlordCommand) {
 }
 
 function onOverlordEvent(event: OverlordEvent) {
+    trackOverlordSpeaking(event);
     if (event.type !== 'busy') {
         return;
     }

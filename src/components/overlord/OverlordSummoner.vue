@@ -16,7 +16,8 @@
             <OverlordSwing
                 ref="swingRef"
                 class="peek-swing"
-                :talking="busy"
+                :talking="talking"
+                :working="busy && !talking"
                 :scale="2"
                 idle
                 :sway="1.4"
@@ -35,7 +36,12 @@ import { lowerSwing, raiseSwing } from './swingMotion.js';
  * on his swing so he peeks in; clicking him opens his scroll. He stays down
  * while he is still working on something.
  */
-const props = defineProps<{ busy?: boolean }>();
+const props = defineProps<{
+    /** Working on something: he stays lowered. */
+    busy?: boolean;
+    /** Writing a reply right now. */
+    talking?: boolean;
+}>();
 
 const emit = defineEmits<{ summon: [] }>();
 
