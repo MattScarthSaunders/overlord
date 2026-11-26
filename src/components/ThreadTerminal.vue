@@ -39,11 +39,11 @@
                     </div>
                     <div v-else-if="phase === 'exited'" class="overlay is-bottom">
                         <p>Agent exited.</p>
-                        <button type="button" class="head-btn" @click="connect(false)">Restart</button>
+                        <RuneButton icon="restart" size="small" label="Restart the agent" @click="connect(false)" />
                     </div>
                     <div v-else-if="phase === 'failed'" class="overlay">
                         <p>{{ failure }}</p>
-                        <button type="button" class="head-btn" @click="connect(false)">Retry</button>
+                        <RuneButton icon="restart" size="small" label="Retry" @click="connect(false)" />
                     </div>
                 </div>
             </div>

@@ -5,8 +5,10 @@
                 :visible="panel.visible.value"
                 :summary="panel.summary.value"
                 :feed="panel.feed.value"
-                action-label="Threads"
+                action-label="Show this workspace's threads"
+                action-icon="flame"
                 @action="onPanelAction"
+                @close="closePanel"
             />
             <div
                 ref="scrollEl"
@@ -174,6 +176,11 @@ async function refresh(showLoading = true) {
 async function onWorkspaceOpened() {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     await refresh();
+}
+
+function closePanel() {
+    panel.hide();
+    selected.value = null;
 }
 
 function onPanelAction() {

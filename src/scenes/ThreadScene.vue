@@ -10,31 +10,28 @@
                 @close="closeTerminal"
                 @open-editor="openThread(terminalThread.id)"
             />
-            <aside
+            <ScrollPanel
                 v-if="deadListOpen"
-                class="dead-list"
+                class="dead-scroll"
+                placement="inline"
+                :title="`${deadPileThreads.length} fallen`"
+                subtitle="Click one to open its thread"
+                @close="closeDeadList"
             >
-                <header>
-                    <strong>{{ deadPileThreads.length }} dead</strong>
-                    <button type="button" class="icon-btn" @click="closeDeadList">Close</button>
-                </header>
-                <ul>
-                    <li
-                        v-for="thread in deadPileThreads"
-                        :key="thread.id"
-                    >
+                <ul class="ink-list">
+                    <li v-for="thread in deadPileThreads" :key="thread.id">
                         <button
                             type="button"
-                            class="dead-row"
+                            class="ink-row"
                             :class="{ 'is-active': thread.id === selectedThreadId }"
                             @click="onDeadThreadSelect(thread)"
                         >
                             <span class="name">{{ thread.label }}</span>
-                            <span class="detail">{{ thread.detail }}</span>
+                            <span class="hint detail">{{ thread.detail }}</span>
                         </button>
                     </li>
                 </ul>
-            </aside>
+            </ScrollPanel>
             <div
                 ref="scrollEl"
                 class="stage-scroller"
@@ -55,6 +52,7 @@
 </template>
 
 <script setup lang="ts">
+import ScrollPanel from '../components/scroll/ScrollPanel.vue';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { CharacterStage } from '../characters/CharacterStage.js';
 import type {
@@ -328,82 +326,22 @@ defineExpose({
     flex-direction: column;
 }
 
-.dead-list {
+.dead-scroll {
     position: absolute;
     z-index: 45;
-    top: 12px;
-    right: 12px;
-    display: flex;
-    flex-direction: column;
-    width: min(300px, 42%);
-    max-height: min(360px, calc(100% - 24px));
-    padding: 12px 14px;
-    border: 1px solid var(--line);
-    background: var(--panel);
-    box-shadow: var(--shadow);
+    top: 0;
+    right: 6px;
+    width: min(408px, 46%);
+    height: min(480px, calc(100% - 12px));
 }
 
-.dead-list header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex: 0 0 auto;
+.dead-scroll .ink-row.is-active {
+    border-color: #3b2412;
 }
 
-.dead-list header strong {
-    font-size: 1rem;
-}
-
-.dead-list .icon-btn {
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--ink);
-    padding: 4px 10px;
-    font: inherit;
-    cursor: pointer;
-}
-
-.dead-list ul {
-    margin: 10px 0 0;
-    padding: 0;
-    list-style: none;
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.dead-row {
-    display: grid;
-    grid-template-columns: minmax(72px, 36%) minmax(0, 1fr);
-    gap: 10px;
-    width: 100%;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    text-align: left;
-    padding: 8px 10px;
-    font: inherit;
-    cursor: pointer;
-}
-
-.dead-row:hover,
-.dead-row.is-active {
-    background: rgba(61, 180, 255, 0.12);
-}
-
-.dead-row .name {
-    color: var(--ink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.dead-row .detail {
-    color: var(--mute);
+.dead-scroll .name,
+.dead-scroll .detail {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

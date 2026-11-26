@@ -1,103 +1,95 @@
 <template>
-    <div class="finder-backdrop" @click.self="emit('close')">
-        <aside class="finder-panel">
-            <header>
-                <div>
-                    <h2>New thread</h2>
-                    <p v-if="!provider">Which agent should run it?</p>
-                    <p v-else>Where should {{ providerLabel }} start?</p>
-                </div>
-                <button type="button" class="icon-btn" @click="emit('close')">Close</button>
-            </header>
+    <ScrollPanel
+        title="New thread"
+        :subtitle="provider ? `Where should ${providerLabel} start?` : 'Which agent should run it?'"
+        @close="emit('close')"
+    >
+        <template #runes>
+            <RuneButton
+                v-if="provider"
+                icon="back"
+                :label="`Change agent (now ${providerLabel})`"
+                :disabled="starting"
+                @click="provider = null"
+            />
+        </template>
 
-            <section v-if="!provider" class="providers">
-                <button type="button" class="provider" @click="provider = 'cursor'">
-                    <strong>Cursor</strong>
-                    <span>Starts <code>cursor-agent</code></span>
-                </button>
-                <button
-                    type="button"
-                    class="provider"
-                    :disabled="!claudeEnabled"
-                    @click="provider = 'claude'"
-                >
-                    <strong>Claude</strong>
-                    <span v-if="claudeEnabled">Starts <code>claude</code></span>
-                    <span v-else>Turn Claude on in Settings first</span>
-                </button>
-            </section>
+        <section v-if="!provider" class="providers">
+            <button type="button" class="ink-row provider" @click="provider = 'cursor'">
+                <strong>Cursor</strong>
+                <span class="hint">Starts <code>cursor-agent</code></span>
+            </button>
+            <button
+                type="button"
+                class="ink-row provider"
+                :disabled="!claudeEnabled"
+                @click="provider = 'claude'"
+            >
+                <strong>Claude</strong>
+                <span v-if="claudeEnabled" class="hint">Starts <code>claude</code></span>
+                <span v-else class="hint">Turn Claude on in Settings first</span>
+            </button>
+        </section>
 
-            <template v-else>
-                <button type="button" class="back-link" :disabled="starting" @click="provider = null">
-                    ← {{ providerLabel }} · change agent
-                </button>
-
-                <div class="new-dir">
-                    <span class="label">New or other folder</span>
-                    <div class="new-dir-row">
-                        <button
-                            type="button"
-                            class="icon-btn is-primary"
-                            :disabled="starting"
-                            @click="chooseFolder"
-                        >
-                            Choose folder…
-                        </button>
-                        <span class="or">or</span>
-                        <form class="path-form" @submit.prevent="start(typedPath)">
-                            <input
-                                v-model="typedPath"
-                                class="search"
-                                type="text"
-                                placeholder="~/code/new-project"
-                                spellcheck="false"
-                                :disabled="starting"
-                            />
-                            <button
-                                type="submit"
-                                class="icon-btn"
-                                :disabled="starting || !typedPath.trim()"
-                            >
-                                Start
-                            </button>
-                        </form>
-                    </div>
-                    <p class="hint">Folders that don't exist yet are created.</p>
-                </div>
-
-                <p v-if="error" class="error">{{ error }}</p>
-                <p v-if="starting" class="status">Starting {{ providerLabel }}…</p>
-
-                <span class="label">Existing workspace</span>
+        <template v-else>
+            <h4>New or other folder</h4>
+            <form class="path-form" @submit.prevent="start(typedPath)">
+                <RuneButton
+                    icon="folder"
+                    label="Choose a folder…"
+                    :disabled="starting"
+                    @click="chooseFolder"
+                />
                 <input
-                    v-model="query"
-                    class="search"
-                    type="search"
-                    placeholder="Filter workspaces..."
+                    v-model="typedPath"
+                    type="text"
+                    placeholder="~/code/new-project"
+                    spellcheck="false"
                     :disabled="starting"
                 />
-                <p v-if="loading" class="status">Loading workspaces...</p>
-                <p v-else-if="!filtered.length" class="status">No workspaces match.</p>
-                <ul v-else class="workspace-list">
-                    <li v-for="workspace in filtered" :key="workspace.path">
-                        <button
-                            type="button"
-                            class="workspace-row"
-                            :disabled="starting"
-                            @click="start(workspace.path)"
-                        >
-                            <span class="name">{{ workspace.name }}</span>
-                            <span class="meta">{{ workspace.meta }}</span>
-                            <span class="path">{{ workspace.path }}</span>
-                        </button>
-                    </li>
-                </ul>
-            </template>
-        </aside>
-    </div>
+                <RuneButton
+                    icon="play"
+                    tone="gold"
+                    label="Start here"
+                    :disabled="starting || !typedPath.trim()"
+                    @click="start(typedPath)"
+                />
+            </form>
+            <p class="hint">Pick a folder, or type a path. Folders that don't exist yet are created.</p>
+
+            <p v-if="error" class="error">{{ error }}</p>
+            <p v-if="starting" class="status">Starting {{ providerLabel }}…</p>
+
+            <h4>Existing workspace</h4>
+            <input
+                v-model="query"
+                type="search"
+                placeholder="Filter workspaces..."
+                :disabled="starting"
+            />
+            <p v-if="loading" class="status">Loading workspaces...</p>
+            <p v-else-if="!filtered.length" class="status">No workspaces match.</p>
+            <ul v-else class="ink-list">
+                <li v-for="workspace in filtered" :key="workspace.path">
+                    <button
+                        type="button"
+                        class="ink-row"
+                        :disabled="starting"
+                        @click="start(workspace.path)"
+                    >
+                        <span>{{ workspace.name }}</span>
+                        <span class="hint">{{ workspace.meta }}</span>
+                        <span class="path">{{ workspace.path }}</span>
+                    </button>
+                </li>
+            </ul>
+        </template>
+    </ScrollPanel>
 </template>
 
 <script setup lang="ts">
+import RuneButton from './scroll/RuneButton.vue';
+import ScrollPanel from './scroll/ScrollPanel.vue';
 import { computed, onMounted, ref } from 'vue';
 import type { AgentProvider, StartThreadResult } from '../../electron/Api.js';
 
@@ -189,233 +181,31 @@ async function start(directory: string) {
 </script>
 
 <style scoped>
-.finder-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    background: rgba(31, 26, 23, 0.18);
-    display: flex;
-    justify-content: flex-end;
-}
-
-.finder-panel {
-    width: min(480px, 100%);
-    height: 100%;
-    padding: 24px;
-    background: var(--panel);
-    border-left: 1px solid var(--line);
-    box-shadow: var(--shadow);
-    overflow: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-h2 {
-    margin: 0;
-    font-size: 1.25rem;
-}
-
-header p,
-.hint,
-.status,
-.or {
-    color: var(--mute);
-}
-
-header p {
-    margin: 4px 0 0;
-    font-size: 0.9rem;
-}
-
-.label {
-    display: block;
-    font-size: 0.78rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--mute);
-}
-
 .providers {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 9px;
 }
 
 .provider {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    padding: 12px;
     gap: 6px;
-    padding: 18px 16px;
-    border: 1px solid var(--line);
-    background: rgba(8, 16, 12, 0.6);
-    color: var(--ink);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
 }
 
 .provider strong {
-    font-size: 1.1rem;
-}
-
-.provider span {
-    font-size: 0.82rem;
-    color: var(--mute);
-}
-
-.provider:hover:not(:disabled) {
-    border-color: var(--accent);
-    background: rgba(63, 143, 107, 0.16);
-}
-
-.provider:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-}
-
-code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-.back-link {
-    align-self: flex-start;
-    border: 0;
-    background: transparent;
-    color: var(--mute);
-    padding: 0;
-    font: inherit;
-    font-size: 0.85rem;
-    cursor: pointer;
-}
-
-.back-link:hover:not(:disabled) {
-    color: var(--ink);
-}
-
-.new-dir {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.new-dir-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    font-weight: 400;
+    font-size: 1.6rem;
 }
 
 .path-form {
-    flex: 1;
     display: flex;
-    gap: 6px;
-    min-width: 0;
-}
-
-.path-form .search {
-    margin: 0;
-}
-
-.hint {
-    margin: 0;
-    font-size: 0.8rem;
-}
-
-.error {
-    margin: 0;
-    padding: 8px 10px;
-    border: 1px solid rgba(230, 120, 100, 0.5);
-    background: rgba(120, 40, 30, 0.35);
-    color: #ffd9cf;
-    font-size: 0.85rem;
-}
-
-.status {
-    margin: 0;
-}
-
-.search {
-    width: 100%;
-    min-width: 0;
-    padding: 9px 12px;
-    border: 1px solid var(--line);
-    background: #fff;
-    color: var(--ink-on-light);
-    font: inherit;
-}
-
-.workspace-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.workspace-row {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    padding: 12px;
-    border: 1px solid var(--line);
-    background: #fff;
-    color: var(--ink-on-light);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
-.workspace-row:hover:not(:disabled) {
-    background: rgba(220, 240, 226, 0.95);
-}
-
-.name {
-    font-size: 0.95rem;
-}
-
-.meta,
-.path {
-    color: var(--mute-on-light);
-}
-
-.meta {
-    font-size: 0.78rem;
+    align-items: center;
+    gap: 9px;
 }
 
 .path {
-    font-size: 0.72rem;
+    font-size: 1.05rem;
+    color: #a0815a;
     word-break: break-all;
-}
-
-.icon-btn {
-    flex: 0 0 auto;
-    border: 1px solid var(--line);
-    background: #fff;
-    color: var(--ink-on-light);
-    padding: 8px 14px;
-    font: inherit;
-    cursor: pointer;
-}
-
-.icon-btn.is-primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-}
-
-.icon-btn:disabled {
-    opacity: 0.6;
-    cursor: default;
 }
 </style>

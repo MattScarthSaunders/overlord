@@ -1,0 +1,210 @@
+/*
+ * Ink-on-parchment styling for everything written inside a scroll
+ * (ScrollPanel's body). Global on purpose: it styles each panel's slotted
+ * content. Element rules use :where() so a panel's own classes win easily.
+ */
+
+.parchment {
+    --ink: #3b2412;
+    --ink-soft: #7a5a36;
+    --ink-faint: rgba(59, 36, 18, 0.35);
+    --wax: #7d2a17;
+    --wax-dark: #55190c;
+    --vellum: #f6ead0;
+    --vellum-shade: #d9c08a;
+    font-family: "VT323", "SF Mono", Menlo, monospace;
+    font-size: 1.25rem;
+    line-height: 1.15;
+    color: var(--ink);
+    scrollbar-width: thin;
+    scrollbar-color: #8a6a3e transparent;
+}
+
+.parchment::-webkit-scrollbar {
+    width: 9px;
+}
+
+.parchment::-webkit-scrollbar-thumb {
+    background: #8a6a3e;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+}
+
+.parchment :where(p) {
+    margin: 0;
+}
+
+/* Section headings: ink lettering over a dashed rule, like a ledger. */
+.parchment :where(h3, h4) {
+    margin: 6px 0 0;
+    padding-bottom: 3px;
+    font-weight: 400;
+    color: var(--ink);
+    border-bottom: 3px dashed var(--ink-faint);
+}
+
+.parchment :where(h3) {
+    font-size: 1.6rem;
+}
+
+.parchment :where(h4) {
+    font-size: 1.4rem;
+}
+
+.parchment :where(code) {
+    font-family: inherit;
+    padding: 0 3px;
+    background: rgba(59, 36, 18, 0.1);
+}
+
+.parchment :where(.hint, .status) {
+    color: var(--ink-soft);
+}
+
+.parchment :where(.label) {
+    display: block;
+    font-size: 1.15rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+}
+
+.parchment :where(.error) {
+    padding: 6px 9px;
+    border: 3px solid var(--wax);
+    background: rgba(125, 42, 23, 0.12);
+    color: var(--wax);
+}
+
+/* Fields. */
+.parchment :where(label) {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    color: var(--ink-soft);
+}
+
+.parchment :where(label.toggle) {
+    flex-direction: row;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink);
+}
+
+.parchment :where(input:not([type="checkbox"]), select, textarea) {
+    width: 100%;
+    min-width: 0;
+    padding: 4px 9px;
+    border: 3px solid var(--ink);
+    background: var(--vellum);
+    box-shadow: inset 3px 3px 0 var(--vellum-shade);
+    color: var(--ink);
+    font: inherit;
+    border-radius: 0;
+    outline: none;
+}
+
+.parchment :where(input:not([type="checkbox"]), select, textarea):focus {
+    border-color: var(--wax);
+}
+
+.parchment :where(input, select, textarea)::placeholder {
+    color: #a88a5e;
+}
+
+.parchment :where(input, select, textarea):disabled {
+    opacity: 0.55;
+}
+
+.parchment :where(input[type="checkbox"]) {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--wax);
+}
+
+/* Text buttons: chunky ink-bordered blocks; primary ones are sealing wax. */
+.parchment :where(button:not(.rune-button)) {
+    border: 3px solid var(--ink);
+    background: #f1e2b6;
+    color: var(--ink);
+    padding: 0 9px;
+    min-height: 33px;
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: inset -3px -3px 0 #cdaf72;
+}
+
+.parchment :where(button:not(.rune-button)):hover:not(:disabled) {
+    background: #fbf0cc;
+}
+
+.parchment :where(button:not(.rune-button)):active:not(:disabled) {
+    box-shadow: inset 3px 3px 0 #cdaf72;
+}
+
+.parchment :where(button:not(.rune-button)):disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.parchment :where(button.is-primary) {
+    background: var(--wax);
+    color: #fbf0cc;
+    box-shadow: inset -3px -3px 0 var(--wax-dark);
+}
+
+.parchment :where(button.is-primary):hover:not(:disabled) {
+    background: #933520;
+}
+
+/* A choice in a list: a block of writing with a faint ink frame. */
+.parchment :where(.ink-row) {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    padding: 6px 9px;
+    border: 3px solid var(--ink-faint);
+    background: rgba(255, 248, 225, 0.35);
+    box-shadow: none;
+    text-align: left;
+    line-height: 1.1;
+}
+
+.parchment :where(.ink-row):hover:not(:disabled) {
+    border-color: var(--ink);
+    background: rgba(255, 248, 225, 0.75);
+}
+
+.parchment :where(.ink-row):active:not(:disabled) {
+    box-shadow: none;
+}
+
+.parchment :where(.ink-list) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+/* Small ink stamp for states. */
+.parchment :where(.pill) {
+    display: inline-block;
+    padding: 0 6px;
+    border: 3px solid currentColor;
+    font-size: 1.1rem;
+    line-height: 1.2;
+}
+
+.parchment :where(.pill.ok) {
+    color: #3d6b2a;
+}
+
+.parchment :where(.pill.down) {
+    color: var(--wax);
+}
