@@ -43,7 +43,11 @@ type SessionLine = {
     uuid?: string;
     isMeta?: boolean;
     isSidechain?: boolean;
-    title?: string;
+    /** On `ai-title` records: Claude Code's generated summary title. */
+    aiTitle?: string;
+    /** On `custom-title` records: a name set with /rename. */
+    customTitle?: string;
+    /** Claude Code's random whimsical session name; the last resort. */
     slug?: string;
     message?: {
         role?: string;
@@ -57,12 +61,29 @@ type SessionLine = {
     };
 };
 
+/** Title records in a transcript; the latest of each kind wins. */
+const titleMarkers = ['"type":"custom-title"', '"type":"ai-title"'];
+const titleScanChunk = 1024 * 1024;
+/** Having found an AI title, how much further back to look for a /rename (which wins). */
+const renameLookback = 2 * 1024 * 1024;
+
+type CachedTitle = {
+    /** File size when last scanned; anything after it is new. */
+    size: number;
+    custom: string | null;
+    ai: string | null;
+    /** What to show with no title records: first prompt, else the slug. */
+    fallback: string | null;
+};
+
 type ProjectEntry = {
     workspace: WorkspaceRecord;
     projectDir: string;
 };
 
 export class ClaudeAdapter implements AgentAdapter {
+
+    private titles = new Map<string, CachedTitle>();
 
     constructor(private configDir: string | null = null) {}
 
@@ -373,24 +394,126 @@ export class ClaudeAdapter implements AgentAdapter {
         return encoded.replaceAll('-', '/');
     }
 
+    /**
+     * A useful name for a session: one set with /rename, else Claude Code's
+     * generated title, else the first thing asked, else its whimsical slug.
+     * Titles are cached per file; later calls only read what was appended.
+     */
     private sessionTitle(sessionPath: string, threadId: string): string {
-        for (const line of this.readTailLines(sessionPath, 64 * 1024)) {
+        let size: number;
+        try {
+            size = fs.statSync(sessionPath).size;
+        } catch {
+            return `Session ${threadId.slice(0, 8)}`;
+        }
+        let cached = this.titles.get(sessionPath);
+        if (!cached || size < cached.size) {
+            // First look (or the file was rewritten): newest title records,
+            // reading backwards until one turns up.
+            cached = { size, ...this.latestTitles(sessionPath, size), fallback: null };
+            if (!cached.custom && !cached.ai) {
+                cached.fallback = this.fallbackTitle(sessionPath);
+            }
+            this.titles.set(sessionPath, cached);
+        } else if (size > cached.size) {
+            // Only the appended part can hold newer titles.
+            for (const line of this.linesInRange(sessionPath, cached.size, size)) {
+                this.noteTitle(line, cached, true);
+            }
+            cached.size = size;
+        }
+        return cached.custom ?? cached.ai ?? cached.fallback ?? `Session ${threadId.slice(0, 8)}`;
+    }
+
+    /**
+     * Read whole lines backwards from `end`, a chunk at a time, until a title
+     * turns up. A /rename beats an AI title even if older, so after an AI
+     * title keep looking a little further back for one (Claude Code re-writes
+     * renames as it goes, so a live one is normally close by).
+     */
+    private latestTitles(filePath: string, end: number): { custom: string | null; ai: string | null } {
+        const found = { custom: null as string | null, ai: null as string | null };
+        let fd: number;
+        try {
+            fd = fs.openSync(filePath, 'r');
+        } catch {
+            return found;
+        }
+        try {
+            let pos = end;
+            let carry = Buffer.alloc(0);
+            let aiFoundAt: number | null = null;
+            while (pos > 0 && !found.custom && (aiFoundAt === null || aiFoundAt - pos < renameLookback)) {
+                const start = Math.max(0, pos - titleScanChunk);
+                const chunk = Buffer.alloc(pos - start);
+                fs.readSync(fd, chunk, 0, chunk.length, start);
+                const joined = Buffer.concat([chunk, carry]);
+                // The first line may be cut off; it's finished in the next chunk.
+                const cut = start > 0 ? joined.indexOf(0x0a) : -1;
+                const whole = cut >= 0 ? joined.subarray(cut + 1) : start > 0 ? Buffer.alloc(0) : joined;
+                carry = cut >= 0 ? joined.subarray(0, cut) : start > 0 ? joined : Buffer.alloc(0);
+                if (titleMarkers.some((marker) => whole.includes(marker))) {
+                    const lines = whole.toString('utf8').split('\n');
+                    for (let i = lines.length - 1; i >= 0 && !found.custom; i -= 1) {
+                        this.noteTitle(lines[i]!, found, false);
+                    }
+                    if (found.ai && aiFoundAt === null) {
+                        aiFoundAt = pos;
+                    }
+                }
+                pos = start;
+            }
+        } finally {
+            fs.closeSync(fd);
+        }
+        return found;
+    }
+
+    /** Record a title from one transcript line; `newer` lines replace older titles. */
+    private noteTitle(line: string, into: { custom: string | null; ai: string | null }, newer: boolean) {
+        if (!titleMarkers.some((marker) => line.includes(marker))) {
+            return;
+        }
+        const parsed = this.parseLine(line);
+        const custom = parsed?.type === 'custom-title' ? parsed.customTitle?.trim() : undefined;
+        const ai = parsed?.type === 'ai-title' ? parsed.aiTitle?.trim() : undefined;
+        if (custom && (newer || !into.custom)) {
+            into.custom = custom;
+        }
+        if (ai && (newer || !into.ai)) {
+            into.ai = ai;
+        }
+    }
+
+    private linesInRange(filePath: string, start: number, end: number): string[] {
+        const buffer = Buffer.alloc(end - start);
+        const fd = fs.openSync(filePath, 'r');
+        try {
+            fs.readSync(fd, buffer, 0, buffer.length, start);
+        } finally {
+            fs.closeSync(fd);
+        }
+        return buffer.toString('utf8').split('\n');
+    }
+
+    /** No title yet: the first thing asked (one line, clipped), else the slug. */
+    private fallbackTitle(sessionPath: string): string | null {
+        let slug: string | null = null;
+        for (const line of this.readHeadLines(sessionPath, 256 * 1024)) {
             const parsed = this.parseLine(line);
             if (!parsed) {
                 continue;
             }
-            if (parsed.type === 'ai-title') {
-                const title = parsed.title?.trim()
-                    || this.contentText(parsed.message?.content).trim();
-                if (title) {
-                    return title;
-                }
+            slug ??= parsed.slug?.trim() ? parsed.slug.trim().replaceAll('-', ' ') : null;
+            if (parsed.type !== 'user' || parsed.isMeta || parsed.isSidechain) {
+                continue;
             }
-            if (parsed.slug?.trim()) {
-                return parsed.slug.trim().replaceAll('-', ' ');
+            const text = this.contentText(parsed.message?.content).replace(/\s+/g, ' ').trim();
+            if (text && !text.startsWith('<') && !text.startsWith('[Request interrupted')) {
+                return text.length <= 70 ? text : `${text.slice(0, 67).trimEnd()}...`;
             }
         }
-        return `Session ${threadId.slice(0, 8)}`;
+        return slug;
     }
 
     private threadActivity(sessionPath: string, updatedAt: number): ThreadActivity {
