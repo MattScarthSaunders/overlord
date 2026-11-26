@@ -4,6 +4,8 @@ Reads the original reduced sheet (base.png / base.json) and writes sheet.png /
 sheet.json with:
   * rows 0-3  : original clips (idle, sleeping+dead, rolling, wave)
   * rows 4-9  : new work clips (read, think, saw, anvil, weld, write)
+  * rows 10-11: walk and run, lifted from the full original sheet (full/) with
+                its red-eyed, dagger-holding look turned back into ours
 
 All new art is authored here as tiny pixel grids so it can be tweaked and
 rebuilt:  python3 scripts/build-goblin-sheet.py
@@ -270,11 +272,51 @@ def tunic_components(img, ox, oy):
     return n
 
 
+# Clips taken from the full original sheet: (our name, its tag).
+FULL_CLIPS = [('walk', 'walk weapon'), ('run', 'run weapon')]
+FULL_EYE = (210, 42, 42)       # its red eyes -> our white ones
+FULL_DAGGER = (165, 165, 165)  # its dagger -> dropped
+
+
+def full_clip_frames(tag_name):
+    """Frames of one clip from the full sheet, recoloured to match ours."""
+    full_dir = ROOT / 'full'
+    full = Image.open(full_dir / 'sheet.png').convert('RGBA')
+    full_meta = json.loads((full_dir / 'sheet.json').read_text())
+    entries = list(full_meta['frames'].values())
+    tag = next(t for t in full_meta['meta']['frameTags'] if t['name'] == tag_name)
+    out = []
+    for entry in entries[tag['from'] - 1:tag['to']]:
+        f = entry['frame']
+        tile = full.crop((f['x'], f['y'], f['x'] + f['w'], f['y'] + f['h']))
+        px = tile.load()
+        for y in range(tile.height):
+            for x in range(tile.width):
+                r, g, b, a = px[x, y]
+                if a and (r, g, b) == FULL_EYE:
+                    px[x, y] = PAL['W'] + (255,)
+                elif a and (r, g, b) == FULL_DAGGER:
+                    px[x, y] = (0, 0, 0, 0)
+        out.append((tile, entry['duration']))
+    return out
+
+
+def add_frame(frames, ox, oy, name, c, duration):
+    frames[f'goblin_scout #{name} {c}.aseprite'] = {
+        'frame': {'x': ox, 'y': oy, 'w': FS, 'h': FS},
+        'rotated': False,
+        'trimmed': False,
+        'spriteSourceSize': {'x': 0, 'y': 0, 'w': FS, 'h': FS},
+        'sourceSize': {'w': FS, 'h': FS},
+        'duration': duration,
+    }
+
+
 def main():
     base = Image.open(ROOT / 'base.png').convert('RGBA')
     meta = json.loads((ROOT / 'base.json').read_text())
     base_rows = base.height // FS
-    rows = base_rows + len(WORK)
+    rows = base_rows + len(WORK) + len(FULL_CLIPS)
     sheet = Image.new('RGBA', (COLS * FS, rows * FS), (0, 0, 0, 0))
     sheet.paste(base, (0, 0))
 
@@ -292,14 +334,20 @@ def main():
             for (x, y), ch in f.px.items():
                 sheet.putpixel((ox + x, oy + y), PAL[ch] + (255,))
             assert tunic_components(sheet, ox, oy) == 1, f'{name} frame {c}: tunic split'
-            frames[f'goblin_scout #{name} {c}.aseprite'] = {
-                'frame': {'x': ox, 'y': oy, 'w': FS, 'h': FS},
-                'rotated': False,
-                'trimmed': False,
-                'spriteSourceSize': {'x': 0, 'y': 0, 'w': FS, 'h': FS},
-                'sourceSize': {'w': FS, 'h': FS},
-                'duration': duration,
-            }
+            add_frame(frames, ox, oy, name, c, duration)
+            count += 1
+        tags.append({'name': name, 'from': start, 'to': count, 'direction': 'forward', 'color': '#000000ff'})
+
+    for r, (name, tag_name) in enumerate(FULL_CLIPS):
+        row = base_rows + len(WORK) + r
+        made = full_clip_frames(tag_name)
+        assert len(made) <= COLS, name
+        start = count + 1
+        for c, (tile, duration) in enumerate(made):
+            ox, oy = c * FS, row * FS
+            sheet.paste(tile, (ox, oy))
+            assert tunic_components(sheet, ox, oy) == 1, f'{name} frame {c}: tunic split'
+            add_frame(frames, ox, oy, name, c, duration)
             count += 1
         tags.append({'name': name, 'from': start, 'to': count, 'direction': 'forward', 'color': '#000000ff'})
 

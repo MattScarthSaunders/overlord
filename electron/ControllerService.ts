@@ -67,10 +67,11 @@ export class ControllerService {
 
     async listWorkspaces(): Promise<WorkspaceSummary[]> {
         this.syncAdapters();
-        const workspaces = [
+        // A folder used from both Cursor and Claude is one workspace.
+        const workspaces = byFolder([
             ...await this.cursorAdapter.listWorkspaces(),
             ...await this.claudeWorkspaces(),
-        ].filter((workspace) => !this.isPrivateFolder(workspace.path));
+        ].filter((workspace) => !this.isPrivateFolder(workspace.path)));
         const enriched: WorkspaceSummary[] = [];
         for (const workspace of workspaces) {
             const threads = await this.listAdapterThreads(workspace.id);
@@ -106,10 +107,14 @@ export class ControllerService {
 
     async listCatalogWorkspaces(): Promise<WorkspaceCatalogEntry[]> {
         this.syncAdapters();
-        const catalog = [
+        const catalog = byFolder([
             ...await this.cursorAdapter.listCatalogWorkspaces(),
             ...await this.claudeCatalog(),
-        ].filter((workspace) => !this.isPrivateFolder(workspace.path));
+        ].filter((workspace) => !this.isPrivateFolder(workspace.path)), (kept, other) => ({
+            ...kept,
+            threadCount: kept.threadCount + other.threadCount,
+            open: kept.open || other.open,
+        }));
         catalog.sort((a, b) => a.name.localeCompare(b.name));
         return catalog;
     }
@@ -223,6 +228,12 @@ export class ControllerService {
             workspaceId = this.cursorAdapter.workspaceIdForPath(workspacePath);
             launch = this.cursorAdapter.terminalLaunch(threadId, workspacePath);
             launch.cwd = workspacePath;
+        }
+        // The folder may already be a workspace under the other provider's id.
+        const known = (await this.listCatalogWorkspaces())
+            .find((workspace) => sameFolder(workspace.path, workspacePath));
+        if (known) {
+            workspaceId = known.id;
         }
         // Later restarts resume the thread; only this first launch sends the prompt.
         this.startedThreads.set(threadId, { ...launch, args: [...launch.args] });
@@ -519,14 +530,60 @@ export class ControllerService {
         return this.claudeAdapter.listCatalogWorkspaces();
     }
 
+    /**
+     * Every thread in a workspace's folder, from both Cursor and Claude, under
+     * the id the workspace was asked for.
+     */
     private async listAdapterThreads(workspaceId: string): Promise<ThreadRecord[]> {
-        if (this.claudeAdapter.ownsWorkspace(workspaceId)) {
-            if (!this.claudeEnabled()) {
-                return [];
+        const claudeId = this.claudeAdapter.ownsWorkspace(workspaceId);
+        const folder = claudeId
+            ? this.claudeAdapter.pathForWorkspace(workspaceId)
+            : this.cursorAdapter.pathForWorkspace(workspaceId);
+        const cursorThreads = claudeId
+            ? (folder ? await this.cursorAdapter.listThreads(this.cursorAdapter.workspaceIdForPath(folder)) : [])
+            : await this.cursorAdapter.listThreads(workspaceId);
+        let claudeThreads: ThreadRecord[] = [];
+        if (this.claudeEnabled()) {
+            if (claudeId) {
+                claudeThreads = await this.claudeAdapter.listThreads(workspaceId);
+            } else if (folder) {
+                claudeThreads = await this.claudeAdapter.listThreads(this.claudeAdapter.workspaceIdForPath(folder));
             }
-            return this.claudeAdapter.listThreads(workspaceId);
         }
-        return this.cursorAdapter.listThreads(workspaceId);
+        if (!claudeThreads.length) {
+            return cursorThreads;
+        }
+        if (!cursorThreads.length) {
+            return claudeThreads;
+        }
+        return [...cursorThreads, ...claudeThreads]
+            .map((thread) => ({ ...thread, workspaceId }))
+            .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     }
 
+}
+
+function folderKey(folder: string): string {
+    return path.resolve(folder).replace(/[\\/]+$/, '');
+}
+
+function sameFolder(a: string, b: string): boolean {
+    return folderKey(a) === folderKey(b);
+}
+
+/**
+ * One entry per folder. Cursor's entry wins (it's listed first), so a
+ * workspace keeps its id, and its goblin, once Claude is used there too.
+ */
+function byFolder<T extends { path: string }>(
+    workspaces: T[],
+    merge: (kept: T, other: T) => T = (kept) => kept,
+): T[] {
+    const seen = new Map<string, T>();
+    for (const workspace of workspaces) {
+        const key = folderKey(workspace.path);
+        const kept = seen.get(key);
+        seen.set(key, kept ? merge(kept, workspace) : workspace);
+    }
+    return [...seen.values()];
 }

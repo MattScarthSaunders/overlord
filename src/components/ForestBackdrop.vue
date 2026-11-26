@@ -48,15 +48,15 @@ import {
     type CampfireClipId,
     type SpriteClip,
 } from '../assets/campfire/CampfireSheet.js';
-import { backdropFireScale, onBackdropFire } from '../forest/backdropFire.js';
+import {
+    backdropFireScale,
+    fireBaseFromBottomPx,
+    fireParallax,
+    fireSheetFootRows,
+    onBackdropFire,
+} from '../forest/backdropFire.js';
 import { onParallaxScroll } from '../forest/parallaxScroll.js';
 
-// The fire sits back from the goblin row (their feet are ~52px off the bottom).
-const fireBaseFromBottomPx = 96;
-// Slightly slower than the goblin row, so it reads as further back.
-const fireParallax = 0.85;
-// Rows of empty pixels under the stone ring in the large sheet.
-const fireSheetFootRows = 4;
 // Art rows from the stones up to the middle of a roaring fire (where the light comes from).
 const fireLightRows = 52;
 

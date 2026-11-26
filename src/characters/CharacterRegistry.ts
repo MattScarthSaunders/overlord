@@ -6,6 +6,7 @@ import { createGoblinScoutPresenter } from './presenters/GoblinScoutPresenter.js
 import { createHutPresenter } from './presenters/HutPresenter.js';
 import { createSimpleFacePresenter } from './presenters/SimpleFacePresenter.js';
 import { createSkeletonPilePresenter } from './presenters/SkeletonPilePresenter.js';
+import { createSleepHuddlePresenter } from './presenters/SleepHuddlePresenter.js';
 
 const presenters: Record<string, PresenterFactory> = {
     goblinScout: createGoblinScoutPresenter,
@@ -14,13 +15,16 @@ const presenters: Record<string, PresenterFactory> = {
     simpleFace: createSimpleFacePresenter,
     skeletonPile: createSkeletonPilePresenter,
     campfire: createCampfirePresenter,
+    sleepHuddle: createSleepHuddlePresenter,
 };
 
 const presenterByKind: Record<CharacterKind, string> = {
     // Huts (presenter 'hut') are still registered; workspaces are campfires now.
     workspace: 'campfire',
     thread: 'goblinScout',
+    // Unused by the thread view now: its dead lie in a graveyard (GraveyardLayer).
     deadPile: 'skeletonPile',
+    sleepHuddle: 'sleepHuddle',
 };
 
 let activePresenterId = 'goblinScout';

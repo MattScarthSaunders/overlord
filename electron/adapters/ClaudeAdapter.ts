@@ -222,6 +222,11 @@ export class ClaudeAdapter implements AgentAdapter {
         return this.workspaceFromPath(folderPath).id;
     }
 
+    /** The folder a workspace id stands for, if it has sessions here. */
+    pathForWorkspace(workspaceId: string): string | null {
+        return this.projectIndex().get(workspaceId)?.workspace.path ?? null;
+    }
+
     /** Start a brand-new interactive session with an id chosen up front. */
     newSessionLaunch(sessionId: string, folderPath: string): TerminalLaunch {
         return {

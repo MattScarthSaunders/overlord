@@ -1,4 +1,4 @@
-export type CharacterKind = 'workspace' | 'thread' | 'deadPile';
+export type CharacterKind = 'workspace' | 'thread' | 'deadPile' | 'sleepHuddle';
 
 export type CharacterActivity = 'idle' | 'thinking' | 'active' | 'sleeping' | 'dead';
 
@@ -53,6 +53,21 @@ export type PresenterSignals = {
     label?: string;
     detail?: string;
     members?: CampfireMember[];
+    /** Getting about: walking or running instead of the activity's pose. */
+    motion?: 'walk' | 'run' | null;
+    /** 1 faces right (the art's way), -1 faces left. */
+    facing?: 1 | -1;
+};
+
+/**
+ * Where a character stands when it isn't in its usual spot in the row, in
+ * stage pixels: x, the y of its feet, and how big it is (smaller is further
+ * back). Characters are drawn nearest-last by feet y.
+ */
+export type Placement = {
+    x: number;
+    feetY: number;
+    scale: number;
 };
 
 export type FacePersonality = {

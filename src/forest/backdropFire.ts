@@ -9,6 +9,17 @@ type Listener = (mode: CampfireClipId | null) => void;
 const listeners = new Set<Listener>();
 let mode: CampfireClipId | null = null;
 
+// The fire sits back from the goblin row (their feet are ~52px off the bottom).
+export const fireBaseFromBottomPx = 96;
+// Slightly slower than the goblin row, so it reads as further back.
+export const fireParallax = 0.85;
+// Rows of empty pixels under the stone ring in the large sheet.
+export const fireSheetFootRows = 4;
+// The stone ring in the large sheet: its middle is this many art rows above
+// the frame's bottom, and it reaches this far either side of centre.
+export const fireRingRowsUp = 20;
+export const fireRingHalfWidth = 48;
+
 /** Whole-number scale for the large fire, from the app's height. */
 export function backdropFireScale(height: number): number {
     return Math.max(2, Math.min(4, Math.round(height / 300)));

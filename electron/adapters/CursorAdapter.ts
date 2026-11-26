@@ -220,6 +220,11 @@ export class CursorAdapter implements AgentAdapter {
         return this.pathId(folderPath);
     }
 
+    /** The folder a workspace id stands for, if Cursor knows it. */
+    pathForWorkspace(workspaceId: string): string | null {
+        return this.resolveWorkspacePath(workspaceId);
+    }
+
     /**
      * Create an empty chat for `folderPath` and return its id. Cursor only
      * writes the chat to disk once the first message is sent.

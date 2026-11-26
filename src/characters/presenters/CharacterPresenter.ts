@@ -7,6 +7,8 @@ export type CharacterPresenter = {
         personality: FacePersonality,
     ) => void;
     update: (signals: PresenterSignals) => void;
+    /** The entity changed on a refresh (e.g. who's in a heap); optional. */
+    updateEntity?: (entity: CharacterEntity) => void;
     unmount: () => void;
 };
 

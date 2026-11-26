@@ -187,6 +187,137 @@ input:focus-visible {
     color: var(--accent);
 }
 
+/* Thread view: goblins huddled at the fire or on the move keep their names
+   to themselves until hovered. */
+.character-slot.is-huddled .cube-label,
+.character-slot.is-huddled .cube-detail,
+.character-slot.is-moving .cube-label,
+.character-slot.is-moving .cube-detail {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.character-slot.is-huddled:hover .cube-label,
+.character-slot.is-huddled:hover .cube-detail {
+    opacity: 1;
+}
+
+/* Sleeping goblins in one heap by the fire. */
+.sleep-huddle-presenter {
+    width: 160px;
+}
+
+.sleep-heap {
+    position: relative;
+    width: 100%;
+    height: 64px;
+}
+
+.sleep-heap .sleeper {
+    position: absolute;
+    transform: translateX(-50%) scale(2.5);
+}
+
+/* The graveyard: stones among the tree roots behind the fire (GraveyardLayer). */
+.graveyard-layer {
+    position: absolute;
+    inset: 0;
+    /* Behind every goblin, heap and label on the stage. */
+    z-index: 1;
+    pointer-events: none;
+}
+
+.graveyard-stone {
+    position: absolute;
+    transform-origin: 50% 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    pointer-events: auto;
+    /* Dimmed and fogged by depth (set per stone). */
+    filter: var(--stone-tone);
+    transition: filter 0.15s ease, opacity 0.4s ease;
+}
+
+/* Scrolled behind the fire: would cover the flames. */
+.graveyard-stone.is-behind-fire {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.graveyard-layer.is-hover .graveyard-stone {
+    filter:
+        var(--stone-tone)
+        brightness(1.2)
+        drop-shadow(0 0 1px rgba(61, 180, 255, 0.95))
+        drop-shadow(0 0 3px rgba(61, 180, 255, 0.7));
+}
+
+.graveyard-label {
+    position: absolute;
+    z-index: 1000;
+    transform: translate(-50%, -100%);
+    width: max-content;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: rgba(8, 10, 9, 0.72);
+    color: var(--accent);
+    font-size: 0.85rem;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+}
+
+.graveyard-layer.is-hover .graveyard-label {
+    opacity: 1;
+}
+
+.graveyard-fog {
+    position: absolute;
+    pointer-events: none;
+}
+
+.graveyard-fog.is-back {
+    z-index: 0;
+    background: radial-gradient(ellipse 50% 55% at 50% 62%, rgba(196, 210, 206, 0.16), rgba(196, 210, 206, 0) 75%);
+    animation: graveyard-fog-sway 13s ease-in-out infinite alternate;
+}
+
+.graveyard-fog.is-front {
+    z-index: 900;
+    opacity: 0.7;
+    background:
+        radial-gradient(ellipse 120px 16px at 15% 82%, rgba(214, 224, 220, 0.6), transparent 70%),
+        radial-gradient(ellipse 150px 14px at 45% 60%, rgba(214, 224, 220, 0.45), transparent 70%),
+        radial-gradient(ellipse 110px 15px at 75% 88%, rgba(214, 224, 220, 0.55), transparent 70%),
+        radial-gradient(ellipse 130px 12px at 92% 50%, rgba(214, 224, 220, 0.4), transparent 70%);
+    background-size: 520px 100%;
+    /* Fade out at the ends and top so the band has no edges. */
+    -webkit-mask-image:
+        linear-gradient(to right, transparent, #000 18%, #000 82%, transparent),
+        linear-gradient(to top, transparent, #000 25%, #000 60%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+    animation: graveyard-fog-drift 38s linear infinite;
+}
+
+@keyframes graveyard-fog-sway {
+    from {
+        transform: translateX(-14px);
+    }
+    to {
+        transform: translateX(14px);
+    }
+}
+
+@keyframes graveyard-fog-drift {
+    from {
+        background-position-x: 0;
+    }
+    to {
+        background-position-x: 520px;
+    }
+}
+
 .goblin-presenter.pose-sleeping,
 .hut-presenter.pose-sleeping {
     opacity: 0.82;

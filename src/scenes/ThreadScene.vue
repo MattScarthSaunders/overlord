@@ -11,15 +11,15 @@
                 @open-editor="openThread(terminalThread.id)"
             />
             <ScrollPanel
-                v-if="deadListOpen"
+                v-if="pileList"
                 class="dead-scroll"
                 placement="inline"
-                :title="`${deadPileThreads.length} fallen`"
+                :title="pileList.kind === 'dead' ? `${pileList.threads.length} fallen` : `${pileList.threads.length} asleep`"
                 subtitle="Click one to open its thread"
                 @close="closeDeadList"
             >
                 <ul class="ink-list">
-                    <li v-for="thread in deadPileThreads" :key="thread.id">
+                    <li v-for="thread in pileList.threads" :key="thread.id">
                         <button
                             type="button"
                             class="ink-row"
@@ -36,6 +36,7 @@
                 ref="scrollEl"
                 class="stage-scroller"
                 @scroll="onStageScroll"
+                @dblclick="camp?.scatter()"
             >
                 <div ref="stageEl" class="stage-host" />
             </div>
@@ -54,7 +55,9 @@
 <script setup lang="ts">
 import ScrollPanel from '../components/scroll/ScrollPanel.vue';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { CharacterStage } from '../characters/CharacterStage.js';
+import { CampLife } from '../characters/CampLife.js';
+import { GraveyardLayer } from '../characters/GraveyardLayer.js';
+import { CharacterStage, type StageItem } from '../characters/CharacterStage.js';
 import type {
     CharacterEntity,
     FacePersonality,
@@ -89,14 +92,20 @@ const scrollEl = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
 const finderOpen = ref(false);
-const deadListOpen = ref(false);
+/** The list opened from the graveyard or the sleeping heap. */
+const pileList = ref<{ kind: 'dead' | 'sleeping'; threads: PileThread[] } | null>(null);
 const deadPileThreads = ref<PileThread[]>([]);
+const sleepingThreads = ref<PileThread[]>([]);
 const personality = ref<FacePersonality | null>(null);
 // The thread whose agent is shown in the embedded terminal panel.
 const terminalThread = ref<{ id: string; title: string } | null>(null);
 const selected = ref<CharacterEntity | null>(null);
 const selectedThreadId = ref<string | null>(null);
 let stage: CharacterStage | null = null;
+// Idle goblins huddling at the fire, running off and creeping back.
+let camp: CampLife | null = null;
+// The dead, as headstones among the trees.
+let graveyard: GraveyardLayer | null = null;
 const live = useLiveRefresh(() => refresh(false));
 
 onMounted(async () => {
@@ -117,7 +126,7 @@ watch(
         closeTerminal();
         selected.value = null;
         selectedThreadId.value = null;
-        deadListOpen.value = false;
+        pileList.value = null;
         await refresh();
     },
 );
@@ -126,6 +135,8 @@ onBeforeUnmount(() => {
     live.stop();
     setParallaxScroll(0);
     setBackdropFire(null);
+    camp?.destroy();
+    graveyard?.destroy();
     stage?.destroy();
 });
 
@@ -140,36 +151,52 @@ async function setupStage() {
     if (!stageEl.value) {
         return;
     }
+    camp?.destroy();
+    graveyard?.destroy();
     stage?.destroy();
     if (scrollEl.value) {
         scrollEl.value.scrollLeft = 0;
     }
     setParallaxScroll(0);
     stage = new CharacterStage(stageEl.value);
+    camp = new CampLife(stage);
+    graveyard = new GraveyardLayer(stage.element, openGraveyard);
     stage.setHandlers({
         onSelect(entity) {
             onCharacterSelect(entity);
+        },
+        onRelayout() {
+            camp?.reflow();
+            graveyard?.reflow();
         },
     });
     await refresh();
 }
 
-function onCharacterSelect(entity: CharacterEntity) {
-    selected.value = entity;
-    if (entity.kind === 'deadPile') {
-        const pile = entity.pileThreads ?? [];
-        deadPileThreads.value = pile;
-        if (pile.length === 1) {
-            const only = pile[0]!;
-            deadListOpen.value = false;
-            openTerminal(only.id, only.label, only.detail);
-            return;
-        }
-        closeTerminal();
-        deadListOpen.value = true;
+/** The graveyard or the sleeping heap: list who's there (or open the only one). */
+function openPile(kind: 'dead' | 'sleeping', pile: PileThread[]) {
+    if (pile.length === 1) {
+        const only = pile[0]!;
+        pileList.value = null;
+        openTerminal(only.id, only.label, only.detail);
         return;
     }
-    deadListOpen.value = false;
+    closeTerminal();
+    pileList.value = { kind, threads: pile };
+}
+
+function openGraveyard() {
+    selected.value = null;
+    openPile('dead', deadPileThreads.value);
+}
+
+function onCharacterSelect(entity: CharacterEntity) {
+    selected.value = entity;
+    if (entity.kind === 'sleepHuddle') {
+        openPile('sleeping', entity.pileThreads ?? []);
+        return;
+    }
+    pileList.value = null;
     openTerminal(entity.id, entity.label, entity.detail ?? null);
 }
 
@@ -196,12 +223,12 @@ watch(() => props.initialThreadId, (threadId) => {
 });
 
 function closeDeadList() {
-    deadListOpen.value = false;
+    pileList.value = null;
 }
 
 function onDeadThreadSelect(thread: PileThread) {
     // The terminal panel takes the stage's full width; the list makes way.
-    deadListOpen.value = false;
+    pileList.value = null;
     openTerminal(thread.id, thread.label, thread.detail);
 }
 
@@ -228,8 +255,9 @@ async function refresh(showLoading = true) {
         counts[thread.activity] += 1;
     }
     const fireMode = campfireModeForCounts(counts);
-    const living = [];
-    const dead = [];
+    const living: StageItem[] = [];
+    const sleeping: StageItem[] = [];
+    const dead: StageItem[] = [];
     for (const thread of listed) {
         const entry = {
             entity: {
@@ -247,49 +275,54 @@ async function refresh(showLoading = true) {
         };
         if (thread.activity === 'dead') {
             dead.push(entry);
+        } else if (thread.activity === 'sleeping') {
+            sleeping.push(entry);
         } else {
             living.push(entry);
         }
     }
-    const items: Array<{ entity: CharacterEntity; personality: FacePersonality }> = [
-        ...living,
-    ];
-    if (dead.length > 0) {
-        const pileThreads = dead.map((entry) => ({
-            id: entry.entity.id,
-            label: entry.entity.label,
-            detail: entry.entity.detail ?? entry.entity.label,
-        }));
-        deadPileThreads.value = pileThreads;
-        const only = pileThreads[0]!;
+    const toPile = (entries: StageItem[]) => entries.map((entry) => ({
+        id: entry.entity.id,
+        label: entry.entity.label,
+        detail: entry.entity.detail ?? entry.entity.label,
+    }));
+    const items: StageItem[] = [...living];
+    // Sleepers lie in one heap by the fire, off the row.
+    const sleepHeapId = `${props.workspaceId}::sleep-heap`;
+    sleepingThreads.value = toPile(sleeping);
+    if (sleeping.length > 0) {
+        const only = sleepingThreads.value[0]!;
         items.push({
+            floating: true,
             entity: {
-                id: `${props.workspaceId}::dead-pile`,
-                kind: 'deadPile',
-                label: dead.length === 1 ? only.label : `${dead.length} dead`,
-                detail: dead.length === 1 ? only.detail : `${dead.length} dead`,
+                id: sleepHeapId,
+                kind: 'sleepHuddle',
+                label: sleeping.length === 1 ? only.label : `${sleeping.length} asleep`,
+                detail: sleeping.length === 1 ? only.detail : undefined,
                 personalityId: props.workspaceId,
                 thought: null,
                 workspacePath: props.workspacePath,
-                activity: 'dead',
+                activity: 'sleeping',
                 open: true,
-                threadCounts: {
-                    active: 0,
-                    thinking: 0,
-                    idle: 0,
-                    sleeping: 0,
-                    dead: dead.length,
-                },
-                pileThreads,
+                pileThreads: sleepingThreads.value,
             },
             personality: personality.value!,
         });
-    } else {
-        deadPileThreads.value = [];
-        deadListOpen.value = false;
+    }
+    // The dead lie in the graveyard behind the fire (not on the row).
+    deadPileThreads.value = toPile(dead);
+    graveyard?.setDead(dead.length);
+    // Keep an open list in step with who's there now.
+    if (pileList.value) {
+        const threads = pileList.value.kind === 'dead' ? deadPileThreads.value : sleepingThreads.value;
+        pileList.value = threads.length > 1 ? { kind: pileList.value.kind, threads } : null;
     }
     if (stage) {
         await stage.setCharacters(items, 'thoughts');
+        camp?.setGoblins(
+            living.map((entry) => ({ id: entry.entity.id, activity: entry.entity.activity ?? 'idle' })),
+            sleeping.length > 0 ? sleepHeapId : null,
+        );
         // The workspace's campfire burns in the background behind its goblins.
         setBackdropFire(fireMode);
     }

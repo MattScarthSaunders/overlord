@@ -4,6 +4,7 @@ import type { CharacterPresenter } from './presenters/CharacterPresenter.js';
 import type {
     CharacterEntity,
     FacePersonality,
+    Placement,
     Pose,
     PresenterSignals,
 } from './types.js';
@@ -26,12 +27,24 @@ function dropFor(entity: CharacterEntity): number {
     return entity.kind === 'thread' || entity.kind === 'deadPile' ? goblinDropPx : 0;
 }
 
+// Goblin frames have 24 empty rows under the feet: 60px at their 2.5x.
+const feetAboveBottomPx = 60;
+
+export type StageItem = {
+    entity: CharacterEntity;
+    personality: FacePersonality;
+    /** Has no spot in the row; stands wherever it's placed (setPlacement). */
+    floating?: boolean;
+};
+
 type Slot = {
     entity: CharacterEntity;
     personality: FacePersonality;
     host: HTMLElement;
     thoughtEl: HTMLButtonElement | null;
     presenter: CharacterPresenter;
+    /** No spot in the row (see StageItem). */
+    floating: boolean;
     pose: Pose;
     signals: PresenterSignals;
 };
@@ -46,6 +59,8 @@ export class CharacterStage {
     private mountToken = 0;
     private order: string[] = [];
     private cellWidths: number[] = [];
+    private placements = new Map<string, Placement>();
+    private onRelayout: (() => void) | null = null;
     private resizeObserver: ResizeObserver;
 
     constructor(root: HTMLElement) {
@@ -63,39 +78,93 @@ export class CharacterStage {
     setHandlers(handlers: {
         onSelect?: (entity: CharacterEntity) => void;
         onThoughtClick?: (entity: CharacterEntity) => void;
+        /** The stage was resized: anything placed relative to the scene may need moving. */
+        onRelayout?: () => void;
     }) {
         this.onSelect = handlers.onSelect ?? null;
         this.onThoughtClick = handlers.onThoughtClick ?? null;
+        this.onRelayout = handlers.onRelayout ?? null;
+    }
+
+    /** The stage element (stage pixels are relative to it). */
+    get element(): HTMLElement {
+        return this.root;
+    }
+
+    /** Where a character's feet are in its usual spot in the row. */
+    homeOf(id: string): Placement | null {
+        const slot = this.slots.get(id);
+        if (!slot || slot.floating) {
+            return null;
+        }
+        return {
+            x: slot.pose.x,
+            feetY: slot.pose.y + dropFor(slot.entity) - feetAboveBottomPx,
+            scale: 1,
+        };
+    }
+
+    /** Stand a character somewhere else (null: back in its usual spot). */
+    setPlacement(id: string, placement: Placement | null) {
+        if (placement) {
+            this.placements.set(id, placement);
+        } else {
+            this.placements.delete(id);
+        }
+        const slot = this.slots.get(id);
+        if (slot) {
+            this.applyPose(slot);
+        }
+    }
+
+    /** Pass extra signals (motion, facing) to a character's presenter. */
+    signal(id: string, signals: PresenterSignals) {
+        const slot = this.slots.get(id);
+        if (!slot) {
+            return;
+        }
+        slot.signals = { ...slot.signals, ...signals };
+        slot.presenter.update(slot.signals);
+    }
+
+    /** Mark a character's host element (e.g. to hide labels while huddled). */
+    setFlag(id: string, flag: string, on: boolean) {
+        this.slots.get(id)?.host.classList.toggle(flag, on);
     }
 
     async setCharacters(
-        items: Array<{ entity: CharacterEntity; personality: FacePersonality }>,
+        items: StageItem[],
         layout: StageLayout = 'compact',
     ) {
         this.layout = layout;
-        this.order = items.map((item) => item.entity.id);
-        this.cellWidths = items.map((item) => this.cellWidthFor(item.entity));
-        const nextIds = new Set(this.order);
+        const rowItems = items.filter((item) => !item.floating);
+        this.order = rowItems.map((item) => item.entity.id);
+        this.cellWidths = rowItems.map((item) => this.cellWidthFor(item.entity));
+        const nextIds = new Set(items.map((item) => item.entity.id));
         for (const [id, slot] of this.slots) {
             if (!nextIds.has(id)) {
                 slot.presenter.unmount();
                 slot.thoughtEl?.remove();
                 slot.host.remove();
                 this.slots.delete(id);
+                this.placements.delete(id);
             }
         }
-        const count = items.length;
+        const count = rowItems.length;
         const toMount: Array<{
             index: number;
-            item: { entity: CharacterEntity; personality: FacePersonality };
+            item: StageItem;
         }> = [];
-        for (const [index, item] of items.entries()) {
+        for (const item of items) {
+            const index = item.floating ? -1 : this.order.indexOf(item.entity.id);
             const existing = this.slots.get(item.entity.id);
             const pose = this.layoutPose(index, count);
             if (existing) {
                 existing.entity = item.entity;
                 existing.personality = item.personality;
+                existing.floating = Boolean(item.floating);
                 existing.pose = pose;
+                existing.presenter.updateEntity?.(item.entity);
                 this.syncActivity(existing);
                 this.syncThought(existing);
                 this.applyPose(existing);
@@ -120,9 +189,6 @@ export class CharacterStage {
 
     private relayout() {
         const count = this.order.length;
-        if (!count) {
-            return;
-        }
         for (const [index, id] of this.order.entries()) {
             const slot = this.slots.get(id);
             if (!slot) {
@@ -131,12 +197,13 @@ export class CharacterStage {
             slot.pose = this.layoutPose(index, count);
             this.applyPose(slot);
         }
+        this.onRelayout?.();
     }
 
     private async mountInChunks(
         toMount: Array<{
             index: number;
-            item: { entity: CharacterEntity; personality: FacePersonality };
+            item: StageItem;
         }>,
         count: number,
     ) {
@@ -161,7 +228,7 @@ export class CharacterStage {
     private mountSlot(
         index: number,
         count: number,
-        item: { entity: CharacterEntity; personality: FacePersonality },
+        item: StageItem,
     ) {
         if (this.slots.has(item.entity.id)) {
             return;
@@ -179,6 +246,7 @@ export class CharacterStage {
             host,
             thoughtEl: null,
             presenter,
+            floating: Boolean(item.floating),
             pose: this.layoutPose(index, count),
             signals: {
                 activity: item.entity.activity ?? 'idle',
@@ -289,7 +357,8 @@ export class CharacterStage {
         for (let i = 0; i < index; i += 1) {
             offset += widthAt(i);
         }
-        const x = sidePad + offset + widthAt(index) / 2;
+        // Floating characters (index -1) have no cell; they're placed instead.
+        const x = index < 0 ? sidePad : sidePad + offset + widthAt(index) / 2;
         const y = this.groundY();
         const parentWidth = this.root.parentElement?.clientWidth ?? this.root.clientWidth;
         let total = 0;
@@ -308,9 +377,29 @@ export class CharacterStage {
     }
 
     private applyPose(slot: Slot) {
+        const placed = this.placements.get(slot.entity.id);
+        if (placed) {
+            // Feet at (x, feetY), scaled about the bottom of the slot so the
+            // feet stay put; nearer the front draws on top.
+            slot.host.style.left = `${placed.x}px`;
+            slot.host.style.top = `${placed.feetY + feetAboveBottomPx * placed.scale}px`;
+            slot.host.style.transformOrigin = '50% 100%';
+            slot.host.style.transform = `translate(-50%, -100%) scale(${placed.scale})`;
+            slot.host.style.zIndex = `${100 + Math.round(placed.feetY)}`;
+            slot.host.style.visibility = '';
+            return;
+        }
+        if (slot.floating) {
+            // Not placed yet: keep it out of sight.
+            slot.host.style.visibility = 'hidden';
+            return;
+        }
         slot.host.style.left = `${slot.pose.x}px`;
         slot.host.style.top = `${slot.pose.y + dropFor(slot.entity)}px`;
+        slot.host.style.transformOrigin = '';
         slot.host.style.transform = `translate(-50%, -100%) translateY(${slot.pose.bob}px) scale(${slot.pose.scale})`;
+        slot.host.style.zIndex = `${100 + Math.round(slot.pose.y + dropFor(slot.entity) - feetAboveBottomPx)}`;
+        slot.host.style.visibility = '';
         if (slot.thoughtEl) {
             slot.thoughtEl.style.left = `${slot.pose.x}px`;
             slot.thoughtEl.style.top = `${slot.pose.y + dropFor(slot.entity) - 8}px`;

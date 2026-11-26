@@ -89,6 +89,9 @@ export const goblinSheet = {
         anvil: clipFromTag('anvil'),
         weld: clipFromTag('weld'),
         write: clipFromTag('write'),
+        // Getting about the camp (thread view).
+        walk: clipFromTag('walk'),
+        run: clipFromTag('run'),
     },
 };
 

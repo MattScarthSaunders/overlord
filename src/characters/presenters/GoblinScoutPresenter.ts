@@ -122,8 +122,13 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let lastTs = 0;
     let work: GoblinWorkClipId = pickWork(null);
     let workLeft = workDuration();
+    let motion: 'walk' | 'run' | null = null;
+    let facing: 1 | -1 = 1;
 
     function currentClipId(): GoblinClipId {
+        if (motion) {
+            return motion;
+        }
         if (needsWave && activity === 'idle') {
             return 'wave';
         }
@@ -176,7 +181,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         const delta = ts - lastTs;
         elapsed += delta;
         lastTs = ts;
-        if (activity === 'active') {
+        if (activity === 'active' && !motion) {
             workLeft -= delta;
             if (workLeft <= 0) {
                 work = pickWork(work);
@@ -263,6 +268,16 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             }
             if ('hover' in signals) {
                 hovering = Boolean(signals.hover);
+            }
+            if ('motion' in signals) {
+                motion = signals.motion ?? null;
+            }
+            if (signals.facing && signals.facing !== facing) {
+                facing = signals.facing;
+                if (spriteEl) {
+                    // Mirror the sprite (the art faces right).
+                    spriteEl.style.transform = facing < 0 ? 'scale(-2.5, 2.5)' : '';
+                }
             }
             root.classList.toggle('is-hover', hovering);
             root.classList.toggle('is-selected', Boolean(signals.selected));
