@@ -54,17 +54,6 @@ export function pickGoblinTunic(seed: string): GoblinTunic {
     return tunicIds[Math.abs(hash) % tunicIds.length];
 }
 
-// Roughly this share of goblins wear the purple floppy hat.
-const HAT_CHANCE = 0.4;
-
-export function pickGoblinHat(seed: string): boolean {
-    let hash = 7;
-    for (let index = 0; index < seed.length; index += 1) {
-        hash = (hash * 131 + seed.charCodeAt(index)) | 0;
-    }
-    return (Math.abs(hash) % 1000) / 1000 < HAT_CHANCE;
-}
-
 function loadImage(url: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
         const image = new Image();

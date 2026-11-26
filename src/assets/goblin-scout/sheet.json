@@ -1604,7 +1604,7 @@
   "format": "RGBA8888",
   "size": {
    "w": 512,
-   "h": 1280
+   "h": 640
   },
   "scale": "1",
   "frameTags": [
@@ -1693,7 +1693,6 @@
     "blendMode": "normal"
    }
   ],
-  "slices": [],
-  "hatOffsetY": 640
+  "slices": []
  }
 }

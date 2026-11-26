@@ -11,7 +11,6 @@ import {
 } from '../../assets/goblin-scout/GoblinSheet.js';
 import {
     loadGoblinTunics,
-    pickGoblinHat,
     pickGoblinTunic,
 } from '../../assets/goblin-scout/GoblinTunics.js';
 import type { CharacterPresenter } from './CharacterPresenter.js';
@@ -59,7 +58,6 @@ type GoblinSlot = {
     frameIndex: number;
     direction: number;
     elapsed: number;
-    hatY: number;
     // Active goblins alternate between bobbing and waving at the fire.
     cheerLeft: number;
 };
@@ -158,7 +156,7 @@ export function createCampfirePresenter(): CharacterPresenter {
     function applyGoblinFrame(slot: GoblinSlot) {
         const frame = slot.clip.frames[slot.frameIndex];
         if (frame) {
-            slot.el.style.backgroundPosition = `-${frame.x}px -${frame.y + slot.hatY}px`;
+            slot.el.style.backgroundPosition = `-${frame.x}px -${frame.y}px`;
         }
     }
 
@@ -217,7 +215,6 @@ export function createCampfirePresenter(): CharacterPresenter {
                 frameIndex: 0,
                 direction: 1,
                 elapsed: Math.random() * 200,
-                hatY: pickGoblinHat(member.id) ? goblinSheet.hatOffsetY : 0,
                 cheerLeft: cheerDuration(),
             };
             setGoblinClip(slot, goblinClipFor(member.activity, Math.random() < 0.4));

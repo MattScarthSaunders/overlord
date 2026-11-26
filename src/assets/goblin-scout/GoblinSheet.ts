@@ -30,7 +30,6 @@ type AsepriteMeta = {
             w: number;
             h: number;
         };
-        hatOffsetY?: number;
         frameTags: Array<{
             name: string;
             from: number;
@@ -72,8 +71,6 @@ export const goblinSheet = {
     width: aseprite.meta.size.w,
     height: aseprite.meta.size.h,
     frameSize: 64,
-    // Every frame is repeated this many pixels lower with a purple hat on.
-    hatOffsetY: aseprite.meta.hatOffsetY ?? 0,
     clips: {
         idle: clipFromTag('idle'),
         sleeping: {

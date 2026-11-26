@@ -8,7 +8,6 @@ import {
 } from '../../assets/goblin-scout/GoblinSheet.js';
 import {
     loadGoblinTunics,
-    pickGoblinHat,
     pickGoblinTunic,
 } from '../../assets/goblin-scout/GoblinTunics.js';
 import type { CharacterPresenter } from './CharacterPresenter.js';
@@ -121,7 +120,6 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let elapsed = 0;
     let raf = 0;
     let lastTs = 0;
-    let hatY = 0;
     let work: GoblinWorkClipId = pickWork(null);
     let workLeft = workDuration();
 
@@ -136,7 +134,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         if (!spriteEl) {
             return;
         }
-        spriteEl.style.backgroundPosition = `-${frame.x}px -${frame.y + hatY}px`;
+        spriteEl.style.backgroundPosition = `-${frame.x}px -${frame.y}px`;
     }
 
     function playClip(clipId: GoblinClipId) {
@@ -226,7 +224,6 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
                 spriteEl.style.backgroundImage = `url(${goblinSheet.url})`;
                 spriteEl.style.backgroundSize = `${goblinSheet.width}px ${goblinSheet.height}px`;
                 const tunic = pickGoblinTunic(entity.id);
-                hatY = pickGoblinHat(entity.id) ? goblinSheet.hatOffsetY : 0;
                 void loadGoblinTunics().then((urls) => {
                     if (!spriteEl) {
                         return;

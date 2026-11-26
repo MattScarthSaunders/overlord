@@ -33,9 +33,10 @@ const props = withDefaults(defineProps<{
 const canvasEl = ref<HTMLCanvasElement | null>(null);
 
 const c = {
-    outline: '#26341a',
-    // Cel shading like the sticker: shade, base, highlight.
-    skin: ['#5e9a2a', '#8cc63e', '#a9da62'],
+    outline: '#1d2e19',
+    // Cel shading like the sticker: shade, base, highlight. The base is the
+    // small goblins' skin (scripts/build-goblin-sheet.py), so they match.
+    skin: ['#356a2a', '#4a943a', '#64b752'],
     earInner: ['#d45f88', '#ec7fa4', '#f6a6c2'],
     eye: '#1d1d1d',
     shine: '#ffffff',
