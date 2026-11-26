@@ -17,8 +17,8 @@
             >
                 <div ref="stageEl" class="stage-host" />
             </div>
-            <LoadingThrobber v-if="loading" label="Gathering goblins..." />
-            <p v-else-if="!count" class="status">
+            <LoadingThrobber :active="loading" label="Gathering goblins..." />
+            <p v-if="!loading && !count" class="status">
                 No active or idle threads in any open workspace.
             </p>
         </div>

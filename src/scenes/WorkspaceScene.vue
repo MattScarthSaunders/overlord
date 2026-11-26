@@ -17,8 +17,8 @@
             >
                 <div ref="stageEl" class="stage-host" />
             </div>
-            <LoadingThrobber v-if="loading" label="Loading horde..." />
-            <p v-else-if="!items.length" class="status">
+            <LoadingThrobber :active="loading" label="Loading horde..." />
+            <p v-if="!loading && !items.length" class="status">
                 No open VS Code workspaces. Use Add to open one.
             </p>
         </div>

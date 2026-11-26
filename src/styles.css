@@ -831,3 +831,36 @@ input:focus-visible {
 .campfire-presenter.is-hover .cube-label {
     color: var(--accent);
 }
+
+/*
+ * Custom cursors (set up in src/cursor/cursors.ts). All zero-specificity
+ * :where() rules, so later ones win: gauntlet everywhere, pressing while the
+ * button is held, a quill over anything you type into, and the normal text
+ * cursor while dragging out a selection. !important beats components' own
+ * cursor: pointer / default.
+ */
+:where(*),
+:where(*)::before,
+:where(*)::after {
+    cursor: var(--cursor-point, auto) !important;
+}
+
+:where(html.cursor-pressing, html.cursor-pressing *) {
+    cursor: var(--cursor-press, auto) !important;
+}
+
+:where(
+    textarea,
+    input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="image"]),
+    [contenteditable=""],
+    [contenteditable="true"],
+    [contenteditable="plaintext-only"],
+    .xterm,
+    .xterm *
+) {
+    cursor: var(--cursor-quill, text) !important;
+}
+
+:where(html.cursor-selecting, html.cursor-selecting *) {
+    cursor: text !important;
+}

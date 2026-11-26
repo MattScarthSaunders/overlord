@@ -39,7 +39,7 @@
             >
                 <div ref="stageEl" class="stage-host" />
             </div>
-            <LoadingThrobber v-if="loading" label="Loading threads..." />
+            <LoadingThrobber :active="loading" label="Loading threads..." />
         </div>
         <ThreadFinderPanel
             v-if="finderOpen"
