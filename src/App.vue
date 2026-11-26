@@ -67,7 +67,9 @@
                     :workspace-label="activeWorkspace!.label"
                     :workspace-path="activeWorkspace!.workspacePath!"
                     :initial-thread-id="initialThreadId"
+                    :initial-thread-title="initialThreadTitle"
                     @back="view = 'workspaces'"
+                    @terminal-change="terminalThreadId = $event"
                 />
             </template>
         </main>
@@ -81,16 +83,29 @@
             @close="settingsOpen = false"
             @saved="onSettingsSaved"
         />
+        <Transition :css="false" @leave="onSummonerLeave">
+            <OverlordSummoner
+                v-if="hasApi && !overlordOpen"
+                :busy="overlordBusy"
+                @summon="overlordOpen = true"
+            />
+        </Transition>
+        <Transition :css="false" @leave="onOverlordLeave">
+            <OverlordPanel v-if="overlordOpen" @close="overlordOpen = false" />
+        </Transition>
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import '@fontsource/vt323/400.css';
 import type { CharacterEntity } from './characters/types.js';
-import type { StartThreadResult } from '../electron/Api.js';
+import type { OverlordCommand, OverlordEvent, StartThreadResult } from '../electron/Api.js';
 import ForestBackdrop from './components/ForestBackdrop.vue';
 import NewThreadPanel from './components/NewThreadPanel.vue';
+import OverlordPanel from './components/overlord/OverlordPanel.vue';
+import OverlordSummoner from './components/overlord/OverlordSummoner.vue';
+import { departOverlord, raiseSwing } from './components/overlord/swingMotion.js';
 import PennantBanner from './components/scroll/PennantBanner.vue';
 import RuneButton from './components/scroll/RuneButton.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
@@ -105,6 +120,11 @@ const settingsOpen = ref(false);
 const newThreadOpen = ref(false);
 // A thread to open in the terminal panel as soon as its workspace view mounts.
 const initialThreadId = ref<string | null>(null);
+const initialThreadTitle = ref<string | null>(null);
+// The thread whose terminal scroll is open in the threads view.
+const terminalThreadId = ref<string | null>(null);
+const overlordOpen = ref(false);
+const overlordBusy = ref(false);
 const activeWorkspace = ref<CharacterEntity | null>(null);
 const workspaceScene = ref<{
     refresh: () => Promise<void>;
@@ -115,6 +135,7 @@ const threadScene = ref<{
     openFinder: () => void;
     regenerate: () => Promise<void>;
     goToWorkspace: () => Promise<void>;
+    refresh: () => Promise<void>;
 } | null>(null);
 
 const shellStyle = {
@@ -123,6 +144,8 @@ const shellStyle = {
 
 function openWorkspace(entity: CharacterEntity) {
     initialThreadId.value = null;
+    initialThreadTitle.value = null;
+    terminalThreadId.value = null;
     activeWorkspace.value = entity;
     view.value = 'threads';
 }
@@ -138,6 +161,7 @@ function onThreadStarted(result: StartThreadResult) {
         open: true,
     };
     initialThreadId.value = result.threadId;
+    initialThreadTitle.value = 'New thread';
     view.value = 'threads';
 }
 
@@ -146,10 +170,149 @@ async function openBrowser() {
 }
 
 async function onSettingsSaved() {
+    await refreshScene();
+}
+
+async function refreshScene() {
     if (view.value === 'workspaces') {
         await workspaceScene.value?.refresh();
     } else if (view.value === 'open') {
         await openThreadsScene.value?.refresh();
+    } else {
+        await threadScene.value?.refresh();
+    }
+}
+
+// --- The overlord ---------------------------------------------------------
+// It hides itself after a request that navigated somewhere, unless that same
+// request also changed settings (then the user will want to see its answer).
+let turnNavigated = false;
+let turnChangedSettings = false;
+const unsubscribers: Array<() => void> = [];
+
+async function onOverlordCommand(command: OverlordCommand) {
+    if (command.type === 'showView') {
+        turnNavigated = true;
+        settingsOpen.value = false;
+        newThreadOpen.value = false;
+        view.value = command.view;
+        return;
+    }
+    if (command.type === 'showWorkspace') {
+        turnNavigated = true;
+        settingsOpen.value = false;
+        newThreadOpen.value = false;
+        const sameWorkspace = view.value === 'threads' && activeWorkspace.value?.id === command.workspaceId;
+        if (!sameWorkspace) {
+            activeWorkspace.value = {
+                id: command.workspaceId,
+                kind: 'workspace',
+                label: command.workspaceName,
+                personalityId: command.workspaceId,
+                workspacePath: command.workspacePath,
+                open: true,
+            };
+        }
+        // Clear first so asking for the same thread again still opens it.
+        initialThreadId.value = null;
+        await nextTick();
+        initialThreadTitle.value = command.threadTitle;
+        initialThreadId.value = command.threadId;
+        view.value = 'threads';
+        return;
+    }
+    if (command.type === 'showSettings') {
+        turnNavigated = true;
+        newThreadOpen.value = false;
+        settingsOpen.value = true;
+        return;
+    }
+    if (command.type === 'settingsChanged') {
+        turnChangedSettings = true;
+    }
+    await refreshScene();
+}
+
+function onOverlordEvent(event: OverlordEvent) {
+    if (event.type !== 'busy') {
+        return;
+    }
+    overlordBusy.value = event.busy;
+    if (event.busy) {
+        turnNavigated = false;
+        turnChangedSettings = false;
+    } else if (turnNavigated && !turnChangedSettings) {
+        overlordOpen.value = false;
+    }
+}
+
+/** Reel the overlord back up before his panel goes. */
+function onOverlordLeave(el: Element, done: () => void) {
+    void departOverlord(el as HTMLElement).finally(done);
+}
+
+/** The peeking overlord is reeled up as the full one comes down. */
+function onSummonerLeave(el: Element, done: () => void) {
+    const swing = (el as HTMLElement).querySelector<HTMLElement>('[data-swing]');
+    void (swing ? raiseSwing(swing, 'translateY(-176px)', 380) : Promise.resolve()).finally(done);
+}
+
+function reportUi() {
+    if (!hasApi) {
+        return;
+    }
+    const workspace = view.value === 'threads' ? activeWorkspace.value : null;
+    void window.agentController.overlordReportUi({
+        view: view.value,
+        workspaceId: workspace?.id ?? null,
+        workspaceName: workspace?.label ?? null,
+        workspacePath: workspace?.workspacePath ?? null,
+        threadId: view.value === 'threads' ? terminalThreadId.value : null,
+        settingsOpen: settingsOpen.value,
+        overlordOpen: overlordOpen.value,
+    });
+}
+
+watch([view, activeWorkspace, terminalThreadId, settingsOpen, overlordOpen], reportUi);
+
+onMounted(async () => {
+    if (!hasApi) {
+        return;
+    }
+    unsubscribers.push(window.agentController.onOverlordCommand((command) => {
+        void onOverlordCommand(command);
+    }));
+    unsubscribers.push(window.agentController.onOverlordEvent(onOverlordEvent));
+    reportUi();
+    const [config, history] = await Promise.all([
+        window.agentController.overlordGetConfig(),
+        window.agentController.overlordHistory(),
+    ]);
+    overlordBusy.value = history.busy;
+    // First launch: introduce the overlord so its provider can be chosen.
+    if (!config.configured && !readFlag('overlord.introduced')) {
+        writeFlag('overlord.introduced');
+        overlordOpen.value = true;
+    }
+});
+
+onBeforeUnmount(() => {
+    unsubscribers.forEach((unsubscribe) => unsubscribe());
+});
+
+function readFlag(key: string): boolean {
+    try {
+        return localStorage.getItem(key) === '1';
+    } catch {
+        return false;
+    }
+}
+
+function writeFlag(key: string) {
+    try {
+        localStorage.setItem(key, '1');
+    } catch {
+        // Without storage the introduction just shows again next time.
     }
 }
 </script>

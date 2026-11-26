@@ -199,7 +199,87 @@ export type StartThreadResult = {
     workspaceName: string;
 };
 
+export type OverlordProvider = 'claude' | 'cursor';
+
+/**
+ * What the overlord can reach beyond the app:
+ * - `app`: only its app-control tools (cheapest; nothing else loaded).
+ * - `full`: everything the provider CLI has for the user too: their settings,
+ *   plugins, skills, MCP servers and connectors (e.g. Slack via claude.ai).
+ */
+export type OverlordAccess = 'app' | 'full';
+
+export type OverlordConfig = {
+    /** False until the user has chosen a provider (first run). */
+    configured: boolean;
+    provider: OverlordProvider;
+    /** Model name passed to the CLI; empty for the CLI's default. */
+    model: string;
+    access: OverlordAccess;
+    /** Folder holding the overlord's instructions and tool wiring. */
+    harnessDir: string;
+};
+
+export type OverlordChatEntry = {
+    id: string;
+    /** `action`: something the overlord did in the app, in plain words. */
+    role: 'user' | 'overlord' | 'action' | 'error';
+    text: string;
+    at: number;
+};
+
+export type OverlordEvent =
+    /** A turn started or finished. */
+    | { type: 'busy'; busy: boolean }
+    | { type: 'entry'; entry: OverlordChatEntry }
+    /** More streamed text for an existing entry. */
+    | { type: 'append'; id: string; text: string }
+    /** The model is reasoning (no text yet). */
+    | { type: 'thinking' }
+    | { type: 'reset' };
+
+/** What the app is showing, reported to the overlord's tools. */
+export type OverlordUiState = {
+    view: 'workspaces' | 'threads' | 'open';
+    workspaceId: string | null;
+    workspaceName: string | null;
+    workspacePath: string | null;
+    threadId: string | null;
+    settingsOpen: boolean;
+    overlordOpen: boolean;
+};
+
+/** Things the overlord asks the window to do. */
+export type OverlordCommand =
+    | { type: 'showView'; view: 'workspaces' | 'open' }
+    | {
+        type: 'showWorkspace';
+        workspaceId: string;
+        workspaceName: string;
+        workspacePath: string;
+        threadId: string | null;
+        threadTitle: string | null;
+    }
+    | { type: 'showSettings' }
+    /** Settings or personalities changed: refresh, and keep the overlord open. */
+    | { type: 'settingsChanged' }
+    /** Threads changed (hidden, restored, started): refresh what's shown. */
+    | { type: 'refresh' };
+
 export type AgentControllerApi = {
+    overlordGetConfig: () => Promise<OverlordConfig>;
+    /** Choose the overlord's provider and model and (re)write its harness. */
+    overlordConfigure: (provider: OverlordProvider, model: string, access: OverlordAccess) => Promise<OverlordConfig>;
+    /** Open the harness folder in the editor so its instructions can be edited. */
+    overlordOpenHarness: () => Promise<void>;
+    overlordHistory: () => Promise<{ entries: OverlordChatEntry[]; busy: boolean }>;
+    overlordSend: (text: string) => Promise<void>;
+    overlordStop: () => Promise<void>;
+    /** Forget the conversation and start a fresh session. */
+    overlordReset: () => Promise<void>;
+    overlordReportUi: (state: OverlordUiState) => Promise<void>;
+    onOverlordEvent: (listener: (event: OverlordEvent) => void) => () => void;
+    onOverlordCommand: (listener: (command: OverlordCommand) => void) => () => void;
     /**
      * Create `directory` if needed and start a new agent thread there in an
      * embedded terminal (attach with terminalOpen).

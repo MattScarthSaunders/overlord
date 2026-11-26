@@ -48,12 +48,29 @@ export class ControllerService {
         this.bootstrapToken = bootstrapToken;
     }
 
+    /** Folders whose agent sessions belong to the app itself (the overlord's harness). */
+    private readonly privateFolders = new Set<string>();
+
+    /** Keep a folder's sessions out of every workspace list. */
+    hideFolder(folder: string) {
+        this.privateFolders.add(path.resolve(folder));
+        try {
+            this.privateFolders.add(fs.realpathSync(folder));
+        } catch {
+            // Not created yet; the resolved path is enough.
+        }
+    }
+
+    private isPrivateFolder(folder: string): boolean {
+        return this.privateFolders.has(path.resolve(folder));
+    }
+
     async listWorkspaces(): Promise<WorkspaceSummary[]> {
         this.syncAdapters();
         const workspaces = [
             ...await this.cursorAdapter.listWorkspaces(),
             ...await this.claudeWorkspaces(),
-        ];
+        ].filter((workspace) => !this.isPrivateFolder(workspace.path));
         const enriched: WorkspaceSummary[] = [];
         for (const workspace of workspaces) {
             const threads = await this.listAdapterThreads(workspace.id);
@@ -92,7 +109,7 @@ export class ControllerService {
         const catalog = [
             ...await this.cursorAdapter.listCatalogWorkspaces(),
             ...await this.claudeCatalog(),
-        ];
+        ].filter((workspace) => !this.isPrivateFolder(workspace.path));
         catalog.sort((a, b) => a.name.localeCompare(b.name));
         return catalog;
     }
@@ -187,6 +204,7 @@ export class ControllerService {
     async startThread(
         provider: AgentProvider,
         directory: string,
+        initialPrompt: string | null = null,
     ): Promise<StartThreadResult & { launch: TerminalLaunch }> {
         this.syncAdapters();
         const workspacePath = this.prepareDirectory(directory);
@@ -206,7 +224,11 @@ export class ControllerService {
             launch = this.cursorAdapter.terminalLaunch(threadId, workspacePath);
             launch.cwd = workspacePath;
         }
-        this.startedThreads.set(threadId, launch);
+        // Later restarts resume the thread; only this first launch sends the prompt.
+        this.startedThreads.set(threadId, { ...launch, args: [...launch.args] });
+        if (initialPrompt?.trim()) {
+            launch = { ...launch, args: [...launch.args, initialPrompt.trim()] };
+        }
         return {
             threadId,
             provider,

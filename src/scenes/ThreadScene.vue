@@ -76,10 +76,13 @@ const props = defineProps<{
     workspacePath: string;
     /** Open this thread's terminal on mount (e.g. one just started from New thread). */
     initialThreadId?: string | null;
+    initialThreadTitle?: string | null;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
     back: [];
+    /** The thread whose terminal scroll is open (null when closed). */
+    terminalChange: [threadId: string | null];
 }>();
 
 const scrollEl = ref<HTMLElement | null>(null);
@@ -98,7 +101,11 @@ const live = useLiveRefresh(() => refresh(false));
 
 onMounted(async () => {
     if (props.initialThreadId) {
-        openTerminal(props.initialThreadId, nameFromSeed(props.initialThreadId), 'New thread');
+        openTerminal(
+            props.initialThreadId,
+            nameFromSeed(props.initialThreadId),
+            props.initialThreadTitle ?? 'New thread',
+        );
     }
     await setupStage();
     live.start();
@@ -172,12 +179,21 @@ function openTerminal(threadId: string, goblinName: string, threadName: string |
         id: threadId,
         title: threadName ? `${goblinName} · ${threadName}` : goblinName,
     };
+    emit('terminalChange', threadId);
 }
 
 function closeTerminal() {
     terminalThread.value = null;
     selectedThreadId.value = null;
+    emit('terminalChange', null);
 }
+
+// Asked to open a thread while already showing this workspace (the overlord).
+watch(() => props.initialThreadId, (threadId) => {
+    if (threadId && threadId !== terminalThread.value?.id) {
+        openTerminal(threadId, nameFromSeed(threadId), props.initialThreadTitle ?? null);
+    }
+});
 
 function closeDeadList() {
     deadListOpen.value = false;
@@ -305,6 +321,7 @@ defineExpose({
     openFinder,
     regenerate,
     goToWorkspace,
+    refresh: () => refresh(false),
 });
 </script>
 

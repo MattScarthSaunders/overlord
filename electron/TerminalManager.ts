@@ -73,6 +73,35 @@ export class TerminalManager {
         };
     }
 
+    /** Output chunks received so far, or null if the agent isn't running. */
+    outputSeq(threadId: string): number | null {
+        const session = this.sessions.get(threadId);
+        return session && !session.exited ? session.seq : null;
+    }
+
+    /**
+     * Wait until the agent has printed something and then gone quiet for
+     * `quietMs` (its prompt is up), or `maxMs` passes.
+     */
+    async waitForQuiet(threadId: string, quietMs = 1200, maxMs = 20000): Promise<void> {
+        const started = Date.now();
+        let lastSeq = this.outputSeq(threadId);
+        let lastChange = Date.now();
+        while (Date.now() - started < maxMs) {
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            const seq = this.outputSeq(threadId);
+            if (seq === null) {
+                return;
+            }
+            if (seq !== lastSeq) {
+                lastSeq = seq;
+                lastChange = Date.now();
+            } else if (seq > 0 && Date.now() - lastChange >= quietMs) {
+                return;
+            }
+        }
+    }
+
     write(threadId: string, data: string) {
         const session = this.sessions.get(threadId);
         if (session && !session.exited) {
@@ -168,7 +197,7 @@ function trimBuffer(buffer: string): string {
     return buffer.slice(cut === -1 ? buffer.length - maxBufferChars : cut + 1);
 }
 
-function cleanEnv(): Record<string, string> {
+export function cleanEnv(): Record<string, string> {
     const env: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
         if (value === undefined) {
@@ -183,7 +212,7 @@ function cleanEnv(): Record<string, string> {
     return env;
 }
 
-function shellQuote(value: string): string {
+export function shellQuote(value: string): string {
     if (/^[\w@%+=:,./-]+$/.test(value)) {
         return value;
     }

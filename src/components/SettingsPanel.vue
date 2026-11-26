@@ -17,9 +17,14 @@
             <button type="button" :class="{ 'is-primary': tab === 'hand' }" @click="openHandTab">
                 Local server
             </button>
+            <button type="button" :class="{ 'is-primary': tab === 'overlord' }" @click="tab = 'overlord'">
+                Overlord
+            </button>
         </nav>
 
-        <template v-if="tab === 'app'">
+        <OverlordSetupForm v-if="tab === 'overlord'" intro />
+
+        <template v-else-if="tab === 'app'">
             <label>
                 Cursor user directory
                 <input v-model="cursorUserDir" type="text" placeholder="Leave blank for default" />
@@ -299,6 +304,7 @@
 <script setup lang="ts">
 import RuneButton from './scroll/RuneButton.vue';
 import ScrollPanel from './scroll/ScrollPanel.vue';
+import OverlordSetupForm from './overlord/OverlordSetupForm.vue';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import type {
     BrowserOption,
@@ -312,7 +318,7 @@ const emit = defineEmits<{
     saved: [];
 }>();
 
-const tab = ref<'app' | 'hand'>('app');
+const tab = ref<'app' | 'hand' | 'overlord'>('app');
 const cursorUserDir = ref('');
 const cursorApiKey = ref('');
 const claudeEnabled = ref(true);

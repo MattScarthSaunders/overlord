@@ -1,6 +1,7 @@
 import http from 'node:http';
 import type { ControllerService } from '../ControllerService.js';
 import {
+    type McpToolDef,
     TOOL_DEFS,
     callTool,
     toolResult,
@@ -8,6 +9,13 @@ import {
 
 export type McpHttpServerOptions = {
     port: number;
+};
+
+/** A separate tool set served at its own path with its own bearer token. */
+export type McpRoute = {
+    token: () => string;
+    tools: McpToolDef[];
+    call: (name: string, args: Record<string, unknown>) => Promise<unknown>;
 };
 
 type JsonRpcRequest = {
@@ -22,10 +30,16 @@ export class McpHttpServer {
     private readonly service: ControllerService;
     private readonly port: number;
     private server: http.Server | null = null;
+    private readonly routes = new Map<string, McpRoute>();
 
     constructor(service: ControllerService, options: McpHttpServerOptions) {
         this.service = service;
         this.port = options.port;
+    }
+
+    /** Serve `route` at `pathname` (e.g. /overlord). */
+    addRoute(pathname: string, route: McpRoute) {
+        this.routes.set(pathname, route);
     }
 
     start(): Promise<void> {
@@ -73,6 +87,11 @@ export class McpHttpServer {
             return;
         }
         const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+        const route = this.routes.get(url.pathname);
+        if (route) {
+            await this.handleRoute(route, req, res);
+            return;
+        }
         if (url.pathname !== '/mcp') {
             res.writeHead(404, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ error: 'not found' }));
@@ -109,6 +128,69 @@ export class McpHttpServer {
                 message,
             });
         }
+    }
+
+    private async handleRoute(
+        route: McpRoute,
+        req: http.IncomingMessage,
+        res: http.ServerResponse,
+    ): Promise<void> {
+        if (req.method !== 'POST') {
+            res.writeHead(405, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ error: 'method not allowed' }));
+            return;
+        }
+        if (bearer(req) !== route.token()) {
+            res.writeHead(401, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ error: 'unauthorized' }));
+            return;
+        }
+        let body: JsonRpcRequest;
+        try {
+            body = JSON.parse(await readBody(req)) as JsonRpcRequest;
+        } catch {
+            writeJsonRpc(res, null, undefined, { code: -32700, message: 'Parse error' });
+            return;
+        }
+        const id = body.id ?? null;
+        const method = body.method ?? '';
+        const params = body.params ?? {};
+        if (method.startsWith('notifications/')) {
+            res.writeHead(202, corsHeaders());
+            res.end();
+            return;
+        }
+        if (method === 'initialize') {
+            writeJsonRpc(res, id, {
+                protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-03-26',
+                capabilities: { tools: {} },
+                serverInfo: { name: 'agent-controller-overlord', version: '0.1.0' },
+            });
+            return;
+        }
+        if (method === 'ping') {
+            writeJsonRpc(res, id, {});
+            return;
+        }
+        if (method === 'tools/list') {
+            writeJsonRpc(res, id, { tools: route.tools });
+            return;
+        }
+        if (method === 'tools/call') {
+            const name = typeof params.name === 'string' ? params.name : '';
+            const args = params.arguments && typeof params.arguments === 'object'
+                ? params.arguments as Record<string, unknown>
+                : {};
+            try {
+                writeJsonRpc(res, id, toolResult(await route.call(name, args)));
+            } catch (error) {
+                // Tool failures go back to the model as a result it can read.
+                const message = error instanceof Error ? error.message : String(error);
+                writeJsonRpc(res, id, { content: [{ type: 'text', text: message }], isError: true });
+            }
+            return;
+        }
+        writeJsonRpc(res, id, undefined, { code: -32601, message: `Method not found: ${method}` });
     }
 
     private isAuthorized(req: http.IncomingMessage): boolean {
@@ -156,6 +238,11 @@ export class McpHttpServer {
         throw new Error(`Method not found: ${method}`);
     }
 
+}
+
+function bearer(req: http.IncomingMessage): string | null {
+    const header = req.headers.authorization ?? '';
+    return header.startsWith('Bearer ') ? header.slice(7).trim() : null;
 }
 
 function corsHeaders(): Record<string, string> {

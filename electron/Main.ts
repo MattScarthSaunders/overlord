@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url';
 import type {
     AgentProvider,
     AppSettings,
+    OverlordCommand,
+    OverlordAccess,
+    OverlordProvider,
+    OverlordUiState,
     StartThreadResult,
     TerminalOpenResult,
 } from './Api.js';
@@ -12,6 +16,9 @@ import { ControllerService } from './ControllerService.js';
 import { HandServer } from './HandServer.js';
 import { LiveWatcher } from './LiveWatcher.js';
 import { McpHttpServer } from './mcp/McpHttpServer.js';
+import { OverlordAgent } from './overlord/OverlordAgent.js';
+import { OverlordHarness } from './overlord/OverlordHarness.js';
+import { OverlordTools, overlordToolDefs } from './overlord/OverlordTools.js';
 import { TerminalManager } from './TerminalManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -32,6 +39,66 @@ const terminals = new TerminalManager(
     (event) => mainWindow?.webContents.send('terminalData', event),
     (event) => mainWindow?.webContents.send('terminalExit', event),
 );
+
+// The overlord: an agent that drives this app through its own MCP tools.
+const overlordHarness = new OverlordHarness(`http://127.0.0.1:${mcpPort}/overlord`);
+service.hideFolder(overlordHarness.dir);
+const overlord = new OverlordAgent(
+    overlordHarness,
+    (event) => mainWindow?.webContents.send('overlordEvent', event),
+    (): Record<string, string> => {
+        const claudeConfigDir = service.getSettings().claudeConfigDir;
+        return claudeConfigDir ? { CLAUDE_CONFIG_DIR: claudeConfigDir } : {};
+    },
+);
+let overlordUi: OverlordUiState = {
+    view: 'workspaces',
+    workspaceId: null,
+    workspaceName: null,
+    workspacePath: null,
+    threadId: null,
+    settingsOpen: false,
+    overlordOpen: false,
+};
+const overlordTools = new OverlordTools({
+    service,
+    terminals,
+    command: (command: OverlordCommand) => {
+        if (command.type === 'settingsChanged') {
+            syncLiveWatcher();
+        }
+        mainWindow?.webContents.send('overlordCommand', command);
+    },
+    ui: () => overlordUi,
+    note: (text) => overlord.noteAction(text),
+});
+mcpServer.addRoute('/overlord', {
+    token: () => overlordHarness.token(),
+    tools: overlordToolDefs,
+    call: (name, args) => overlordTools.call(name, args),
+});
+
+function registerOverlordIpc() {
+    ipcMain.handle('overlordGetConfig', () => overlordHarness.config());
+    ipcMain.handle('overlordConfigure', (_event, provider: OverlordProvider, model: string, access: OverlordAccess) => {
+        if (provider !== 'claude' && provider !== 'cursor') {
+            throw new Error('Choose Claude or Cursor.');
+        }
+        return overlordHarness.configure(provider, model ?? '', access === 'app' ? 'app' : 'full');
+    });
+    ipcMain.handle('overlordOpenHarness', async () => {
+        overlordHarness.install();
+        await service.openWorkspace(overlordHarness.dir);
+    });
+    ipcMain.handle('overlordHistory', () => overlord.history());
+    // Resolves when the turn ends; the window follows along through events.
+    ipcMain.handle('overlordSend', (_event, text: string) => overlord.send(String(text ?? '')));
+    ipcMain.handle('overlordStop', () => overlord.stop());
+    ipcMain.handle('overlordReset', () => overlord.reset());
+    ipcMain.handle('overlordReportUi', (_event, state: OverlordUiState) => {
+        overlordUi = state;
+    });
+}
 
 function syncLiveWatcher() {
     liveWatcher.sync(service.watchTargets());
@@ -328,6 +395,11 @@ function registerIpc() {
 app.whenReady().then(async () => {
     handServer.ensureHome();
     registerIpc();
+    registerOverlordIpc();
+    if (overlordHarness.config().configured) {
+        // Refresh the wiring (the port or token may have changed).
+        overlordHarness.install();
+    }
     syncLiveWatcher();
     watchResyncTimer = setInterval(syncLiveWatcher, watchResyncMs);
     await mcpServer.start();
@@ -357,6 +429,7 @@ app.on('before-quit', () => {
     }
     liveWatcher.stop();
     terminals.closeAll();
+    overlord.stop();
     void mcpServer.stop();
     void handServer.stop();
 });

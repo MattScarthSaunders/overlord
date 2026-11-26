@@ -98,7 +98,21 @@ function scrollToTop() {
     bodyEl.value?.scrollTo({ top: 0 });
 }
 
-defineExpose({ scrollToTop });
+/** Scroll to the end of the writing (e.g. a chat's newest message). */
+function scrollToBottom(smooth = false) {
+    const body = bodyEl.value;
+    if (body) {
+        body.scrollTo({ top: body.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    }
+}
+
+/** Whether the writing is scrolled (nearly) to the end. */
+function isAtBottom(): boolean {
+    const body = bodyEl.value;
+    return !body || body.scrollHeight - body.scrollTop - body.clientHeight < 48;
+}
+
+defineExpose({ scrollToTop, scrollToBottom, isAtBottom });
 </script>
 
 <style scoped>

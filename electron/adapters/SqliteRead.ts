@@ -62,11 +62,24 @@ export function readKv(
     );
 }
 
+/**
+ * These reads run synchronously on the app's main process, so they must never
+ * hang: sqlite waits at most this long for a lock, and the whole query is
+ * killed after `queryTimeoutMs`.
+ */
+const busyTimeoutMs = 2000;
+const queryTimeoutMs = 10_000;
+/** Copying a database to read it is only worth it for small ones (Cursor's global one is gigabytes). */
+const maxCopyBytes = 200 * 1024 * 1024;
+
 function resolveReadablePath(dbPath: string): { path: string; temporary: boolean } {
     try {
         queryJson(dbPath, 'SELECT 1 AS value', []);
         return { path: dbPath, temporary: false };
-    } catch {
+    } catch (error) {
+        if (timedOut(error) || fs.statSync(dbPath).size > maxCopyBytes) {
+            throw error;
+        }
         const copyPath = path.join(
             os.tmpdir(),
             `agent-controller-${path.basename(dbPath)}-${process.pid}-${Date.now()}.db`,
@@ -96,16 +109,24 @@ function queryJson(
     });
     const stdout = execFileSync(
         'sqlite3',
-        ['-batch', '-json', dbPath, bound],
+        ['-batch', '-json', '-cmd', `.timeout ${busyTimeoutMs}`, dbPath, bound],
         {
             encoding: 'utf8',
             maxBuffer: 64 * 1024 * 1024,
+            timeout: queryTimeoutMs,
+            killSignal: 'SIGKILL',
+            stdio: ['ignore', 'pipe', 'pipe'],
         },
     );
     if (!stdout.trim()) {
         return [];
     }
     return JSON.parse(stdout) as Array<Record<string, unknown>>;
+}
+
+function timedOut(error: unknown): boolean {
+    const code = (error as { code?: string; signal?: string } | null);
+    return code?.code === 'ETIMEDOUT' || code?.signal === 'SIGKILL';
 }
 
 function escapeLiteral(value: string): string {

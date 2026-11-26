@@ -3,6 +3,8 @@ import type {
     AgentChange,
     AgentControllerApi,
     AppSettings,
+    OverlordCommand,
+    OverlordEvent,
     TerminalDataEvent,
     TerminalExitEvent,
 } from './Api.js';
@@ -18,6 +20,16 @@ function subscribe<T>(channel: string, listener: (event: T) => void): () => void
 }
 
 const api: AgentControllerApi = {
+    overlordGetConfig: () => ipcRenderer.invoke('overlordGetConfig'),
+    overlordConfigure: (provider, model, access) => ipcRenderer.invoke('overlordConfigure', provider, model, access),
+    overlordOpenHarness: () => ipcRenderer.invoke('overlordOpenHarness'),
+    overlordHistory: () => ipcRenderer.invoke('overlordHistory'),
+    overlordSend: (text) => ipcRenderer.invoke('overlordSend', text),
+    overlordStop: () => ipcRenderer.invoke('overlordStop'),
+    overlordReset: () => ipcRenderer.invoke('overlordReset'),
+    overlordReportUi: (state) => ipcRenderer.invoke('overlordReportUi', state),
+    onOverlordEvent: (listener) => subscribe<OverlordEvent>('overlordEvent', listener),
+    onOverlordCommand: (listener) => subscribe<OverlordCommand>('overlordCommand', listener),
     startThread: (provider, directory) => ipcRenderer.invoke('startThread', provider, directory),
     chooseDirectory: () => ipcRenderer.invoke('chooseDirectory'),
     terminalOpen: (threadId, workspacePath, cols, rows, force) =>

@@ -1,0 +1,411 @@
+<template>
+    <div ref="layerEl" class="overlord-layer" @pointerdown="poke" @keydown="poke">
+        <div class="backdrop" data-fade @click="emit('close')" />
+        <div class="overlord-stage">
+            <ScrollPanel
+                ref="scrollRef"
+                class="overlord-scroll"
+                data-fade
+                placement="inline"
+                title="The Overlord"
+                :subtitle="setupOpen ? (configured ? 'Overlord settings' : 'Raise your overlord') : null"
+                @close="emit('close')"
+            >
+                <template #runes>
+                    <RuneButton
+                        v-if="busy"
+                        icon="stop"
+                        label="Stop the overlord"
+                        @click="stop"
+                    />
+                    <RuneButton
+                        v-if="configured"
+                        icon="cog"
+                        :label="setupOpen ? 'Back to the conversation' : 'Overlord settings'"
+                        @click="setupOpen = !setupOpen"
+                    />
+                    <RuneButton
+                        icon="folder"
+                        label="Open the overlord's harness folder"
+                        @click="openHarness"
+                    />
+                    <RuneButton
+                        v-if="configured && !setupOpen && entries.length"
+                        icon="recycle"
+                        :tone="confirmingReset ? 'gold' : 'cyan'"
+                        label="Start a fresh conversation"
+                        :disabled="busy"
+                        @click="confirmingReset = !confirmingReset"
+                    />
+                </template>
+
+                <OverlordSetupForm
+                    v-if="setupOpen"
+                    :intro="!configured"
+                    @saved="onConfigured"
+                />
+
+                <template v-else>
+                    <div v-if="!entries.length" class="welcome">
+                        <p>Hello! What can I help you with?</p>
+                        <p class="hint">Just ask in plain words. For example:</p>
+                        <ul class="ink-list">
+                            <li v-for="example in examples" :key="example">
+                                <button type="button" class="ink-row" @click="draft = example">
+                                    {{ example }}
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                    <ol class="chat">
+                        <li
+                            v-for="entry in entries"
+                            :key="entry.id"
+                            class="entry"
+                            :class="`is-${entry.role}`"
+                        >
+                            <span v-if="entry.role === 'action'" class="mark" aria-hidden="true">»</span>
+                            <!-- eslint-disable-next-line vue/no-v-html -- text is escaped first -->
+                            <span v-if="entry.role === 'overlord'" v-html="inkMarkdown(entry.text)" />
+                            <span v-else>{{ entry.text }}</span>
+                        </li>
+                        <li v-if="busy && !speakingNow" class="entry is-thinking">
+                            Thinking{{ '.'.repeat(dots) }}
+                        </li>
+                    </ol>
+                    <div class="dock">
+                    <div v-if="confirmingReset" class="confirm-reset" role="alertdialog">
+                        <span>Start a fresh conversation? The overlord will forget this chat.</span>
+                        <button type="button" class="is-primary" @click="reset">Start fresh</button>
+                        <button type="button" @click="confirmingReset = false">Keep chatting</button>
+                    </div>
+                    <form class="composer" @submit.prevent="send">
+                        <textarea
+                            ref="inputEl"
+                            v-model="draft"
+                            rows="2"
+                            placeholder="Ask the overlord…"
+                            spellcheck="true"
+                            @keydown.enter.exact.prevent="send"
+                        />
+                        <RuneButton
+                            icon="play"
+                            tone="gold"
+                            label="Send (Enter)"
+                            :disabled="busy || !draft.trim()"
+                            @click="send"
+                        />
+                    </form>
+                    </div>
+                </template>
+            </ScrollPanel>
+            <OverlordSwing class="overlord-body" :talking="busy" :idle="idle" :scale="3" />
+        </div>
+    </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import type { OverlordChatEntry, OverlordConfig, OverlordEvent } from '../../../electron/Api.js';
+import RuneButton from '../scroll/RuneButton.vue';
+import ScrollPanel from '../scroll/ScrollPanel.vue';
+import OverlordSwing from './OverlordSwing.vue';
+import { arriveOverlord } from './swingMotion.js';
+import OverlordSetupForm from './OverlordSetupForm.vue';
+
+const emit = defineEmits<{ close: [] }>();
+
+const examples = [
+    'Show me every open thread',
+    'Which goblins are busy right now?',
+    'Open the newest thread in agent-controller',
+    'Turn off Claude workspaces',
+];
+
+const layerEl = ref<HTMLElement | null>(null);
+const scrollRef = ref<InstanceType<typeof ScrollPanel> | null>(null);
+const inputEl = ref<HTMLTextAreaElement | null>(null);
+const entries = ref<OverlordChatEntry[]>([]);
+const busy = ref(false);
+const configured = ref(true);
+const setupOpen = ref(false);
+const draft = ref('');
+const confirmingReset = ref(false);
+const lastEventAt = ref(0);
+const dots = ref(1);
+// Nothing happening for a while: he starts swinging his legs, er, swing.
+const idle = ref(false);
+const idleAfterMs = 6000;
+let idleTimer: number | null = null;
+
+function poke() {
+    idle.value = false;
+    if (idleTimer !== null) {
+        window.clearTimeout(idleTimer);
+    }
+    idleTimer = window.setTimeout(() => {
+        idle.value = !busy.value;
+    }, idleAfterMs);
+}
+
+let unsubscribe: (() => void) | null = null;
+let dotsTimer: number | null = null;
+
+/** Text is streaming in right now (vs. thinking or calling tools). */
+const speakingNow = computed(() => {
+    const last = entries.value.at(-1);
+    return last?.role === 'overlord' && Date.now() - lastEventAt.value < 1500;
+});
+
+onMounted(async () => {
+    if (layerEl.value) {
+        void arriveOverlord(layerEl.value);
+    }
+    poke();
+    unsubscribe = window.agentController.onOverlordEvent(onEvent);
+    const [config, history] = await Promise.all([
+        window.agentController.overlordGetConfig(),
+        window.agentController.overlordHistory(),
+    ]);
+    configured.value = config.configured;
+    setupOpen.value = !config.configured;
+    entries.value = [...history.entries];
+    busy.value = history.busy;
+    dotsTimer = window.setInterval(() => {
+        dots.value = (dots.value % 3) + 1;
+    }, 400);
+    await settleAtBottom();
+    inputEl.value?.focus();
+});
+
+onBeforeUnmount(() => {
+    unsubscribe?.();
+    if (dotsTimer !== null) {
+        window.clearInterval(dotsTimer);
+    }
+    if (idleTimer !== null) {
+        window.clearTimeout(idleTimer);
+    }
+});
+
+async function onEvent(event: OverlordEvent) {
+    lastEventAt.value = Date.now();
+    poke();
+    const follow = scrollRef.value?.isAtBottom() ?? true;
+    if (event.type === 'busy') {
+        busy.value = event.busy;
+    } else if (event.type === 'entry') {
+        entries.value.push({ ...event.entry });
+    } else if (event.type === 'append') {
+        const entry = entries.value.find((candidate) => candidate.id === event.id);
+        if (entry) {
+            entry.text += event.text;
+        }
+    } else if (event.type === 'reset') {
+        entries.value = [];
+    }
+    if (follow) {
+        await settleAtBottom();
+    }
+}
+
+async function settleAtBottom() {
+    await nextTick();
+    scrollRef.value?.scrollToBottom();
+}
+
+async function send() {
+    const text = draft.value.trim();
+    if (!text || busy.value) {
+        return;
+    }
+    draft.value = '';
+    try {
+        await window.agentController.overlordSend(text);
+    } catch (caught) {
+        const message = caught instanceof Error ? caught.message : String(caught);
+        entries.value.push({
+            id: `local-${Date.now()}`,
+            role: 'error',
+            text: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''),
+            at: Date.now(),
+        });
+        await settleAtBottom();
+    }
+}
+
+async function stop() {
+    await window.agentController.overlordStop();
+}
+
+async function reset() {
+    confirmingReset.value = false;
+    await window.agentController.overlordReset();
+    await nextTick();
+    inputEl.value?.focus();
+}
+
+async function openHarness() {
+    await window.agentController.overlordOpenHarness();
+}
+
+async function onConfigured(config: OverlordConfig) {
+    configured.value = config.configured;
+    setupOpen.value = false;
+    await nextTick();
+    inputEl.value?.focus();
+}
+
+/** Escape, then allow **bold**, `code` and line breaks. */
+function inkMarkdown(text: string): string {
+    const escaped = text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    return escaped
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+</script>
+
+<style scoped>
+.overlord-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+}
+
+.backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 16, 12, 0.4);
+}
+
+.overlord-stage {
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(1020px, calc(100% - 18px));
+    height: min(660px, calc(100% - 18px));
+    pointer-events: none;
+}
+
+.overlord-scroll {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 222px;
+}
+
+/* He swings beside the scroll's lower left corner, hung from above. */
+.overlord-body {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    bottom: 6px;
+    transform: translateY(-100vh);
+    filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.35));
+}
+
+.welcome {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.welcome > p:first-child {
+    font-size: 1.6rem;
+}
+
+.chat {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    flex: 1 0 auto;
+}
+
+.entry {
+    overflow-wrap: anywhere;
+}
+
+.entry > span:not(.mark) {
+    white-space: pre-wrap;
+}
+
+.entry.is-user {
+    align-self: flex-end;
+    max-width: 80%;
+    padding: 6px 9px;
+    border: 3px solid rgba(59, 36, 18, 0.35);
+    background: rgba(255, 248, 225, 0.55);
+}
+
+.entry.is-overlord {
+    max-width: 92%;
+    font-size: 1.35rem;
+}
+
+.entry.is-action {
+    color: #7a5a36;
+    font-size: 1.15rem;
+}
+
+.entry.is-action .mark {
+    margin-right: 6px;
+    color: #5a2d91;
+}
+
+.entry.is-error {
+    color: #7d2a17;
+}
+
+.entry.is-thinking {
+    color: #7a5a36;
+}
+
+.entry :deep(strong) {
+    font-weight: 400;
+    color: #5a2d91;
+}
+
+.dock {
+    position: sticky;
+    bottom: -12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-top: auto;
+    padding: 9px 0 12px;
+    background: linear-gradient(rgba(234, 215, 164, 0), #ead7a4 9px);
+}
+
+.composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 9px;
+}
+
+.confirm-reset {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    padding: 6px 9px;
+    border: 3px dashed rgba(125, 42, 23, 0.6);
+    background: rgba(255, 248, 225, 0.6);
+}
+
+.confirm-reset > span {
+    flex: 1 1 240px;
+}
+
+.composer textarea {
+    resize: none;
+}
+</style>
