@@ -4,7 +4,7 @@
         <header class="top-bar">
             <div class="top-leading">
                 <button
-                    v-if="view === 'threads'"
+                    v-if="view !== 'workspaces'"
                     type="button"
                     class="bar-btn"
                     @click="view = 'workspaces'"
@@ -14,6 +14,7 @@
                 <h1 v-if="view === 'threads' && activeWorkspace">
                     {{ activeWorkspace.label }}
                 </h1>
+                <h1 v-else-if="view === 'open'">Open threads</h1>
             </div>
             <div class="top-actions">
                 <template v-if="view === 'threads'">
@@ -39,14 +40,22 @@
                         Go to workspace
                     </button>
                 </template>
-                <button
-                    v-else-if="hasApi"
-                    type="button"
-                    class="bar-btn is-primary"
-                    @click="workspaceScene?.openFinder()"
-                >
-                    Add
-                </button>
+                <template v-else-if="view === 'workspaces' && hasApi">
+                    <button
+                        type="button"
+                        class="bar-btn"
+                        @click="view = 'open'"
+                    >
+                        Open threads
+                    </button>
+                    <button
+                        type="button"
+                        class="bar-btn is-primary"
+                        @click="workspaceScene?.openFinder()"
+                    >
+                        Add
+                    </button>
+                </template>
                 <button
                     type="button"
                     class="cog"
@@ -87,6 +96,10 @@
                     ref="workspaceScene"
                     @open-workspace="openWorkspace"
                 />
+                <OpenThreadsScene
+                    v-else-if="view === 'open'"
+                    ref="openThreadsScene"
+                />
                 <ThreadScene
                     v-else
                     ref="threadScene"
@@ -111,17 +124,19 @@ import type { CharacterEntity } from './characters/types.js';
 import ForestBackdrop from './components/ForestBackdrop.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import { forestGroundRatio } from './forest/ForestGround.js';
+import OpenThreadsScene from './scenes/OpenThreadsScene.vue';
 import ThreadScene from './scenes/ThreadScene.vue';
 import WorkspaceScene from './scenes/WorkspaceScene.vue';
 
 const hasApi = typeof window !== 'undefined' && Boolean(window.agentController);
-const view = ref<'workspaces' | 'threads'>('workspaces');
+const view = ref<'workspaces' | 'threads' | 'open'>('workspaces');
 const settingsOpen = ref(false);
 const activeWorkspace = ref<CharacterEntity | null>(null);
 const workspaceScene = ref<{
     refresh: () => Promise<void>;
     openFinder: () => void;
 } | null>(null);
+const openThreadsScene = ref<{ refresh: () => Promise<void> } | null>(null);
 const threadScene = ref<{
     openFinder: () => void;
     regenerate: () => Promise<void>;
@@ -144,6 +159,8 @@ async function openBrowser() {
 async function onSettingsSaved() {
     if (view.value === 'workspaces') {
         await workspaceScene.value?.refresh();
+    } else if (view.value === 'open') {
+        await openThreadsScene.value?.refresh();
     }
 }
 </script>
