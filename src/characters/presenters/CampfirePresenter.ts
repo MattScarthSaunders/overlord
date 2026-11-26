@@ -1,4 +1,5 @@
 import {
+    campfireModeForCounts,
     campfireSheet,
     type CampfireClipId,
     type SpriteClip,
@@ -93,16 +94,7 @@ function paintCounts(countsEl: HTMLElement | null, counts?: ThreadCounts) {
 
 function fireModeFor(counts: ThreadCounts | undefined, activity: CharacterActivity): FireMode {
     if (counts) {
-        if (counts.active + counts.thinking > 0) {
-            return 'roaring';
-        }
-        if (counts.idle > 0) {
-            return 'small';
-        }
-        if (counts.sleeping > 0) {
-            return 'smoking';
-        }
-        return 'charcoal';
+        return campfireModeForCounts(counts);
     }
     if (activity === 'active' || activity === 'thinking') {
         return 'roaring';

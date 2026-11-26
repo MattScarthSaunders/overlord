@@ -138,6 +138,17 @@ input:focus-visible {
     margin-top: -10px;
 }
 
+/* Goblin frames have 24 empty rows under the feet (60px at 2.5x), and the
+   skeleton pile is lined up on the same feet. Pull the name, title and counts
+   up so they sit right under the character instead of under that space. */
+.goblin-presenter .cube-label,
+.goblin-presenter .cube-detail,
+.goblin-presenter .cube-counts,
+.skeleton-pile-presenter .cube-label,
+.skeleton-pile-presenter .cube-detail {
+    top: calc(100% - 47px);
+}
+
 .goblin-presenter .cube-detail,
 .skeleton-pile-presenter .cube-detail {
     margin-top: 12px;
@@ -676,7 +687,7 @@ input:focus-visible {
 }
 
 /* ---------------------------------------------------------------- campfire */
-/* Workspace-less Claude threads: goblins around a fire, left of the huts. */
+/* Workspaces: a campfire with the workspace's threads as goblins round it. */
 
 .campfire-presenter {
     position: relative;

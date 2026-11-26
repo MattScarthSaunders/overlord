@@ -1,5 +1,7 @@
 import sheetUrl from './sheet.png';
 import sheetMeta from './sheet.json';
+import largeSheetUrl from './sheet-large.png';
+import largeSheetMeta from './sheet-large.json';
 
 export type SpriteFrame = {
     x: number;
@@ -37,39 +39,66 @@ type AsepriteMeta = {
     }>;
 };
 
-const aseprite = sheetMeta as AsepriteMeta;
-const frameList: SpriteFrame[] = Object.values(aseprite.frames).map((entry) => ({
-    x: entry.frame.x,
-    y: entry.frame.y,
-    w: entry.frame.w,
-    h: entry.frame.h,
-    duration: entry.duration,
-}));
-
-function clipFromTag(name: string): SpriteClip {
-    const tag = aseprite.meta.frameTags.find((entry) => entry.name === name);
-    if (!tag) {
-        throw new Error(`Missing campfire clip: ${name}`);
-    }
+function loadSheet(url: string, meta: unknown, frameWidth: number, frameHeight: number) {
+    const aseprite = meta as AsepriteMeta;
+    const frameList: SpriteFrame[] = Object.values(aseprite.frames).map((entry) => ({
+        x: entry.frame.x,
+        y: entry.frame.y,
+        w: entry.frame.w,
+        h: entry.frame.h,
+        duration: entry.duration,
+    }));
+    const clipFromTag = (name: string): SpriteClip => {
+        const tag = aseprite.meta.frameTags.find((entry) => entry.name === name);
+        if (!tag) {
+            throw new Error(`Missing campfire clip: ${name}`);
+        }
+        return {
+            name,
+            frames: frameList.slice(tag.from - 1, tag.to),
+        };
+    };
     return {
-        name,
-        frames: frameList.slice(tag.from - 1, tag.to),
+        url,
+        width: aseprite.meta.size.w,
+        height: aseprite.meta.size.h,
+        frameWidth,
+        frameHeight,
+        clips: {
+            roaring: clipFromTag('roaring'),
+            small: clipFromTag('small'),
+            smoking: clipFromTag('smoking'),
+            charcoal: clipFromTag('charcoal'),
+        },
     };
 }
 
-// Drawn by scripts/build-campfire-sheet.py.
-export const campfireSheet = {
-    url: sheetUrl,
-    width: aseprite.meta.size.w,
-    height: aseprite.meta.size.h,
-    frameWidth: 48,
-    frameHeight: 56,
-    clips: {
-        roaring: clipFromTag('roaring'),
-        small: clipFromTag('small'),
-        smoking: clipFromTag('smoking'),
-        charcoal: clipFromTag('charcoal'),
-    },
-};
+// Drawn by scripts/build-campfire-sheet.py (workspace row).
+export const campfireSheet = loadSheet(sheetUrl, sheetMeta, 48, 56);
+
+// Drawn by scripts/build-campfire-large-sheet.py (behind the goblins in the thread view).
+export const campfireLargeSheet = loadSheet(largeSheetUrl, largeSheetMeta, 128, 128);
 
 export type CampfireClipId = keyof typeof campfireSheet.clips;
+
+type Counts = {
+    active: number;
+    thinking: number;
+    idle: number;
+    sleeping: number;
+    dead: number;
+};
+
+/** Which fire a set of threads makes: the liveliest thread wins. */
+export function campfireModeForCounts(counts: Counts): CampfireClipId {
+    if (counts.active + counts.thinking > 0) {
+        return 'roaring';
+    }
+    if (counts.idle > 0) {
+        return 'small';
+    }
+    if (counts.sleeping > 0) {
+        return 'smoking';
+    }
+    return 'charcoal';
+}

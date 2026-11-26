@@ -69,6 +69,8 @@ import { noteThreadActivity } from '../characters/WaveAck.js';
 import { useHoverInfo } from '../composables/useHoverInfo.js';
 import { nameFromSeed } from '../../electron/personality/names.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
+import { setBackdropFire } from '../forest/backdropFire.js';
+import { campfireModeForCounts } from '../assets/campfire/CampfireSheet.js';
 
 const props = defineProps<{
     workspaceId: string;
@@ -123,6 +125,7 @@ onBeforeUnmount(() => {
         pollTimer = null;
     }
     setParallaxScroll(0);
+    setBackdropFire(null);
     stage?.destroy();
 });
 
@@ -207,9 +210,18 @@ async function refresh(showLoading = true) {
         personality.value = await window.agentController.getPersonality(props.workspaceId);
     }
     const listed = await window.agentController.listThreads(props.workspaceId);
+    const counts = {
+        active: 0,
+        thinking: 0,
+        idle: 0,
+        sleeping: 0,
+        dead: 0,
+    };
     for (const thread of listed) {
         noteThreadActivity(thread.id, props.workspaceId, thread.activity);
+        counts[thread.activity] += 1;
     }
+    const fireMode = campfireModeForCounts(counts);
     const living = [];
     const dead = [];
     for (const thread of listed) {
@@ -272,6 +284,8 @@ async function refresh(showLoading = true) {
     }
     if (stage) {
         await stage.setCharacters(items, 'thoughts');
+        // The workspace's campfire burns in the background behind its goblins.
+        setBackdropFire(fireMode);
     }
     loading.value = false;
 }

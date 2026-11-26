@@ -53,3 +53,12 @@ Workspaces are drawn as campfires (`CampfirePresenter`, registered as `campfire`
 | `small` + soft glow | any idle | idle |
 | `smoking` (embers, smoke) | any sleeping | asleep |
 | `charcoal` | only dead threads (or none) | skeletons |
+
+### Thread view fire
+
+Opening a campfire walks up to it: the forest backdrop (`ForestBackdrop.vue`) draws a large fire behind the goblin row, in the same mode as the workspace's campfire. `ThreadScene` sets the mode through `setBackdropFire` (`src/forest/backdropFire.ts`) and clears it on leave.
+
+- Sheet: `src/assets/campfire/sheet-large.png` (128×128 frames), built by `python3 scripts/build-campfire-large-sheet.py`
+- Drawn at a whole-number scale picked from the window height (2–4×, `backdropFireScale`), set back from the goblins' feet
+- Centred behind the goblin row and set back from their feet, with a parallax factor of 0.85 so it drifts a little as the row scrolls
+- The forest dims a little; roaring and small fires throw a flickering warm light across it; smoking and charcoal leave it dark and cold

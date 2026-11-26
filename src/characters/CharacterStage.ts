@@ -15,6 +15,17 @@ import {
 
 type StageLayout = 'compact' | 'thoughts';
 
+const stageSidePad = 32;
+
+// Goblins (and the dead pile) stand about one goblin lower than the ground
+// line. Their sprite frames leave 60px of empty space under the feet, so this
+// still keeps their labels on screen.
+const goblinDropPx = 48;
+
+function dropFor(entity: CharacterEntity): number {
+    return entity.kind === 'thread' || entity.kind === 'deadPile' ? goblinDropPx : 0;
+}
+
 type Slot = {
     entity: CharacterEntity;
     personality: FacePersonality;
@@ -273,7 +284,7 @@ export class CharacterStage {
     private layoutPose(index: number, count: number): Pose {
         const fallback = this.layout === 'thoughts' ? 160 : 140;
         const widthAt = (i: number) => this.cellWidths[i] ?? fallback;
-        const sidePad = 32;
+        const sidePad = stageSidePad;
         let offset = 0;
         for (let i = 0; i < index; i += 1) {
             offset += widthAt(i);
@@ -298,11 +309,11 @@ export class CharacterStage {
 
     private applyPose(slot: Slot) {
         slot.host.style.left = `${slot.pose.x}px`;
-        slot.host.style.top = `${slot.pose.y}px`;
+        slot.host.style.top = `${slot.pose.y + dropFor(slot.entity)}px`;
         slot.host.style.transform = `translate(-50%, -100%) translateY(${slot.pose.bob}px) scale(${slot.pose.scale})`;
         if (slot.thoughtEl) {
             slot.thoughtEl.style.left = `${slot.pose.x}px`;
-            slot.thoughtEl.style.top = `${slot.pose.y - 8}px`;
+            slot.thoughtEl.style.top = `${slot.pose.y + dropFor(slot.entity) - 8}px`;
             slot.thoughtEl.style.transform = 'translate(-50%, -100%)';
         }
     }
