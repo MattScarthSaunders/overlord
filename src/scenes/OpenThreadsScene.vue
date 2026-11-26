@@ -42,6 +42,7 @@ import ThreadTerminal from '../components/ThreadTerminal.vue';
 import { useLiveRefresh } from '../composables/useLiveRefresh.js';
 import { setBackdropFire } from '../forest/backdropFire.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
+import { useDragScroll } from '../composables/useDragScroll.js';
 
 // Only goblins that are awake: working (active/thinking) or waiting on you (idle).
 const shownActivities = new Set<CharacterActivity>(['active', 'thinking', 'idle']);
@@ -86,8 +87,11 @@ onBeforeUnmount(() => {
     stage?.destroy();
 });
 
+// Drag (and flick) the scene to scroll it; also feeds the backdrop's parallax.
+const dragScroll = useDragScroll(scrollEl, stageEl);
+
 function onStageScroll() {
-    setParallaxScroll(scrollEl.value?.scrollLeft ?? 0);
+    dragScroll.onScroll();
 }
 
 async function refresh(showLoading = true) {

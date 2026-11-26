@@ -100,6 +100,7 @@ const api: AgentControllerApi = {
         ipcRenderer.invoke('handClearVault', personId, serviceName),
     handOpenPath: (which) => ipcRenderer.invoke('handOpenPath', which),
     getOpenAtLogin: () => ipcRenderer.invoke('getOpenAtLogin'),
+    getUsageLimits: () => ipcRenderer.invoke('getUsageLimits'),
     setOpenAtLogin: (enabled) => ipcRenderer.invoke('setOpenAtLogin', enabled),
     openLoginItemsSettings: () => ipcRenderer.invoke('openLoginItemsSettings'),
 };

@@ -55,10 +55,17 @@ export class CharacterStage {
     private slots = new Map<string, Slot>();
     private layout: StageLayout = 'compact';
     private onSelect: ((entity: CharacterEntity) => void) | null = null;
+    private onHover: ((entity: CharacterEntity, hovering: boolean) => void) | null = null;
     private onThoughtClick: ((entity: CharacterEntity) => void) | null = null;
     private mountToken = 0;
     private order: string[] = [];
     private cellWidths: number[] = [];
+    /**
+     * Fan the row out from a point (e.g. the camp's fire) instead of filling
+     * it from the left: returns that point's x and the clear gap to leave on
+     * each side of it, or null to fill from the left.
+     */
+    private fanFrom: (() => { x: number; gap: number } | null) | null = null;
     private placements = new Map<string, Placement>();
     private onRelayout: (() => void) | null = null;
     private resizeObserver: ResizeObserver;
@@ -77,11 +84,14 @@ export class CharacterStage {
 
     setHandlers(handlers: {
         onSelect?: (entity: CharacterEntity) => void;
+        /** The pointer went onto (true) or off (false) a character. */
+        onHover?: (entity: CharacterEntity, hovering: boolean) => void;
         onThoughtClick?: (entity: CharacterEntity) => void;
         /** The stage was resized: anything placed relative to the scene may need moving. */
         onRelayout?: () => void;
     }) {
         this.onSelect = handlers.onSelect ?? null;
+        this.onHover = handlers.onHover ?? null;
         this.onThoughtClick = handlers.onThoughtClick ?? null;
         this.onRelayout = handlers.onRelayout ?? null;
     }
@@ -89,6 +99,20 @@ export class CharacterStage {
     /** The stage element (stage pixels are relative to it). */
     get element(): HTMLElement {
         return this.root;
+    }
+
+    /**
+     * Lay the row out from a point outwards, alternating right and left (the
+     * first in the row nearest it); null goes back to filling from the left.
+     */
+    setFanFrom(fanFrom: (() => { x: number; gap: number } | null) | null) {
+        this.fanFrom = fanFrom;
+        this.relayout();
+    }
+
+    /** A character's element, if it's on the stage. */
+    characterElement(id: string): HTMLElement | null {
+        return this.slots.get(id)?.host ?? null;
     }
 
     /** Where a character's feet are in its usual spot in the row. */
@@ -309,6 +333,7 @@ export class CharacterStage {
                 hover: true,
             };
             slot.presenter.update(slot.signals);
+            this.onHover?.(slot.entity, true);
         });
         slot.host.addEventListener('pointerleave', () => {
             slot.signals = {
@@ -316,6 +341,7 @@ export class CharacterStage {
                 hover: false,
             };
             slot.presenter.update(slot.signals);
+            this.onHover?.(slot.entity, false);
         });
         slot.host.addEventListener('click', () => {
             if (slot.entity.kind === 'thread') {
@@ -353,19 +379,48 @@ export class CharacterStage {
         const fallback = this.layout === 'thoughts' ? 160 : 140;
         const widthAt = (i: number) => this.cellWidths[i] ?? fallback;
         const sidePad = stageSidePad;
-        let offset = 0;
-        for (let i = 0; i < index; i += 1) {
-            offset += widthAt(i);
+        const parentWidth = this.root.parentElement?.clientWidth ?? this.root.clientWidth;
+        const fan = this.fanFrom?.() ?? null;
+        let x: number;
+        let contentWidth: number;
+        if (fan) {
+            // Outwards from the point: right, left, right... the first nearest.
+            // The left can't scroll past the start, so once it's full the
+            // rest carry on to the right.
+            let right = fan.x + fan.gap;
+            let left = fan.x - fan.gap;
+            x = sidePad;
+            for (let i = 0; i < Math.max(1, count); i += 1) {
+                const width = widthAt(i);
+                const goLeft = i % 2 === 1 && left - width >= sidePad;
+                const at = goLeft ? left - width / 2 : right + width / 2;
+                if (goLeft) {
+                    left -= width;
+                } else {
+                    right += width;
+                }
+                if (i === index) {
+                    x = at;
+                }
+            }
+            contentWidth = right + sidePad;
+        } else {
+            let offset = 0;
+            for (let i = 0; i < index; i += 1) {
+                offset += widthAt(i);
+            }
+            x = sidePad + offset + widthAt(index) / 2;
+            let total = 0;
+            for (let i = 0; i < Math.max(1, count); i += 1) {
+                total += widthAt(i);
+            }
+            contentWidth = sidePad * 2 + total;
         }
         // Floating characters (index -1) have no cell; they're placed instead.
-        const x = index < 0 ? sidePad : sidePad + offset + widthAt(index) / 2;
-        const y = this.groundY();
-        const parentWidth = this.root.parentElement?.clientWidth ?? this.root.clientWidth;
-        let total = 0;
-        for (let i = 0; i < Math.max(1, count); i += 1) {
-            total += widthAt(i);
+        if (index < 0) {
+            x = sidePad;
         }
-        const contentWidth = sidePad * 2 + total;
+        const y = this.groundY();
         this.root.style.width = `${Math.max(parentWidth, contentWidth)}px`;
         this.root.style.minWidth = `${Math.max(parentWidth, contentWidth)}px`;
         return {

@@ -69,6 +69,33 @@
                 Save with the gold rune beside the scroll.
             </p>
 
+            <h3>Usage orbs</h3>
+            <p class="hint">
+                The orbs in the bottom bar can show how much of your Claude and Cursor
+                limits you've used. Each needs that tool's login, which is kept in your
+                macOS keychain, so each is off until you turn it on here. When you do,
+                macOS will ask you to allow it.
+            </p>
+            <label class="toggle">
+                <input v-model="usageClaude" type="checkbox" @change="saveUsage" />
+                Show Claude usage
+            </label>
+            <p class="hint usage-detail">
+                Reads Claude Code's login from the keychain and sends it only to
+                Anthropic (api.anthropic.com), the same as Claude Code's /usage.
+                Needs Claude Code logged in with a Claude account.
+                <span v-if="usageStatus.claude" class="usage-status">{{ usageStatus.claude }}</span>
+            </p>
+            <label class="toggle">
+                <input v-model="usageCursor" type="checkbox" @change="saveUsage" />
+                Show Cursor usage
+            </label>
+            <p class="hint usage-detail">
+                Reads the Cursor CLI's login from the keychain and sends it only to
+                Cursor (api2.cursor.sh). Needs <code>cursor-agent login</code>.
+                <span v-if="usageStatus.cursor" class="usage-status">{{ usageStatus.cursor }}</span>
+            </p>
+
             <h3>MCP access tokens</h3>
             <p class="hint">
                 One token per user/connection. Once any token exists, callers must send
@@ -325,6 +352,10 @@ const claudeEnabled = ref(true);
 const claudeConfigDir = ref('');
 const preferredBrowser = ref('');
 const handStartOnLaunch = ref(false);
+const usageClaude = ref(false);
+const usageCursor = ref(false);
+// What each orb reads now, shown under its toggle.
+const usageStatus = reactive<{ claude: string; cursor: string }>({ claude: '', cursor: '' });
 const openAtLogin = ref(false);
 const browsers = ref<BrowserOption[]>([]);
 const tokenLabel = ref('');
@@ -391,6 +422,8 @@ onMounted(async () => {
     claudeConfigDir.value = settings.claudeConfigDir ?? '';
     preferredBrowser.value = settings.preferredBrowser ?? '';
     handStartOnLaunch.value = settings.handStartOnLaunch === true;
+    usageClaude.value = settings.usageClaude === true;
+    usageCursor.value = settings.usageCursor === true;
     openAtLogin.value = await window.agentController.getOpenAtLogin();
     browsers.value = await window.agentController.listBrowsers();
     mcpTokens.value = await window.agentController.listMcpTokens();
@@ -408,9 +441,35 @@ async function save() {
         claudeConfigDir: claudeConfigDir.value.trim() || null,
         preferredBrowser: preferredBrowser.value.trim() || null,
         handStartOnLaunch: handStartOnLaunch.value,
+        usageClaude: usageClaude.value,
+        usageCursor: usageCursor.value,
     });
     emit('saved');
     emit('close');
+}
+
+/** The usage toggles take effect at once (the user's explicit opt-in). */
+async function saveUsage() {
+    const settings = await window.agentController.getSettings();
+    await window.agentController.saveSettings({
+        ...settings,
+        usageClaude: usageClaude.value,
+        usageCursor: usageCursor.value,
+    });
+    // The bar refreshes its orbs; show what they found here too.
+    window.dispatchEvent(new Event('agent-controller:usage-settings'));
+    usageStatus.claude = usageClaude.value ? 'Checking…' : '';
+    usageStatus.cursor = usageCursor.value ? 'Checking…' : '';
+    const usage = await window.agentController.getUsageLimits();
+    for (const entry of usage) {
+        const on = entry.provider === 'claude' ? usageClaude.value : usageCursor.value;
+        const text = !on
+            ? ''
+            : entry.error
+                ? entry.error
+                : `Working: ${entry.meters.map((meter) => `${meter.label} ${meter.usedPercent === null ? '?' : Math.round(meter.usedPercent)}% used`).join(', ')}`;
+        usageStatus[entry.provider] = text;
+    }
 }
 
 async function saveHandLaunch() {
@@ -712,6 +771,17 @@ function deviceLabel(device: { person_id?: string }): string {
 </script>
 
 <style scoped>
+.usage-detail {
+    margin-top: -4px;
+    margin-left: 26px;
+}
+
+.usage-status {
+    display: block;
+    margin-top: 4px;
+    color: var(--ink);
+}
+
 .tabs {
     display: flex;
     gap: 9px;

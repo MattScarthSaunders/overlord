@@ -2,7 +2,9 @@
     <ScrollPanel
         v-if="visible"
         class="summary-scroll"
+        :class="{ 'is-peek': peek }"
         placement="inline"
+        :closable="!peek"
         :title="title"
         :subtitle="feed ? null : hobbyNote || null"
         @close="emit('close')"
@@ -64,7 +66,10 @@ const props = withDefaults(defineProps<{
     feed?: ThreadFeed | null;
     actionLabel?: string | null;
     actionIcon?: RuneIcon;
+    /** A hover peek: no close rune, and the pointer passes through it. */
+    peek?: boolean;
 }>(), {
+    peek: false,
     feed: null,
     actionLabel: null,
     actionIcon: 'open',
@@ -100,6 +105,10 @@ function truncate(text: string | null, max: number): string {
 </script>
 
 <style scoped>
+.summary-scroll.is-peek {
+    pointer-events: none;
+}
+
 .summary-scroll {
     position: absolute;
     z-index: 46;

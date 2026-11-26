@@ -1,13 +1,13 @@
 <template>
     <section class="scene">
-        <div class="stage-region">
+        <div ref="regionEl" class="stage-region">
+            <!-- A peek at the hovered campfire, just above it (the pointer passes through). -->
             <CharacterSummaryTip
                 :visible="panel.visible.value"
                 :summary="panel.summary.value"
                 :feed="panel.feed.value"
-                action-label="Show this workspace's threads"
-                action-icon="flame"
-                @action="onPanelAction"
+                :style="peekStyle"
+                peek
                 @close="closePanel"
             />
             <div
@@ -31,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { CharacterStage } from '../characters/CharacterStage.js';
 import type {
     CampfireMember,
@@ -47,6 +47,7 @@ import { noteThreadActivity } from '../characters/WaveAck.js';
 import { useHoverInfo } from '../composables/useHoverInfo.js';
 import { useLiveRefresh } from '../composables/useLiveRefresh.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
+import { useDragScroll } from '../composables/useDragScroll.js';
 
 const emit = defineEmits<{
     openWorkspace: [entity: CharacterEntity];
@@ -112,26 +113,49 @@ onMounted(async () => {
     }
     stage = new CharacterStage(stageEl.value);
     stage.setHandlers({
+        // Clicking a campfire goes straight to its threads.
         onSelect(entity) {
-            if (!entity.workspacePath) {
+            closePanel();
+            emit('openWorkspace', entity);
+        },
+        // Hovering one shows its summary.
+        onHover(entity, hovering) {
+            // The scene moved, not the pointer: leave things as they are.
+            if (pointerStill()) {
                 return;
             }
-            selected.value = entity;
-            void panel.showWorkspace(entity.id, entity.workspacePath, entity.label);
+            hoverAt = { ...pointer };
+            if (hovering) {
+                hoverCampfire(entity);
+            } else {
+                releasePanel();
+            }
         },
     });
+    // Captured on the window so it's current before the stage's hover events.
+    for (const type of ['pointermove', 'pointerover', 'pointerout'] as const) {
+        window.addEventListener(type, trackPointer, true);
+    }
     await refresh();
     live.start();
 });
 
 onBeforeUnmount(() => {
+    for (const type of ['pointermove', 'pointerover', 'pointerout'] as const) {
+        window.removeEventListener(type, trackPointer, true);
+    }
+    window.clearTimeout(showTimer);
+    window.clearTimeout(hideTimer);
     live.stop();
     setParallaxScroll(0);
     stage?.destroy();
 });
 
+// Drag (and flick) the scene to scroll it; also feeds the backdrop's parallax.
+const dragScroll = useDragScroll(scrollEl, stageEl);
+
 function onStageScroll() {
-    setParallaxScroll(scrollEl.value?.scrollLeft ?? 0);
+    dragScroll.onScroll();
 }
 
 async function refresh(showLoading = true) {
@@ -178,16 +202,132 @@ async function onWorkspaceOpened() {
     await refresh();
 }
 
-function closePanel() {
-    panel.hide();
-    selected.value = null;
-}
+// Hover waits this long before showing the summary (so passing over a
+// campfire doesn't flash it), and a moment after leaving before closing
+// (so sliding to the next campfire doesn't flicker it).
+const hoverShowMs = 250;
+const hoverHideMs = 150;
+let showTimer = 0;
+let hideTimer = 0;
+// Where the pointer is, and where it was when the hover last changed: when
+// the scene slides under a still pointer, it isn't the user hovering in or
+// out, so those changes are ignored.
+const pointer = { x: 0, y: 0 };
+let hoverAt = { x: -1, y: -1 };
+const stillPx = 3;
 
-function onPanelAction() {
-    if (!selected.value) {
+function trackPointer(event: PointerEvent) {
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    // The campfire may have slid out from under the pointer while it stayed
+    // put, so moving on won't "leave" it: check what's really under it now.
+    if (event.type !== 'pointermove' || !selected.value || !panel.visible.value || pointerStill()) {
         return;
     }
-    emit('openWorkspace', selected.value);
+    const under = document.elementFromPoint(pointer.x, pointer.y)?.closest('.character-slot');
+    if (under !== stage?.characterElement(selected.value.id)) {
+        hoverAt = { ...pointer };
+        releasePanel();
+    }
+}
+
+function pointerStill(): boolean {
+    return Math.abs(pointer.x - hoverAt.x) < stillPx && Math.abs(pointer.y - hoverAt.y) < stillPx;
+}
+const regionEl = ref<HTMLElement | null>(null);
+const peekStyle = ref<Record<string, string>>({});
+
+// How far the parchment's centre sits from the peek panel's (measured once shown).
+let sheetOffset = 0;
+
+/** Measure the parchment inside the shown peek; re-place it if that changed. */
+function measureSheet(entity: CharacterEntity) {
+    const peek = regionEl.value?.querySelector('.summary-scroll');
+    const sheet = peek?.querySelector('.scroll-sheet');
+    if (!peek || !sheet || selected.value?.id !== entity.id) {
+        return;
+    }
+    const a = peek.getBoundingClientRect();
+    const b = sheet.getBoundingClientRect();
+    const offset = (b.left + b.width / 2) - (a.left + a.width / 2);
+    if (Math.abs(offset - sheetOffset) > 0.5) {
+        sheetOffset = offset;
+        placePeek(entity);
+    }
+}
+
+/**
+ * Place the peek above the fire, centred on it. If that would run off the
+ * scene, slide the scene over just enough (past its end if need be: it
+ * springs back once the peek closes).
+ */
+function placePeek(entity: CharacterEntity) {
+    const region = regionEl.value?.getBoundingClientRect();
+    // The fire itself (its frame is as tall as the fullest blaze), not the
+    // whole campfire with its goblins around it.
+    const host = stage?.characterElement(entity.id);
+    const fire = (host?.querySelector('.campfire-fire') ?? host)?.getBoundingClientRect();
+    if (!region || !fire) {
+        return;
+    }
+    // Clear air between the tallest flames and the peek.
+    const gap = 40;
+    const margin = 12;
+    const width = Math.min(520, region.width - margin * 2);
+    const room = fire.top - region.top - gap - margin;
+    const height = Math.max(200, Math.min(320, room));
+    const centre = fire.left + fire.width / 2 - region.left;
+    // Centre the parchment, not the panel (which keeps room for runes beside it).
+    const left = centre - width / 2 - sheetOffset;
+    // How far the fire has to move for the peek to fit (+ is rightwards).
+    const shift = left < margin
+        ? margin - left
+        : left + width > region.width - margin
+            ? region.width - margin - (left + width)
+            : 0;
+    if (shift !== 0) {
+        dragScroll.holdAt(dragScroll.position() - shift);
+    }
+    peekStyle.value = {
+        left: `${left + shift}px`,
+        top: `${Math.max(8, fire.top - region.top - gap - height)}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+        transform: 'none',
+    };
+}
+
+function hoverCampfire(entity: CharacterEntity) {
+    window.clearTimeout(hideTimer);
+    window.clearTimeout(showTimer);
+    if (!entity.workspacePath) {
+        return;
+    }
+    if (panel.visible.value && selected.value?.id === entity.id) {
+        return;
+    }
+    showTimer = window.setTimeout(() => {
+        selected.value = entity;
+        placePeek(entity);
+        void panel.showWorkspace(entity.id, entity.workspacePath!, entity.label);
+        void nextTick(() => measureSheet(entity));
+    }, panel.visible.value ? 0 : hoverShowMs);
+}
+
+/** The pointer left the campfire: close the peek shortly. */
+function releasePanel() {
+    window.clearTimeout(showTimer);
+    window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(closePanel, hoverHideMs);
+}
+
+function closePanel() {
+    window.clearTimeout(showTimer);
+    window.clearTimeout(hideTimer);
+    // Let the scene slide back if it moved to make room.
+    dragScroll.holdAt(null);
+    panel.hide();
+    selected.value = null;
 }
 
 function openFinder() {

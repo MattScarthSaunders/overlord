@@ -26,6 +26,12 @@ body,
     overflow: hidden;
 }
 
+#app {
+    display: flex;
+    flex-direction: column;
+    background: #050806;
+}
+
 button {
     font: inherit;
     cursor: pointer;
@@ -43,6 +49,19 @@ input:focus-visible {
     height: 100%;
     overflow-x: auto;
     overflow-y: hidden;
+    /* Scrolled by dragging (useDragScroll), wheel or trackpad: no bar. */
+    scrollbar-width: none;
+    user-select: none;
+}
+
+.stage-scroller::-webkit-scrollbar {
+    display: none;
+}
+
+/* Mid-drag: nothing under the pointer reacts to it passing over. */
+.stage-scroller.is-dragging .character-slot,
+.stage-scroller.is-dragging .graveyard-stone {
+    pointer-events: none;
 }
 
 .character-stage {

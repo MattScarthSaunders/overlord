@@ -107,6 +107,14 @@ export type AppSettings = {
     claudeConfigDir: string | null;
     preferredBrowser: string | null;
     handStartOnLaunch: boolean;
+    /**
+     * The usage orbs, each opted into by the user: reading Claude Code's
+     * login (keychain) and asking Anthropic for usage; reading the Cursor
+     * CLI's login (keychain) and asking Cursor. Off until turned on in
+     * Settings, and never changed by the overlord.
+     */
+    usageClaude: boolean;
+    usageCursor: boolean;
 };
 
 export type HandEnvField = {
@@ -190,6 +198,29 @@ export type TerminalExitEvent = {
 };
 
 export type AgentProvider = 'cursor' | 'claude';
+
+/** One usage limit: how much of it is used, and when it starts afresh. */
+export type UsageMeter = {
+    /** e.g. "Session", "Weekly", "Monthly". */
+    label: string;
+    /** 0-100, or null when unknown. */
+    usedPercent: number | null;
+    /** When it resets (ms since epoch), if known. */
+    resetsAt: number | null;
+};
+
+/** A provider's usage limits, for the bar's orbs. */
+export type ProviderUsage = {
+    provider: AgentProvider;
+    meters: UsageMeter[];
+    /** Why there's nothing to show, if there isn't. */
+    error: string | null;
+    /**
+     * Usage was asked for but couldn't be had (rate-limited, offline, login
+     * trouble...), as opposed to switched off: the orb shows cracked.
+     */
+    failed?: boolean;
+};
 
 export type StartThreadResult = {
     threadId: string;
@@ -369,6 +400,8 @@ export type AgentControllerApi = {
     handClearVault: (personId: string, service: string) => Promise<unknown>;
     handOpenPath: (which: 'env' | 'log' | 'home') => Promise<string>;
     getOpenAtLogin: () => Promise<boolean>;
+    /** Claude's and Cursor's usage limits, for the orbs in the bottom bar. */
+    getUsageLimits: () => Promise<ProviderUsage[]>;
     setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
     openLoginItemsSettings: () => Promise<void>;
 };

@@ -164,6 +164,9 @@ export class PersonalityStore {
                 claudeConfigDir: parsed.settings?.claudeConfigDir ?? null,
                 preferredBrowser: parsed.settings?.preferredBrowser ?? null,
                 handStartOnLaunch: parsed.settings?.handStartOnLaunch === true,
+                // Opt-in only: anything but an explicit true is off.
+                usageClaude: parsed.settings?.usageClaude === true,
+                usageCursor: parsed.settings?.usageCursor === true,
             },
             closedThreads: parsed.closedThreads ?? [],
             threadMessages: parsed.threadMessages ?? {},
@@ -190,6 +193,8 @@ export class PersonalityStore {
                 claudeConfigDir: null,
                 preferredBrowser: null,
                 handStartOnLaunch: false,
+                usageClaude: false,
+                usageCursor: false,
             },
             closedThreads: [],
             threadMessages: {},

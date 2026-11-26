@@ -55,7 +55,7 @@
 <script setup lang="ts">
 import ScrollPanel from '../components/scroll/ScrollPanel.vue';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { CampLife } from '../characters/CampLife.js';
+import { CampLife, fireInStage } from '../characters/CampLife.js';
 import { GraveyardLayer } from '../characters/GraveyardLayer.js';
 import { CharacterStage, type StageItem } from '../characters/CharacterStage.js';
 import type {
@@ -69,7 +69,9 @@ import ThreadTerminal from '../components/ThreadTerminal.vue';
 import { noteThreadActivity } from '../characters/WaveAck.js';
 import { useLiveRefresh } from '../composables/useLiveRefresh.js';
 import { nameFromSeed } from '../../electron/personality/names.js';
-import { setParallaxScroll } from '../forest/parallaxScroll.js';
+import { getParallaxScroll, setParallaxScroll } from '../forest/parallaxScroll.js';
+import { fireParallax } from '../forest/backdropFire.js';
+import { useDragScroll } from '../composables/useDragScroll.js';
 import { setBackdropFire } from '../forest/backdropFire.js';
 import { campfireModeForCounts } from '../assets/campfire/CampfireSheet.js';
 
@@ -88,6 +90,9 @@ const emit = defineEmits<{
     terminalChange: [threadId: string | null];
 }>();
 
+// Where the nearest goblins' cells start, from the fire ring's edge (their
+// cells are wider than they are, so this tucks them just outside the ring).
+const fanGapPx = -50;
 const scrollEl = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
@@ -140,8 +145,11 @@ onBeforeUnmount(() => {
     stage?.destroy();
 });
 
+// Drag (and flick) the scene to scroll it; also feeds the backdrop's parallax.
+const dragScroll = useDragScroll(scrollEl, stageEl);
+
 function onStageScroll() {
-    setParallaxScroll(scrollEl.value?.scrollLeft ?? 0);
+    dragScroll.onScroll();
 }
 
 async function setupStage() {
@@ -161,6 +169,21 @@ async function setupStage() {
     stage = new CharacterStage(stageEl.value);
     camp = new CampLife(stage);
     graveyard = new GraveyardLayer(stage.element, openGraveyard);
+    // The goblins' row fans out from the fire, nearest first.
+    const stageRoot = stage.element;
+    stage.setFanFrom(() => {
+        const fire = fireInStage(stageRoot);
+        if (!fire) {
+            return null;
+        }
+        return {
+            // Where the fire is with the scene unscrolled (it drifts a little
+            // with the parallax as the scene scrolls).
+            x: fire.x - (1 - fireParallax) * getParallaxScroll(),
+            // Clear of the huddle round the fire.
+            gap: fire.halfWidth + fanGapPx,
+        };
+    });
     stage.setHandlers({
         onSelect(entity) {
             onCharacterSelect(entity);
@@ -197,6 +220,10 @@ function onCharacterSelect(entity: CharacterEntity) {
         return;
     }
     pileList.value = null;
+    // Sat at the fire: it runs back to its own spot as its thread opens.
+    if (camp?.atFire(entity.id)) {
+        camp.callHome(entity.id);
+    }
     openTerminal(entity.id, entity.label, entity.detail ?? null);
 }
 
@@ -286,7 +313,14 @@ async function refresh(showLoading = true) {
         label: entry.entity.label,
         detail: entry.entity.detail ?? entry.entity.label,
     }));
-    const items: StageItem[] = [...living];
+    // Awake goblins first, so they stand nearest the fire as the row fans
+    // out from it; the idle ones (huddled at the fire) have their spots
+    // further out.
+    const awakeFirst = [
+        ...living.filter((entry) => entry.entity.activity !== 'idle'),
+        ...living.filter((entry) => entry.entity.activity === 'idle'),
+    ];
+    const items: StageItem[] = [...awakeFirst];
     // Sleepers lie in one heap by the fire, off the row.
     const sleepHeapId = `${props.workspaceId}::sleep-heap`;
     sleepingThreads.value = toPile(sleeping);
@@ -333,11 +367,6 @@ async function openThread(threadId: string) {
     await window.agentController.openThread(threadId, props.workspacePath);
 }
 
-async function regenerate() {
-    personality.value = await window.agentController.regeneratePersonality(props.workspaceId);
-    await refresh();
-}
-
 async function goToWorkspace() {
     await window.agentController.openWorkspace(props.workspacePath);
 }
@@ -352,7 +381,6 @@ async function onThreadRestored() {
 
 defineExpose({
     openFinder,
-    regenerate,
     goToWorkspace,
     refresh: () => refresh(false),
 });

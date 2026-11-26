@@ -48,6 +48,8 @@ type Walker = {
     /** Creeping: when this goblin next moves, or stops to look around. */
     creep?: { moving: boolean; until: number };
     facing: 1 | -1;
+    /** Called away from the fire (clicked): stays at its spot until then + a quiet minute. */
+    calledAt?: number;
 };
 
 export type Fire = { x: number; feetY: number; halfWidth: number };
@@ -162,7 +164,7 @@ export class CampLife {
                 }
                 continue;
             }
-            if (this.gathered && walker.goal !== 'huddle') {
+            if (this.gathered && walker.goal !== 'huddle' && walker.calledAt === undefined) {
                 this.send(walker, 'huddle', 'walk', walkSpeed);
             }
         }
@@ -178,6 +180,24 @@ export class CampLife {
                 this.send(walker, 'home', 'run', runSpeed);
             }
         }
+    }
+
+    /** Whether a goblin is at (or heading to) the fire. */
+    atFire(id: string): boolean {
+        return this.walkers.get(id)?.goal === 'huddle';
+    }
+
+    /**
+     * Clicked while at the fire: run back to its spot in the row, and stay
+     * there until things have been quiet for a minute (then creep back).
+     */
+    callHome(id: string) {
+        const walker = this.walkers.get(id);
+        if (!walker || walker.goal !== 'huddle') {
+            return;
+        }
+        walker.calledAt = performance.now();
+        this.send(walker, 'home', 'run', runSpeed);
     }
 
     /** Snap everyone standing still to where they belong (after a scroll or resize). */
@@ -206,7 +226,24 @@ export class CampLife {
     }
 
     private checkIdle() {
-        if (this.gathered || performance.now() - this.lastActivity < creepAfterMs) {
+        const now = performance.now();
+        // Called away from the fire: once it's been quiet a minute since, creep back.
+        if (this.gathered) {
+            for (const id of this.idle) {
+                const walker = this.walkers.get(id);
+                if (
+                    walker?.calledAt !== undefined
+                    && walker.mode === 'home'
+                    && now - Math.max(walker.calledAt, this.lastActivity) >= creepAfterMs
+                ) {
+                    walker.calledAt = undefined;
+                    this.send(walker, 'huddle', 'walk', creepSpeed);
+                    walker.creep = { moving: false, until: now + Math.random() * 3500 };
+                }
+            }
+            return;
+        }
+        if (now - this.lastActivity < creepAfterMs) {
             return;
         }
         const busy = [...this.walkers.values()].some((walker) => walker.mode === 'moving');
@@ -215,12 +252,12 @@ export class CampLife {
         }
         // Quiet for a minute: creep back towards the fire, each in their own time.
         this.gathered = true;
-        const now = performance.now();
         for (const id of this.idle) {
             const walker = this.walkers.get(id);
             if (!walker) {
                 continue;
             }
+            walker.calledAt = undefined;
             this.send(walker, 'huddle', 'walk', creepSpeed);
             walker.creep = { moving: false, until: now + Math.random() * 3500 };
         }

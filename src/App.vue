@@ -1,99 +1,95 @@
 <template>
-    <div class="app-shell" :style="shellStyle">
-        <ForestBackdrop />
-        <header class="top-bar">
-            <div class="top-leading">
-                <RuneButton
-                    v-if="view !== 'workspaces'"
-                    icon="back"
-                    label="Back to workspaces"
-                    @click="view = 'workspaces'"
-                />
+    <div class="app-frame">
+        <div class="app-shell" :style="shellStyle">
+            <ForestBackdrop />
+            <!-- Where we are; the buttons live in the bottom bar. -->
+            <header class="top-bar">
                 <PennantBanner
                     v-if="view === 'threads' && activeWorkspace"
                     :key="activeWorkspace.id"
                     :title="activeWorkspace.label"
                 />
                 <PennantBanner v-else-if="view === 'open'" title="Open threads" />
-            </div>
-            <div class="top-actions">
-                <template v-if="view === 'threads'">
-                    <RuneButton icon="search" label="Find threads" @click="threadScene?.openFinder()" />
-                    <RuneButton
-                        icon="sparkle"
-                        label="Regenerate personality"
-                        @click="threadScene?.regenerate()"
+            </header>
+            <main class="app-main">
+                <p v-if="!hasApi" class="boot-hint">
+                    Open this app with <code>npm start</code> in Electron — the browser shell has no agent bridge.
+                </p>
+                <template v-else>
+                    <WorkspaceScene
+                        v-if="view === 'workspaces'"
+                        ref="workspaceScene"
+                        @open-workspace="openWorkspace"
                     />
-                    <RuneButton
-                        icon="open"
-                        tone="gold"
-                        label="Go to workspace"
-                        @click="threadScene?.goToWorkspace()"
+                    <OpenThreadsScene
+                        v-else-if="view === 'open'"
+                        ref="openThreadsScene"
+                    />
+                    <ThreadScene
+                        v-else
+                        ref="threadScene"
+                        :workspace-id="activeWorkspace!.id"
+                        :workspace-label="activeWorkspace!.label"
+                        :workspace-path="activeWorkspace!.workspacePath!"
+                        :initial-thread-id="initialThreadId"
+                        :initial-thread-title="initialThreadTitle"
+                        @back="view = 'workspaces'"
+                        @terminal-change="terminalThreadId = $event"
                     />
                 </template>
-                <template v-else-if="view === 'workspaces' && hasApi">
-                    <RuneButton icon="flame" label="Open threads" @click="view = 'open'" />
-                    <RuneButton icon="plus" label="Add workspace" @click="workspaceScene?.openFinder()" />
-                    <RuneButton
-                        icon="quill"
-                        tone="gold"
-                        label="New thread"
-                        @click="newThreadOpen = true"
-                    />
-                </template>
-                <span class="divider" aria-hidden="true" />
-                <RuneButton icon="globe" label="Open browser" :disabled="!hasApi" @click="openBrowser" />
-                <RuneButton icon="cog" label="Settings" :disabled="!hasApi" @click="settingsOpen = true" />
-            </div>
-        </header>
-        <main class="app-main">
-            <p v-if="!hasApi" class="boot-hint">
-                Open this app with <code>npm start</code> in Electron — the browser shell has no agent bridge.
-            </p>
-            <template v-else>
-                <WorkspaceScene
-                    v-if="view === 'workspaces'"
-                    ref="workspaceScene"
-                    @open-workspace="openWorkspace"
+            </main>
+            <NewThreadPanel
+                v-if="newThreadOpen"
+                @close="newThreadOpen = false"
+                @started="onThreadStarted"
+            />
+            <SettingsPanel
+                v-if="settingsOpen"
+                @close="settingsOpen = false"
+                @saved="onSettingsSaved"
+            />
+            <Transition :css="false" @leave="onSummonerLeave">
+                <OverlordSummoner
+                    v-if="hasApi && !overlordOpen"
+                    :busy="overlordBusy"
+                    :talking="overlordSpeaking"
+                    @summon="overlordOpen = true"
                 />
-                <OpenThreadsScene
-                    v-else-if="view === 'open'"
-                    ref="openThreadsScene"
-                />
-                <ThreadScene
-                    v-else
-                    ref="threadScene"
-                    :workspace-id="activeWorkspace!.id"
-                    :workspace-label="activeWorkspace!.label"
-                    :workspace-path="activeWorkspace!.workspacePath!"
-                    :initial-thread-id="initialThreadId"
-                    :initial-thread-title="initialThreadTitle"
-                    @back="view = 'workspaces'"
-                    @terminal-change="terminalThreadId = $event"
+            </Transition>
+            <Transition :css="false" @leave="onOverlordLeave">
+                <OverlordPanel v-if="overlordOpen" @close="overlordOpen = false" />
+            </Transition>
+        </div>
+        <BottomBar>
+            <RuneButton
+                v-if="view !== 'workspaces'"
+                icon="back"
+                label="Back to workspaces"
+                @click="view = 'workspaces'"
+            />
+            <template v-if="view === 'threads'">
+                <RuneButton icon="search" label="Find threads" @click="threadScene?.openFinder()" />
+                <RuneButton
+                    icon="open"
+                    tone="gold"
+                    label="Go to workspace"
+                    @click="threadScene?.goToWorkspace()"
                 />
             </template>
-        </main>
-        <NewThreadPanel
-            v-if="newThreadOpen"
-            @close="newThreadOpen = false"
-            @started="onThreadStarted"
-        />
-        <SettingsPanel
-            v-if="settingsOpen"
-            @close="settingsOpen = false"
-            @saved="onSettingsSaved"
-        />
-        <Transition :css="false" @leave="onSummonerLeave">
-            <OverlordSummoner
-                v-if="hasApi && !overlordOpen"
-                :busy="overlordBusy"
-                :talking="overlordSpeaking"
-                @summon="overlordOpen = true"
-            />
-        </Transition>
-        <Transition :css="false" @leave="onOverlordLeave">
-            <OverlordPanel v-if="overlordOpen" @close="overlordOpen = false" />
-        </Transition>
+            <template v-else-if="view === 'workspaces' && hasApi">
+                <RuneButton icon="flame" label="Open threads" @click="view = 'open'" />
+                <RuneButton icon="plus" label="Add workspace" @click="workspaceScene?.openFinder()" />
+                <RuneButton
+                    icon="quill"
+                    tone="gold"
+                    label="New thread"
+                    @click="newThreadOpen = true"
+                />
+            </template>
+            <span class="divider" aria-hidden="true" />
+            <RuneButton icon="globe" label="Open browser" :disabled="!hasApi" @click="openBrowser" />
+            <RuneButton icon="cog" label="Settings" :disabled="!hasApi" @click="settingsOpen = true" />
+        </BottomBar>
     </div>
 </template>
 
@@ -102,6 +98,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import '@fontsource/vt323/400.css';
 import type { CharacterEntity } from './characters/types.js';
 import type { OverlordCommand, OverlordEvent, StartThreadResult } from '../electron/Api.js';
+import BottomBar from './components/bar/BottomBar.vue';
 import ForestBackdrop from './components/ForestBackdrop.vue';
 import NewThreadPanel from './components/NewThreadPanel.vue';
 import OverlordPanel from './components/overlord/OverlordPanel.vue';
@@ -137,7 +134,6 @@ const workspaceScene = ref<{
 const openThreadsScene = ref<{ refresh: () => Promise<void> } | null>(null);
 const threadScene = ref<{
     openFinder: () => void;
-    regenerate: () => Promise<void>;
     goToWorkspace: () => Promise<void>;
     refresh: () => Promise<void>;
 } | null>(null);
@@ -323,9 +319,22 @@ function writeFlag(key: string) {
 </script>
 
 <style scoped>
+.app-frame {
+    /* The layout's height; a window too narrow to fill shows it centred. */
+    height: 100%;
+    max-height: 844px;
+    width: 100%;
+    margin-block: auto;
+    display: flex;
+    flex-direction: column;
+    background: #050806;
+}
+
+/* The scene: always the height it was laid out for (the bar sits below). */
 .app-shell {
     position: relative;
-    height: 100%;
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     padding: 28px 32px 0;
@@ -342,25 +351,15 @@ function writeFlag(key: string) {
 .top-bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
     margin-bottom: 18px;
     min-height: 51px;
+    /* Only the pennant here: let clicks through to the scene elsewhere. */
+    pointer-events: none;
 }
 
-.top-leading {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-    flex: 1;
-}
-
-.top-actions {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    flex: 0 0 auto;
+.top-bar > * {
+    pointer-events: auto;
 }
 
 .app-main {

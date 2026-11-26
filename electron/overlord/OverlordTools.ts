@@ -473,6 +473,8 @@ export class OverlordTools {
 
 }
 
+// The usage orbs' opt-ins (usageClaude, usageCursor) are deliberately left
+// out: they let the app read keychain logins, which only the user may allow.
 const settingKeys = [
     'cursorUserDir',
     'cursorApiKey',

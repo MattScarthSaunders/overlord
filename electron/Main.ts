@@ -1,5 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron';
-import { existsSync, writeFileSync } from 'node:fs';
+import { app, BrowserWindow, dialog, ipcMain, screen, shell, type OpenDialogOptions } from 'electron';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
@@ -20,6 +20,7 @@ import { OverlordAgent } from './overlord/OverlordAgent.js';
 import { OverlordHarness } from './overlord/OverlordHarness.js';
 import { OverlordTools, overlordToolDefs } from './overlord/OverlordTools.js';
 import { TerminalManager } from './TerminalManager.js';
+import { usageLimits } from './usage/UsageLimits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mcpPort = Number(process.env.AGENT_CONTROLLER_MCP_PORT ?? 7810);
@@ -104,13 +105,84 @@ function syncLiveWatcher() {
     liveWatcher.sync(service.watchTargets());
 }
 
+// The layout's height: the scene (760) and the bar under it. Width is free.
+const designHeight = 760 + 84;
+// Narrowest the layout can be (its own px) before the bar's orbs and buttons meet.
+const designMinWidth = 900;
+// Smallest window (in screen px) the layout still makes sense at.
+const minWindowWidth = 800;
+const minWindowHeight = 480;
+
+type WindowState = {
+    bounds: { x: number; y: number; width: number; height: number };
+    fullScreen: boolean;
+};
+
+function windowStatePath() {
+    return path.join(app.getPath('userData'), 'window-state.json');
+}
+
+/** Where the window was last time, if that's still on a screen. */
+function savedWindowState(): WindowState | null {
+    try {
+        const state = JSON.parse(readFileSync(windowStatePath(), 'utf8')) as WindowState;
+        const { bounds } = state;
+        const onScreen = screen.getAllDisplays().some(({ workArea }) => (
+            bounds.x < workArea.x + workArea.width
+            && bounds.x + bounds.width > workArea.x
+            && bounds.y < workArea.y + workArea.height
+            && bounds.y + bounds.height > workArea.y
+        ));
+        return onScreen && bounds.width >= minWindowWidth && bounds.height >= minWindowHeight ? state : null;
+    } catch {
+        return null;
+    }
+}
+
+function saveWindowState() {
+    if (!mainWindow) {
+        return;
+    }
+    const state: WindowState = {
+        // The windowed size, even while full screen.
+        bounds: mainWindow.getNormalBounds(),
+        fullScreen: mainWindow.isFullScreen(),
+    };
+    try {
+        writeFileSync(windowStatePath(), JSON.stringify(state));
+    } catch {
+        // Not remembered; it'll fill the screen next time.
+    }
+}
+
+/**
+ * Scale the whole layout to the window's height, so any size (or full
+ * screen) shows the same layout, just bigger or smaller; the width is free.
+ * A window too narrow for that zooms to its width instead, and the layout
+ * sits in the middle of it (see .app-frame).
+ */
+function fitZoom() {
+    if (!mainWindow) {
+        return;
+    }
+    const [width, height] = mainWindow.getContentSize();
+    if (width > 0 && height > 0) {
+        const zoom = Math.min(height / designHeight, width / designMinWidth);
+        mainWindow.webContents.setZoomFactor(Math.max(0.3, zoom));
+    }
+}
+
 function createWindow() {
+    // Last time's place, or the whole of the main screen.
+    const saved = savedWindowState();
+    const bounds = saved?.bounds ?? screen.getPrimaryDisplay().workArea;
     mainWindow = new BrowserWindow({
-        width: 1100,
-        height: 760,
-        resizable: false,
-        maximizable: false,
-        fullscreenable: false,
+        ...bounds,
+        minWidth: minWindowWidth,
+        minHeight: minWindowHeight,
+        resizable: true,
+        maximizable: true,
+        fullscreenable: true,
         title: 'Agent Controller',
         backgroundColor: '#050806',
         webPreferences: {
@@ -119,6 +191,15 @@ function createWindow() {
             nodeIntegration: false,
         },
     });
+    if (saved?.fullScreen) {
+        mainWindow.setFullScreen(true);
+    }
+    // Zoom applies per page load, and follows every resize (full screen too).
+    mainWindow.webContents.on('did-finish-load', fitZoom);
+    mainWindow.on('resize', fitZoom);
+    mainWindow.on('enter-full-screen', fitZoom);
+    mainWindow.on('leave-full-screen', fitZoom);
+    mainWindow.on('close', saveWindowState);
     if (process.env.VITE_DEV_SERVER_URL) {
         mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
     } else {
@@ -401,6 +482,7 @@ function registerIpc() {
         }
         return shell.openPath(handServer.home);
     });
+    ipcMain.handle('getUsageLimits', () => usageLimits(service.getSettings()));
     ipcMain.handle('getOpenAtLogin', () => {
         return app.getLoginItemSettings().openAtLogin;
     });
@@ -436,6 +518,8 @@ app.whenReady().then(async () => {
         }
     }
     createWindow();
+    // A screen rearranged or rescaled: refit the zoom.
+    screen.on('display-metrics-changed', fitZoom);
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) {
             createWindow();
