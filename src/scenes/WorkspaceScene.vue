@@ -43,6 +43,7 @@ import LoadingThrobber from '../components/LoadingThrobber.vue';
 import WorkspaceFinderPanel from '../components/WorkspaceFinderPanel.vue';
 import { noteThreadActivity } from '../characters/WaveAck.js';
 import { useHoverInfo } from '../composables/useHoverInfo.js';
+import { useLiveRefresh } from '../composables/useLiveRefresh.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
 
 const emit = defineEmits<{
@@ -57,7 +58,7 @@ const items = ref<Array<{ entity: CharacterEntity; personality: FacePersonality 
 const panel = useHoverInfo();
 const selected = ref<CharacterEntity | null>(null);
 let stage: CharacterStage | null = null;
-let refreshTimer: ReturnType<typeof setInterval> | null = null;
+const live = useLiveRefresh(() => refresh(false));
 const personalityById = new Map<string, FacePersonality>();
 
 // Goblins sitting round a workspace's campfire: livelier threads first.
@@ -118,15 +119,11 @@ onMounted(async () => {
         },
     });
     await refresh();
-    refreshTimer = setInterval(() => {
-        void refresh(false);
-    }, 1000);
+    live.start();
 });
 
 onBeforeUnmount(() => {
-    if (refreshTimer) {
-        clearInterval(refreshTimer);
-    }
+    live.stop();
     setParallaxScroll(0);
     stage?.destroy();
 });

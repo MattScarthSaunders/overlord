@@ -50,10 +50,17 @@
                     </button>
                     <button
                         type="button"
-                        class="bar-btn is-primary"
+                        class="bar-btn"
                         @click="workspaceScene?.openFinder()"
                     >
                         Add
+                    </button>
+                    <button
+                        type="button"
+                        class="bar-btn is-primary"
+                        @click="newThreadOpen = true"
+                    >
+                        New thread
                     </button>
                 </template>
                 <button
@@ -106,10 +113,16 @@
                     :workspace-id="activeWorkspace!.id"
                     :workspace-label="activeWorkspace!.label"
                     :workspace-path="activeWorkspace!.workspacePath!"
+                    :initial-thread-id="initialThreadId"
                     @back="view = 'workspaces'"
                 />
             </template>
         </main>
+        <NewThreadPanel
+            v-if="newThreadOpen"
+            @close="newThreadOpen = false"
+            @started="onThreadStarted"
+        />
         <SettingsPanel
             v-if="settingsOpen"
             @close="settingsOpen = false"
@@ -121,7 +134,9 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import type { CharacterEntity } from './characters/types.js';
+import type { StartThreadResult } from '../electron/Api.js';
 import ForestBackdrop from './components/ForestBackdrop.vue';
+import NewThreadPanel from './components/NewThreadPanel.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import { forestGroundRatio } from './forest/ForestGround.js';
 import OpenThreadsScene from './scenes/OpenThreadsScene.vue';
@@ -131,6 +146,9 @@ import WorkspaceScene from './scenes/WorkspaceScene.vue';
 const hasApi = typeof window !== 'undefined' && Boolean(window.agentController);
 const view = ref<'workspaces' | 'threads' | 'open'>('workspaces');
 const settingsOpen = ref(false);
+const newThreadOpen = ref(false);
+// A thread to open in the terminal panel as soon as its workspace view mounts.
+const initialThreadId = ref<string | null>(null);
 const activeWorkspace = ref<CharacterEntity | null>(null);
 const workspaceScene = ref<{
     refresh: () => Promise<void>;
@@ -148,7 +166,22 @@ const shellStyle = {
 };
 
 function openWorkspace(entity: CharacterEntity) {
+    initialThreadId.value = null;
     activeWorkspace.value = entity;
+    view.value = 'threads';
+}
+
+function onThreadStarted(result: StartThreadResult) {
+    newThreadOpen.value = false;
+    activeWorkspace.value = {
+        id: result.workspaceId,
+        kind: 'workspace',
+        label: result.workspaceName,
+        personalityId: result.workspaceId,
+        workspacePath: result.workspacePath,
+        open: true,
+    };
+    initialThreadId.value = result.threadId;
     view.value = 'threads';
 }
 

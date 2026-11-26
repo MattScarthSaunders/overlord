@@ -1,4 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type {
+    AgentProvider,
     AppSettings,
     BrowserOption,
     GoblinMatch,
@@ -6,6 +11,7 @@ import type {
     Personality,
     ThreadFeed,
     ThreadPresence,
+    StartThreadResult,
     ThreadSummary,
     WorkspaceCatalogEntry,
     WorkspaceHoverSummary,
@@ -15,6 +21,8 @@ import { ClaudeAdapter } from './adapters/ClaudeAdapter.js';
 import { CursorAdapter } from './adapters/CursorAdapter.js';
 import type { ThreadRecord } from './adapters/types.js';
 import { BrowserLauncher } from './BrowserLauncher.js';
+import type { WatchTarget } from './LiveWatcher.js';
+import type { TerminalLaunch } from './TerminalManager.js';
 import { nameFromSeed } from './personality/names.js';
 import { PersonalityStore } from './personality/PersonalityStore.js';
 
@@ -25,6 +33,8 @@ export class ControllerService {
     private readonly claudeAdapter: ClaudeAdapter;
     private readonly browserLauncher: BrowserLauncher;
     private readonly bootstrapToken: string | null;
+    // Threads started from the app, until their agent writes them to disk.
+    private readonly startedThreads = new Map<string, TerminalLaunch>();
 
     constructor(
         store = new PersonalityStore(),
@@ -66,6 +76,15 @@ export class ControllerService {
             });
         }
         return enriched;
+    }
+
+    /** Everything on disk the adapters read, for the live file watcher. */
+    watchTargets(): WatchTarget[] {
+        this.syncAdapters();
+        return [
+            ...this.cursorAdapter.watchTargets(),
+            ...(this.claudeEnabled() ? this.claudeAdapter.watchTargets() : []),
+        ];
     }
 
     async listCatalogWorkspaces(): Promise<WorkspaceCatalogEntry[]> {
@@ -145,6 +164,85 @@ export class ControllerService {
             return this.claudeAdapter.getThreadFeed(threadId, threadName);
         }
         return this.cursorAdapter.getThreadFeed(threadId, threadName);
+    }
+
+    terminalLaunch(threadId: string, workspacePath: string): TerminalLaunch {
+        this.syncAdapters();
+        if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
+            return this.claudeAdapter.terminalLaunch(threadId, workspacePath);
+        }
+        // Started here but nothing on disk yet (no message sent): launch it the
+        // same way again rather than guessing the provider.
+        const started = this.startedThreads.get(threadId);
+        if (started) {
+            return started;
+        }
+        return this.cursorAdapter.terminalLaunch(threadId, workspacePath);
+    }
+
+    /**
+     * Prepare a new thread in `directory` (created if missing). Returns the
+     * thread details plus how to launch its agent.
+     */
+    async startThread(
+        provider: AgentProvider,
+        directory: string,
+    ): Promise<StartThreadResult & { launch: TerminalLaunch }> {
+        this.syncAdapters();
+        const workspacePath = this.prepareDirectory(directory);
+        let threadId: string;
+        let workspaceId: string;
+        let launch: TerminalLaunch;
+        if (provider === 'claude') {
+            if (!this.claudeEnabled()) {
+                throw new Error('Claude is turned off in Settings.');
+            }
+            threadId = randomUUID();
+            workspaceId = this.claudeAdapter.workspaceIdForPath(workspacePath);
+            launch = this.claudeAdapter.newSessionLaunch(threadId, workspacePath);
+        } else {
+            threadId = await this.cursorAdapter.createChat(workspacePath);
+            workspaceId = this.cursorAdapter.workspaceIdForPath(workspacePath);
+            launch = this.cursorAdapter.terminalLaunch(threadId, workspacePath);
+            launch.cwd = workspacePath;
+        }
+        this.startedThreads.set(threadId, launch);
+        return {
+            threadId,
+            provider,
+            workspaceId,
+            workspacePath,
+            workspaceName: path.basename(workspacePath) || workspacePath,
+            launch,
+        };
+    }
+
+    private prepareDirectory(directory: string): string {
+        const trimmed = directory.trim();
+        if (!trimmed) {
+            throw new Error('Choose a folder to start the thread in.');
+        }
+        const expanded = trimmed === '~' || trimmed.startsWith('~/')
+            ? path.join(os.homedir(), trimmed.slice(1))
+            : trimmed;
+        if (!path.isAbsolute(expanded)) {
+            throw new Error('Use a full path, e.g. ~/code/my-project.');
+        }
+        if (fs.existsSync(expanded) && !fs.statSync(expanded).isDirectory()) {
+            throw new Error(`${expanded} is a file, not a folder.`);
+        }
+        fs.mkdirSync(expanded, { recursive: true });
+        // Agents record the real path (/tmp → /private/tmp); match their ids.
+        return fs.realpathSync(expanded);
+    }
+
+    /** Is this thread's agent already running somewhere other than our own terminals? */
+    async isThreadLiveElsewhere(threadId: string, ownPids: Set<number>): Promise<boolean> {
+        this.syncAdapters();
+        if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
+            return this.claudeAdapter.livePids(threadId).some((pid) => !ownPids.has(pid));
+        }
+        return (await this.cursorAdapter.liveAgentPid(threadId, ownPids)) !== null;
     }
 
     getPersonality(workspaceId: string): Personality {

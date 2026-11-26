@@ -12,6 +12,7 @@ const handAliases = {
 const electronExternal = [
     'electron',
     '@cursor/sdk',
+    'node-pty',
     'express',
     'ws',
     'cors',

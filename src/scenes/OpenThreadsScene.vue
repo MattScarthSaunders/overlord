@@ -1,12 +1,14 @@
 <template>
     <section class="scene">
         <div class="stage-region">
-            <CharacterSummaryTip
-                :visible="tipVisible"
-                :summary="tipSummary"
-                :feed="tipFeed"
-                action-label="Open"
-                @action="onPanelAction"
+            <ThreadTerminal
+                v-if="selected?.workspacePath"
+                :key="selected.id"
+                :thread-id="selected.id"
+                :workspace-path="selected.workspacePath"
+                :title="`${selected.label} · ${selected.detail ?? ''}`"
+                @close="selected = null"
+                @open-editor="openInEditor"
             />
             <div
                 ref="scrollEl"
@@ -35,9 +37,9 @@ import type {
     FacePersonality,
 } from '../characters/types.js';
 import { noteThreadActivity } from '../characters/WaveAck.js';
-import CharacterSummaryTip from '../components/CharacterSummaryTip.vue';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
-import { useHoverInfo } from '../composables/useHoverInfo.js';
+import ThreadTerminal from '../components/ThreadTerminal.vue';
+import { useLiveRefresh } from '../composables/useLiveRefresh.js';
 import { setBackdropFire } from '../forest/backdropFire.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
 
@@ -55,15 +57,9 @@ const scrollEl = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
 const count = ref(0);
-const {
-    visible: tipVisible,
-    summary: tipSummary,
-    feed: tipFeed,
-    showThread,
-} = useHoverInfo();
 const selected = ref<CharacterEntity | null>(null);
 let stage: CharacterStage | null = null;
-let pollTimer: ReturnType<typeof setInterval> | null = null;
+const live = useLiveRefresh(() => refresh(false));
 
 onMounted(async () => {
     await new Promise<void>((resolve) => {
@@ -77,20 +73,14 @@ onMounted(async () => {
     stage.setHandlers({
         onSelect(entity) {
             selected.value = entity;
-            void showThread(entity.id, entity.detail ?? entity.label);
         },
     });
     await refresh();
-    pollTimer = setInterval(() => {
-        void refresh(false);
-    }, 1000);
+    live.start();
 });
 
 onBeforeUnmount(() => {
-    if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
-    }
+    live.stop();
     setParallaxScroll(0);
     setBackdropFire(null);
     stage?.destroy();
@@ -167,7 +157,7 @@ async function refresh(showLoading = true) {
     loading.value = false;
 }
 
-function onPanelAction() {
+function openInEditor() {
     const entity = selected.value;
     if (!entity?.workspacePath) {
         return;

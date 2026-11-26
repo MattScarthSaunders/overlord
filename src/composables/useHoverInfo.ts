@@ -1,7 +1,6 @@
-import { ref } from 'vue';
+import { getCurrentInstance, onBeforeUnmount, ref } from 'vue';
 import type { ThreadFeed, WorkspaceHoverSummary } from '../../electron/Api.js';
-
-const feedPollMs = 1500;
+import { useLiveRefresh } from './useLiveRefresh.js';
 
 export function useHoverInfo() {
     const visible = ref(false);
@@ -9,15 +8,26 @@ export function useHoverInfo() {
     const feed = ref<ThreadFeed | null>(null);
     const loading = ref(false);
     let requestId = 0;
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
     let activeThread: { id: string; name: string } | null = null;
+    // Reload the open thread's feed the moment its transcript is written.
+    const feedLive = useLiveRefresh(
+        async () => {
+            if (!activeThread) {
+                return;
+            }
+            await loadThreadFeed(activeThread.id, activeThread.name, requestId, false);
+        },
+        {
+            accept: (change) => activeThread !== null && change.threadIds.includes(activeThread.id),
+        },
+    );
 
     function clearPoll() {
-        if (!pollTimer) {
-            return;
-        }
-        clearInterval(pollTimer);
-        pollTimer = null;
+        feedLive.stop();
+    }
+
+    if (getCurrentInstance()) {
+        onBeforeUnmount(clearPoll);
     }
 
     function hide() {
@@ -100,12 +110,7 @@ export function useHoverInfo() {
         if (id !== requestId) {
             return;
         }
-        pollTimer = setInterval(() => {
-            if (!activeThread) {
-                return;
-            }
-            void loadThreadFeed(activeThread.id, activeThread.name, id, false);
-        }, feedPollMs);
+        feedLive.start();
     }
 
     return {

@@ -1,7 +1,42 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AgentControllerApi, AppSettings } from './Api.js';
+import type {
+    AgentChange,
+    AgentControllerApi,
+    AppSettings,
+    TerminalDataEvent,
+    TerminalExitEvent,
+} from './Api.js';
+
+function subscribe<T>(channel: string, listener: (event: T) => void): () => void {
+    const handler = (_event: Electron.IpcRendererEvent, payload: T) => {
+        listener(payload);
+    };
+    ipcRenderer.on(channel, handler);
+    return () => {
+        ipcRenderer.removeListener(channel, handler);
+    };
+}
 
 const api: AgentControllerApi = {
+    startThread: (provider, directory) => ipcRenderer.invoke('startThread', provider, directory),
+    chooseDirectory: () => ipcRenderer.invoke('chooseDirectory'),
+    terminalOpen: (threadId, workspacePath, cols, rows, force) =>
+        ipcRenderer.invoke('terminalOpen', threadId, workspacePath, cols, rows, force),
+    terminalWrite: (threadId, data) => ipcRenderer.invoke('terminalWrite', threadId, data),
+    terminalResize: (threadId, cols, rows) =>
+        ipcRenderer.invoke('terminalResize', threadId, cols, rows),
+    terminalClose: (threadId) => ipcRenderer.invoke('terminalClose', threadId),
+    onTerminalData: (listener) => subscribe<TerminalDataEvent>('terminalData', listener),
+    onTerminalExit: (listener) => subscribe<TerminalExitEvent>('terminalExit', listener),
+    onAgentChange: (listener) => {
+        const handler = (_event: Electron.IpcRendererEvent, change: AgentChange) => {
+            listener(change);
+        };
+        ipcRenderer.on('agentChange', handler);
+        return () => {
+            ipcRenderer.removeListener('agentChange', handler);
+        };
+    },
     listWorkspaces: () => ipcRenderer.invoke('listWorkspaces'),
     listCatalogWorkspaces: () => ipcRenderer.invoke('listCatalogWorkspaces'),
     listThreads: (workspaceId) => ipcRenderer.invoke('listThreads', workspaceId),

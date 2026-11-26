@@ -10,6 +10,8 @@ import type {
     ThreadFeedStep,
     WorkspaceCatalogEntry,
 } from '../Api.js';
+import type { WatchTarget } from '../LiveWatcher.js';
+import type { TerminalLaunch } from '../TerminalManager.js';
 import type {
     AgentAdapter,
     ThreadActivity,
@@ -74,6 +76,32 @@ export class ClaudeAdapter implements AgentAdapter {
 
     ownsThread(threadId: string): boolean {
         return this.sessionPathForThread(threadId) !== null;
+    }
+
+    /** Session transcripts live at `projects/<project>/<threadId>.jsonl`. */
+    watchTargets(): WatchTarget[] {
+        return [
+            {
+                root: this.projectsRoot(),
+                recursive: true,
+                match: (relativePath) => {
+                    const segments = relativePath.split('/');
+                    if (segments.length === 1) {
+                        // A project folder appeared or went away.
+                        return null;
+                    }
+                    const entry = segments[1]!;
+                    if (entry.endsWith('.jsonl')) {
+                        return entry.slice(0, -'.jsonl'.length);
+                    }
+                    // `<threadId>/subagents/*.jsonl`: the parent thread is working.
+                    if (segments.length > 2 && relativePath.endsWith('.jsonl')) {
+                        return entry;
+                    }
+                    return undefined;
+                },
+            },
+        ];
     }
 
     async listWorkspaces(): Promise<WorkspaceRecord[]> {
@@ -167,6 +195,61 @@ export class ClaudeAdapter implements AgentAdapter {
                 continue;
             }
         }
+    }
+
+    workspaceIdForPath(folderPath: string): string {
+        return this.workspaceFromPath(folderPath).id;
+    }
+
+    /** Start a brand-new interactive session with an id chosen up front. */
+    newSessionLaunch(sessionId: string, folderPath: string): TerminalLaunch {
+        return {
+            command: 'claude',
+            args: ['--session-id', sessionId],
+            cwd: folderPath,
+            env: this.configDir ? { CLAUDE_CONFIG_DIR: this.configDir } : {},
+        };
+    }
+
+    /** How to run this session interactively in an embedded terminal. */
+    terminalLaunch(threadId: string, workspacePath: string): TerminalLaunch {
+        const sessionPath = this.sessionPathForThread(threadId);
+        const cwd = (sessionPath && this.cwdFromSession(sessionPath)) || workspacePath;
+        return {
+            command: 'claude',
+            args: ['--resume', threadId],
+            cwd,
+            env: this.configDir ? { CLAUDE_CONFIG_DIR: this.configDir } : {},
+        };
+    }
+
+    /**
+     * Pids of running Claude processes attached to this session. Claude Code
+     * writes `<config>/sessions/<pid>.json` with the session id for each one.
+     */
+    livePids(threadId: string): number[] {
+        const dir = path.join(this.rootDir(), 'sessions');
+        if (!fs.existsSync(dir)) {
+            return [];
+        }
+        const pids: number[] = [];
+        for (const name of fs.readdirSync(dir)) {
+            if (!name.endsWith('.json')) {
+                continue;
+            }
+            try {
+                const record = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as {
+                    pid?: number;
+                    sessionId?: string;
+                };
+                if (record.sessionId === threadId && record.pid && isPidAlive(record.pid)) {
+                    pids.push(record.pid);
+                }
+            } catch {
+                continue;
+            }
+        }
+        return pids;
     }
 
     async openThread(threadId: string, workspacePath: string): Promise<void> {
@@ -440,7 +523,7 @@ export class ClaudeAdapter implements AgentAdapter {
                 }
                 if (part.type === 'tool_use' && part.name) {
                     steps.push({
-                        name: part.name,
+                        name: this.toolStepName(part.name),
                         detail: this.toolStepDetail(part.name, part.input ?? {}),
                     });
                 }
@@ -457,6 +540,12 @@ export class ClaudeAdapter implements AgentAdapter {
             });
         }
         return entries;
+    }
+
+    /** `mcp__flight-booking__get_session` → `flight-booking get_session`. */
+    private toolStepName(name: string): string {
+        const match = /^mcp__(.+?)__(.+)$/.exec(name);
+        return match ? `${match[1]} ${match[2]}` : name;
     }
 
     private toolStepDetail(name: string, input: Record<string, unknown>): string {
@@ -578,4 +667,13 @@ export class ClaudeAdapter implements AgentAdapter {
 
 function shellQuote(value: string): string {
     return `'${value.replaceAll("'", `'"'"'`)}'`;
+}
+
+function isPidAlive(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
 }

@@ -160,7 +160,68 @@ export type McpAccessToken = {
     createdAt: number;
 };
 
+/** Pushed from the main process when agent files change on disk. */
+export type AgentChange = {
+    /** Threads whose transcript or metadata was written. */
+    threadIds: string[];
+    /** Something not tied to one thread changed (new session, window opened/closed…). */
+    structural: boolean;
+};
+
+export type TerminalOpenResult =
+    | { status: 'open'; buffer: string; seq: number }
+    /** The thread's agent is already running in another terminal (editor, Terminal.app…). */
+    | { status: 'live-elsewhere' };
+
+export type TerminalDataEvent = {
+    threadId: string;
+    /** Increments per chunk; chunks at or below an open() result's `seq` are already in its buffer. */
+    seq: number;
+    data: string;
+};
+
+export type TerminalExitEvent = {
+    threadId: string;
+    exitCode: number;
+};
+
+export type AgentProvider = 'cursor' | 'claude';
+
+export type StartThreadResult = {
+    threadId: string;
+    provider: AgentProvider;
+    workspaceId: string;
+    workspacePath: string;
+    workspaceName: string;
+};
+
 export type AgentControllerApi = {
+    /**
+     * Create `directory` if needed and start a new agent thread there in an
+     * embedded terminal (attach with terminalOpen).
+     */
+    startThread: (provider: AgentProvider, directory: string) => Promise<StartThreadResult>;
+    /** Native folder picker (can create folders); null if cancelled. */
+    chooseDirectory: () => Promise<string | null>;
+    /**
+     * Attach to (or start) the thread's agent in an embedded terminal. Unless
+     * `force`, refuses with `live-elsewhere` when another terminal already runs it.
+     */
+    terminalOpen: (
+        threadId: string,
+        workspacePath: string,
+        cols: number,
+        rows: number,
+        force: boolean,
+    ) => Promise<TerminalOpenResult>;
+    terminalWrite: (threadId: string, data: string) => Promise<void>;
+    terminalResize: (threadId: string, cols: number, rows: number) => Promise<void>;
+    /** Stop the thread's embedded agent process. */
+    terminalClose: (threadId: string) => Promise<void>;
+    onTerminalData: (listener: (event: TerminalDataEvent) => void) => () => void;
+    onTerminalExit: (listener: (event: TerminalExitEvent) => void) => () => void;
+    /** Subscribe to live agent file changes; returns an unsubscribe function. */
+    onAgentChange: (listener: (change: AgentChange) => void) => () => void;
     listWorkspaces: () => Promise<WorkspaceSummary[]>;
     listCatalogWorkspaces: () => Promise<WorkspaceCatalogEntry[]>;
     listThreads: (workspaceId: string) => Promise<ThreadSummary[]>;

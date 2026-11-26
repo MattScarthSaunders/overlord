@@ -12,6 +12,8 @@ import type {
     ThreadFeedStep,
     WorkspaceCatalogEntry,
 } from '../Api.js';
+import type { WatchTarget } from '../LiveWatcher.js';
+import type { TerminalLaunch } from '../TerminalManager.js';
 import { openReadonlyDb, readKv, type SqliteDb } from './SqliteRead.js';
 import type {
     AgentAdapter,
@@ -59,6 +61,48 @@ export class CursorAdapter implements AgentAdapter {
 
     setUserDir(cursorUserDir: string | null) {
         this.cursorUserDir = cursorUserDir;
+    }
+
+    /**
+     * Chat metadata (`~/.cursor/chats/<hash>/<threadId>/meta.json`), transcripts
+     * (`~/.cursor/projects/<project>/agent-transcripts/<threadId>/<threadId>.jsonl`)
+     * and the editors' open-window list (`globalStorage/storage.json`).
+     */
+    watchTargets(): WatchTarget[] {
+        const cursorHome = path.join(os.homedir(), '.cursor');
+        const windowLists = [this.codeUserDir(), this.userDir()].map((userDir) => ({
+            root: path.join(userDir, 'globalStorage'),
+            recursive: false,
+            match: (relativePath: string) => (relativePath === 'storage.json' ? null : undefined),
+        }));
+        return [
+            {
+                root: path.join(cursorHome, 'chats'),
+                recursive: true,
+                match: (relativePath) => {
+                    const segments = relativePath.split('/');
+                    if (segments.length === 1) {
+                        return null;
+                    }
+                    if (segments.length === 3 && segments[2] === 'meta.json') {
+                        return segments[1]!;
+                    }
+                    return undefined;
+                },
+            },
+            {
+                root: path.join(cursorHome, 'projects'),
+                recursive: true,
+                match: (relativePath) => {
+                    const segments = relativePath.split('/');
+                    if (segments[1] !== 'agent-transcripts' || segments.length < 3) {
+                        return undefined;
+                    }
+                    return segments[2]!;
+                },
+            },
+            ...windowLists,
+        ];
     }
 
     async listWorkspaces(): Promise<WorkspaceRecord[]> {
@@ -161,6 +205,46 @@ export class CursorAdapter implements AgentAdapter {
                 continue;
             }
         }
+    }
+
+    /** How to run this chat interactively in an embedded terminal. */
+    terminalLaunch(threadId: string, workspacePath: string): TerminalLaunch {
+        return {
+            command: 'cursor-agent',
+            args: ['--resume', threadId],
+            cwd: this.findThreadWorkspacePath(threadId) ?? workspacePath,
+        };
+    }
+
+    workspaceIdForPath(folderPath: string): string {
+        return this.pathId(folderPath);
+    }
+
+    /**
+     * Create an empty chat for `folderPath` and return its id. Cursor only
+     * writes the chat to disk once the first message is sent.
+     */
+    async createChat(folderPath: string): Promise<string> {
+        // Login shell so the CLI is on PATH even when the app starts from Finder.
+        const shell = process.env.SHELL || '/bin/zsh';
+        const { stdout } = await execFileAsync(shell, ['-l', '-c', 'cursor-agent create-chat'], {
+            cwd: folderPath,
+            timeout: 30_000,
+        });
+        const id = stdout.trim().split(/\s+/).at(-1) ?? '';
+        if (!/^[0-9a-f-]{36}$/i.test(id)) {
+            throw new Error(`cursor-agent create-chat returned an unexpected id: ${stdout.trim()}`);
+        }
+        return id;
+    }
+
+    /** Pid of a running cursor-agent process that has this chat open, if any. */
+    async liveAgentPid(threadId: string, ignorePids: Set<number>): Promise<number | null> {
+        const agentPids = (await this.listAgentPids()).filter((pid) => !ignorePids.has(pid));
+        if (!agentPids.length) {
+            return null;
+        }
+        return this.agentPidForThread(threadId, agentPids);
     }
 
     async openThread(threadId: string, workspacePath: string): Promise<void> {
@@ -930,10 +1014,7 @@ export class CursorAdapter implements AgentAdapter {
                     continue;
                 }
                 if (part.type === 'tool_use' && part.name) {
-                    steps.push({
-                        name: part.name,
-                        detail: this.toolStepDetail(part.name, part.input ?? {}),
-                    });
+                    steps.push(this.toolStep(part.name, part.input ?? {}));
                 }
             }
             const text = texts.join('\n').trim() || null;
@@ -948,6 +1029,34 @@ export class CursorAdapter implements AgentAdapter {
             });
         }
         return entries;
+    }
+
+    private toolStep(name: string, input: Record<string, unknown>): ThreadFeedStep {
+        // MCP calls are all logged as `CallDynamicTool`; the real server and
+        // tool live in the input. Show them the way Cursor's terminal does.
+        if (name === 'CallDynamicTool') {
+            const server = typeof input.namespace === 'string' ? input.namespace : '';
+            const tool = typeof input.toolName === 'string' ? input.toolName : '';
+            const details = input.mcpDetails as { description?: unknown } | undefined;
+            const description = typeof details?.description === 'string'
+                ? details.description
+                : '';
+            return {
+                name: [server, tool].filter(Boolean).join(' ') || name,
+                detail: this.clipThought(description),
+            };
+        }
+        if (name === 'GetDynamicTools') {
+            const server = typeof input.namespace === 'string' ? input.namespace : '';
+            return {
+                name: 'List MCP tools',
+                detail: server,
+            };
+        }
+        return {
+            name,
+            detail: this.toolStepDetail(name, input),
+        };
     }
 
     private toolStepDetail(name: string, input: Record<string, unknown>): string {

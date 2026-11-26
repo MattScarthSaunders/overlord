@@ -1,13 +1,14 @@
 <template>
     <section class="scene">
         <div class="stage-region">
-            <CharacterSummaryTip
-                :visible="tipVisible"
-                :summary="tipSummary"
-                :feed="tipFeed"
-                :beside-list="deadListOpen"
-                action-label="Open"
-                @action="onPanelAction"
+            <ThreadTerminal
+                v-if="terminalThread"
+                :key="terminalThread.id"
+                :thread-id="terminalThread.id"
+                :workspace-path="workspacePath"
+                :title="terminalThread.title"
+                @close="closeTerminal"
+                @open-editor="openThread(terminalThread.id)"
             />
             <aside
                 v-if="deadListOpen"
@@ -26,7 +27,6 @@
                             type="button"
                             class="dead-row"
                             :class="{ 'is-active': thread.id === selectedThreadId }"
-                            @pointerenter="onDeadThreadHover(thread)"
                             @click="onDeadThreadSelect(thread)"
                         >
                             <span class="name">{{ thread.label }}</span>
@@ -62,11 +62,11 @@ import type {
     FacePersonality,
     PileThread,
 } from '../characters/types.js';
-import CharacterSummaryTip from '../components/CharacterSummaryTip.vue';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
 import ThreadFinderPanel from '../components/ThreadFinderPanel.vue';
+import ThreadTerminal from '../components/ThreadTerminal.vue';
 import { noteThreadActivity } from '../characters/WaveAck.js';
-import { useHoverInfo } from '../composables/useHoverInfo.js';
+import { useLiveRefresh } from '../composables/useLiveRefresh.js';
 import { nameFromSeed } from '../../electron/personality/names.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
 import { setBackdropFire } from '../forest/backdropFire.js';
@@ -76,6 +76,8 @@ const props = defineProps<{
     workspaceId: string;
     workspaceLabel: string;
     workspacePath: string;
+    /** Open this thread's terminal on mount (e.g. one just started from New thread). */
+    initialThreadId?: string | null;
 }>();
 
 defineEmits<{
@@ -89,29 +91,25 @@ const finderOpen = ref(false);
 const deadListOpen = ref(false);
 const deadPileThreads = ref<PileThread[]>([]);
 const personality = ref<FacePersonality | null>(null);
-const {
-    visible: tipVisible,
-    summary: tipSummary,
-    feed: tipFeed,
-    showThread,
-    hide: hideTip,
-} = useHoverInfo();
+// The thread whose agent is shown in the embedded terminal panel.
+const terminalThread = ref<{ id: string; title: string } | null>(null);
 const selected = ref<CharacterEntity | null>(null);
 const selectedThreadId = ref<string | null>(null);
 let stage: CharacterStage | null = null;
-let pollTimer: ReturnType<typeof setInterval> | null = null;
+const live = useLiveRefresh(() => refresh(false));
 
 onMounted(async () => {
+    if (props.initialThreadId) {
+        openTerminal(props.initialThreadId, nameFromSeed(props.initialThreadId), 'New thread');
+    }
     await setupStage();
-    pollTimer = setInterval(() => {
-        void refresh(false);
-    }, 1000);
+    live.start();
 });
 
 watch(
     () => props.workspaceId,
     async () => {
-        hideTip();
+        closeTerminal();
         selected.value = null;
         selectedThreadId.value = null;
         deadListOpen.value = false;
@@ -120,10 +118,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
-    if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
-    }
+    live.stop();
     setParallaxScroll(0);
     setBackdropFire(null);
     stage?.destroy();
@@ -161,42 +156,39 @@ function onCharacterSelect(entity: CharacterEntity) {
         deadPileThreads.value = pile;
         if (pile.length === 1) {
             const only = pile[0]!;
-            selectedThreadId.value = only.id;
             deadListOpen.value = false;
-            void showThread(only.id, only.detail);
+            openTerminal(only.id, only.label, only.detail);
             return;
         }
-        selectedThreadId.value = null;
-        hideTip();
+        closeTerminal();
         deadListOpen.value = true;
         return;
     }
     deadListOpen.value = false;
-    selectedThreadId.value = entity.id;
-    void showThread(entity.id, entity.detail ?? entity.label);
+    openTerminal(entity.id, entity.label, entity.detail ?? null);
+}
+
+function openTerminal(threadId: string, goblinName: string, threadName: string | null) {
+    selectedThreadId.value = threadId;
+    terminalThread.value = {
+        id: threadId,
+        title: threadName ? `${goblinName} · ${threadName}` : goblinName,
+    };
+}
+
+function closeTerminal() {
+    terminalThread.value = null;
+    selectedThreadId.value = null;
 }
 
 function closeDeadList() {
     deadListOpen.value = false;
-    hideTip();
-}
-
-function onDeadThreadHover(thread: PileThread) {
-    selectedThreadId.value = thread.id;
-    void showThread(thread.id, thread.detail);
 }
 
 function onDeadThreadSelect(thread: PileThread) {
-    selectedThreadId.value = thread.id;
-    void showThread(thread.id, thread.detail);
-}
-
-function onPanelAction() {
-    const threadId = selectedThreadId.value;
-    if (!threadId) {
-        return;
-    }
-    void openThread(threadId);
+    // The terminal panel takes the stage's full width; the list makes way.
+    deadListOpen.value = false;
+    openTerminal(thread.id, thread.label, thread.detail);
 }
 
 async function refresh(showLoading = true) {

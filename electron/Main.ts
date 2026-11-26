@@ -1,11 +1,18 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron';
 import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AppSettings } from './Api.js';
+import type {
+    AgentProvider,
+    AppSettings,
+    StartThreadResult,
+    TerminalOpenResult,
+} from './Api.js';
 import { ControllerService } from './ControllerService.js';
 import { HandServer } from './HandServer.js';
+import { LiveWatcher } from './LiveWatcher.js';
 import { McpHttpServer } from './mcp/McpHttpServer.js';
+import { TerminalManager } from './TerminalManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mcpPort = Number(process.env.AGENT_CONTROLLER_MCP_PORT ?? 7810);
@@ -14,6 +21,21 @@ const service = new ControllerService(undefined, bootstrapToken);
 const mcpServer = new McpHttpServer(service, { port: mcpPort });
 const handServer = new HandServer(service);
 let mainWindow: BrowserWindow | null = null;
+// Re-check watch roots this often so folders created after launch (first
+// Claude session, Cursor installed later) still get picked up.
+const watchResyncMs = 30 * 1000;
+const liveWatcher = new LiveWatcher((change) => {
+    mainWindow?.webContents.send('agentChange', change);
+});
+let watchResyncTimer: ReturnType<typeof setInterval> | null = null;
+const terminals = new TerminalManager(
+    (event) => mainWindow?.webContents.send('terminalData', event),
+    (event) => mainWindow?.webContents.send('terminalExit', event),
+);
+
+function syncLiveWatcher() {
+    liveWatcher.sync(service.watchTargets());
+}
 
 function createWindow() {
     mainWindow = new BrowserWindow({
@@ -40,7 +62,63 @@ function createWindow() {
     });
 }
 
+function registerTerminalIpc() {
+    ipcMain.handle(
+        'terminalOpen',
+        async (
+            _event,
+            threadId: string,
+            workspacePath: string,
+            cols: number,
+            rows: number,
+            force: boolean,
+        ): Promise<TerminalOpenResult> => {
+            const attaching = terminals.isRunning(threadId);
+            if (!attaching && !force
+                && await service.isThreadLiveElsewhere(threadId, terminals.ownPids())) {
+                return { status: 'live-elsewhere' };
+            }
+            return terminals.open(
+                threadId,
+                () => service.terminalLaunch(threadId, workspacePath),
+                cols,
+                rows,
+            );
+        },
+    );
+    ipcMain.handle(
+        'startThread',
+        async (_event, provider: AgentProvider, directory: string): Promise<StartThreadResult> => {
+            const { launch, ...result } = await service.startThread(provider, directory);
+            // Start the agent now; the panel attaches (and resizes it) when it opens.
+            terminals.open(result.threadId, () => launch, 100, 30);
+            return result;
+        },
+    );
+    ipcMain.handle('chooseDirectory', async () => {
+        const options: OpenDialogOptions = {
+            title: 'Choose a folder for the new thread',
+            buttonLabel: 'Start here',
+            properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
+        };
+        const picked = mainWindow
+            ? await dialog.showOpenDialog(mainWindow, options)
+            : await dialog.showOpenDialog(options);
+        return picked.canceled ? null : (picked.filePaths[0] ?? null);
+    });
+    ipcMain.handle('terminalWrite', (_event, threadId: string, data: string) => {
+        terminals.write(threadId, data);
+    });
+    ipcMain.handle('terminalResize', (_event, threadId: string, cols: number, rows: number) => {
+        terminals.resize(threadId, cols, rows);
+    });
+    ipcMain.handle('terminalClose', (_event, threadId: string) => {
+        terminals.close(threadId);
+    });
+}
+
 function registerIpc() {
+    registerTerminalIpc();
     ipcMain.handle('listWorkspaces', () => service.listWorkspaces());
     ipcMain.handle('listCatalogWorkspaces', () => service.listCatalogWorkspaces());
     ipcMain.handle('listThreads', (_event, workspaceId: string) => {
@@ -102,7 +180,9 @@ function registerIpc() {
     );
     ipcMain.handle('getSettings', () => service.getSettings());
     ipcMain.handle('saveSettings', (_event, settings: AppSettings) => {
-        return service.saveSettings(settings);
+        const saved = service.saveSettings(settings);
+        syncLiveWatcher();
+        return saved;
     });
     ipcMain.handle('listBrowsers', () => service.listBrowsers());
     ipcMain.handle('openBrowser', () => service.openBrowser());
@@ -227,6 +307,8 @@ function registerIpc() {
 app.whenReady().then(async () => {
     handServer.ensureHome();
     registerIpc();
+    syncLiveWatcher();
+    watchResyncTimer = setInterval(syncLiveWatcher, watchResyncMs);
     await mcpServer.start();
     if (service.getSettings().handStartOnLaunch) {
         const result = await handServer.start();
@@ -249,6 +331,11 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+    if (watchResyncTimer) {
+        clearInterval(watchResyncTimer);
+    }
+    liveWatcher.stop();
+    terminals.closeAll();
     void mcpServer.stop();
     void handServer.stop();
 });
