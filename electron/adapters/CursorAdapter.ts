@@ -238,6 +238,95 @@ export class CursorAdapter implements AgentAdapter {
         return id;
     }
 
+    /**
+     * Whether `cursor-agent --resume` can pick this thread up. Only chats the
+     * CLI itself recorded (with a conversation) qualify; threads from the
+     * Cursor editor's agent panel live elsewhere and the CLI would start an
+     * empty chat instead.
+     */
+    canResumeInCli(threadId: string): boolean {
+        const chatsRoot = path.join(os.homedir(), '.cursor', 'chats');
+        if (!fs.existsSync(chatsRoot)) {
+            return false;
+        }
+        for (const entry of fs.readdirSync(chatsRoot, { withFileTypes: true })) {
+            if (!entry.isDirectory()) {
+                continue;
+            }
+            const metaPath = path.join(chatsRoot, entry.name, threadId, 'meta.json');
+            if (!fs.existsSync(metaPath)) {
+                continue;
+            }
+            try {
+                const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { hasConversation?: boolean };
+                return meta.hasConversation !== false;
+            } catch {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Write a readable copy of a thread's transcript for a new agent to read,
+     * and return its path. Falls back to the editor's stored messages when
+     * there's no transcript file.
+     */
+    async writeHandoffTranscript(
+        threadId: string,
+        workspacePath: string,
+        title: string,
+    ): Promise<string> {
+        const transcriptPath = this.transcriptPathForThread(threadId)
+            ?? this.existingPath(path.join(
+                this.projectRoot(workspacePath),
+                'agent-transcripts',
+                threadId,
+                `${threadId}.jsonl`,
+            ));
+        let entries: ThreadFeedEntry[] = transcriptPath ? this.parseTranscriptFeed(transcriptPath) : [];
+        if (!entries.length) {
+            entries = (await this.listMessages(threadId)).map((message) => ({
+                id: message.id,
+                role: message.role,
+                text: message.text,
+                steps: [],
+            }));
+        }
+        if (!entries.length) {
+            throw new Error('No transcript was found for this thread, so there is nothing to continue from.');
+        }
+        const lines = [
+            `# Earlier Cursor agent thread: ${title}`,
+            '',
+            `- Workspace: ${workspacePath}`,
+            `- Thread id: ${threadId}`,
+            '- Contains the user\'s messages, the agent\'s replies and the tools it called. Tool output was not recorded.',
+            '',
+        ];
+        for (const entry of entries) {
+            lines.push(entry.role === 'user' ? '## User' : '## Agent', '');
+            if (entry.text) {
+                lines.push(entry.text.replace(/<\/?user_query>/g, '').trim(), '');
+            }
+            for (const step of entry.steps) {
+                lines.push(`- Tool: ${step.name}${step.detail ? ` — ${step.detail}` : ''}`);
+            }
+            if (entry.steps.length) {
+                lines.push('');
+            }
+        }
+        const dir = path.join(os.homedir(), '.agent-controller', 'handoffs');
+        fs.mkdirSync(dir, { recursive: true });
+        const filePath = path.join(dir, `${threadId}.md`);
+        fs.writeFileSync(filePath, lines.join('\n'));
+        return filePath;
+    }
+
+    private existingPath(filePath: string): string | null {
+        return fs.existsSync(filePath) ? filePath : null;
+    }
+
     /** Pid of a running cursor-agent process that has this chat open, if any. */
     async liveAgentPid(threadId: string, ignorePids: Set<number>): Promise<number | null> {
         const agentPids = (await this.listAgentPids()).filter((pid) => !ignorePids.has(pid));

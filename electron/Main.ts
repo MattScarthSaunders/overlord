@@ -74,6 +74,15 @@ function registerTerminalIpc() {
             force: boolean,
         ): Promise<TerminalOpenResult> => {
             const attaching = terminals.isRunning(threadId);
+            if (!attaching) {
+                const continued = service.continuationOf(threadId);
+                if (continued) {
+                    return { status: 'continued', threadId: continued };
+                }
+                if (service.resumePlan(threadId) === 'continue') {
+                    return { status: 'needs-continue' };
+                }
+            }
             if (!attaching && !force
                 && await service.isThreadLiveElsewhere(threadId, terminals.ownPids())) {
                 return { status: 'live-elsewhere' };
@@ -106,6 +115,18 @@ function registerTerminalIpc() {
             : await dialog.showOpenDialog(options);
         return picked.canceled ? null : (picked.filePaths[0] ?? null);
     });
+    ipcMain.handle(
+        'continueThread',
+        async (_event, threadId: string, workspacePath: string, title: string) => {
+            const { threadId: newThreadId, launch } = await service.continueThread(
+                threadId,
+                workspacePath,
+                title,
+            );
+            terminals.open(newThreadId, () => launch, 100, 30);
+            return { threadId: newThreadId };
+        },
+    );
     ipcMain.handle('terminalWrite', (_event, threadId: string, data: string) => {
         terminals.write(threadId, data);
     });

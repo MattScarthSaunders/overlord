@@ -16,6 +16,8 @@ type StoreFile = {
     closedThreads: string[];
     threadMessages: Record<string, ChatMessage[]>;
     mcpTokens: McpAccessToken[];
+    /** Old thread id → the new thread that continued it from its transcript. */
+    continuations: Record<string, string>;
 };
 
 export class PersonalityStore {
@@ -90,6 +92,16 @@ export class PersonalityStore {
         return this.read().closedThreads.includes(threadId);
     }
 
+    setContinuation(oldThreadId: string, newThreadId: string) {
+        const store = this.read();
+        store.continuations[oldThreadId] = newThreadId;
+        this.write(store);
+    }
+
+    continuationOf(threadId: string): string | null {
+        return this.read().continuations[threadId] ?? null;
+    }
+
     getThreadMessages(threadId: string): ChatMessage[] {
         return this.read().threadMessages[threadId] ?? [];
     }
@@ -156,6 +168,7 @@ export class PersonalityStore {
             closedThreads: parsed.closedThreads ?? [],
             threadMessages: parsed.threadMessages ?? {},
             mcpTokens: Array.isArray(parsed.mcpTokens) ? parsed.mcpTokens : [],
+            continuations: parsed.continuations ?? {},
         };
     }
 
@@ -181,6 +194,7 @@ export class PersonalityStore {
             closedThreads: [],
             threadMessages: {},
             mcpTokens: [],
+            continuations: {},
         };
     }
 

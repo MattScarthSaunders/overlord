@@ -65,7 +65,7 @@ export class ControllerService {
                 dead: 0,
             };
             for (const thread of threads) {
-                if (this.store.isThreadClosed(thread.id)) {
+                if (this.isHidden(thread.id)) {
                     continue;
                 }
                 counts[thread.activity] += 1;
@@ -102,7 +102,7 @@ export class ControllerService {
         const threads = await this.listAdapterThreads(workspaceId);
         const present: ThreadSummary[] = [];
         for (const thread of threads) {
-            if (this.store.isThreadClosed(thread.id)) {
+            if (this.isHidden(thread.id)) {
                 continue;
             }
             present.push(this.withGoblinName(thread));
@@ -234,6 +234,56 @@ export class ControllerService {
         fs.mkdirSync(expanded, { recursive: true });
         // Agents record the real path (/tmp → /private/tmp); match their ids.
         return fs.realpathSync(expanded);
+    }
+
+    /**
+     * Can the thread's own CLI resume it, or does it need continuing from its
+     * transcript in a new chat (Cursor editor threads the CLI can't open)?
+     */
+    resumePlan(threadId: string): 'resume' | 'continue' {
+        this.syncAdapters();
+        if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
+            return 'resume';
+        }
+        if (this.startedThreads.has(threadId) || this.cursorAdapter.canResumeInCli(threadId)) {
+            return 'resume';
+        }
+        return 'continue';
+    }
+
+    /** The thread that continued this one from its transcript, if any. */
+    continuationOf(threadId: string): string | null {
+        return this.store.continuationOf(threadId);
+    }
+
+    /**
+     * Start a new Cursor agent chat that reads `threadId`'s transcript and
+     * carries on from it. The old thread is then hidden in favour of the new.
+     */
+    async continueThread(
+        threadId: string,
+        workspacePath: string,
+        title: string,
+    ): Promise<{ threadId: string; launch: TerminalLaunch }> {
+        this.syncAdapters();
+        const cwd = this.prepareDirectory(workspacePath);
+        const handoff = await this.cursorAdapter.writeHandoffTranscript(threadId, cwd, title);
+        const newThreadId = await this.cursorAdapter.createChat(cwd);
+        const prompt = [
+            `This chat continues an earlier Cursor agent thread ("${title}") that can't be resumed directly.`,
+            `Its transcript is at ${handoff}.`,
+            'Read it first, then briefly summarise where we left off and what was still open,',
+            'and wait for my next instruction before doing anything else.',
+        ].join(' ');
+        const resume = this.cursorAdapter.terminalLaunch(newThreadId, cwd);
+        resume.cwd = cwd;
+        // If the agent is restarted later it should resume, not re-send the handoff.
+        this.startedThreads.set(newThreadId, resume);
+        this.store.setContinuation(threadId, newThreadId);
+        return {
+            threadId: newThreadId,
+            launch: { ...resume, args: [...resume.args, prompt] },
+        };
     }
 
     /** Is this thread's agent already running somewhere other than our own terminals? */
@@ -409,6 +459,11 @@ export class ControllerService {
             return true;
         }
         return this.store.hasMcpToken(bearerToken);
+    }
+
+    /** Left out of the cast: closed by the user, or continued in a newer thread. */
+    private isHidden(threadId: string): boolean {
+        return this.store.isThreadClosed(threadId) || this.store.continuationOf(threadId) !== null;
     }
 
     private withGoblinName(thread: ThreadRecord): ThreadSummary {

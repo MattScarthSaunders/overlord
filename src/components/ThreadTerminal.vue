@@ -1,54 +1,64 @@
 <template>
-    <div ref="panelEl" class="terminal-panel">
-        <canvas ref="artEl" class="scroll-art" aria-hidden="true" />
-        <div class="scroll-content">
-        <header class="terminal-head">
-            <strong :title="title">{{ title }}</strong>
-            <div class="terminal-actions">
-                <button type="button" class="head-btn" @click="emit('openEditor')">
-                    Open in editor
-                </button>
-                <button
-                    v-if="phase === 'open'"
-                    type="button"
-                    class="head-btn"
-                    title="End the agent process running in this panel"
-                    @click="stop"
-                >
-                    Stop
-                </button>
-                <button type="button" class="head-btn" @click="emit('close')">Close</button>
-            </div>
-        </header>
-        <div class="terminal-body">
-            <div ref="hostEl" class="terminal-host" />
-            <div v-if="phase === 'connecting'" class="overlay">
-                <p>Starting agent…</p>
-            </div>
-            <div v-else-if="phase === 'live-elsewhere'" class="overlay">
-                <p>
-                    This thread is already running in another terminal. Opening it here
-                    too gives you two copies of the agent that won't see each other's turns.
-                </p>
-                <div class="overlay-actions">
-                    <button type="button" class="head-btn is-primary" @click="emit('openEditor')">
-                        Open in editor
-                    </button>
-                    <button type="button" class="head-btn" @click="connect(true)">
-                        Open here anyway
-                    </button>
+    <div class="terminal-dock">
+        <div ref="panelEl" class="terminal-panel">
+            <canvas ref="artEl" class="scroll-art" aria-hidden="true" />
+            <div class="scroll-content">
+                <div class="terminal-body">
+                    <div ref="hostEl" class="terminal-host" />
+                    <div v-if="phase === 'connecting'" class="overlay">
+                        <p>Starting agent…</p>
+                    </div>
+                    <div v-else-if="phase === 'needs-continue'" class="overlay">
+                        <p>
+                            This thread was started in the Cursor editor, so the command-line
+                            agent can't reopen it. A new agent can read its transcript and
+                            pick up where it left off.
+                        </p>
+                        <div class="overlay-actions">
+                            <button type="button" class="head-btn is-primary" @click="continueFromTranscript">
+                                Continue from transcript
+                            </button>
+                            <button type="button" class="head-btn" @click="emit('openEditor')">
+                                Open in editor
+                            </button>
+                        </div>
+                    </div>
+                    <div v-else-if="phase === 'live-elsewhere'" class="overlay">
+                        <p>
+                            This thread is already running in another terminal. Opening it here
+                            too gives you two copies of the agent that won't see each other's turns.
+                        </p>
+                        <div class="overlay-actions">
+                            <button type="button" class="head-btn is-primary" @click="emit('openEditor')">
+                                Open in editor
+                            </button>
+                            <button type="button" class="head-btn" @click="connect(true)">
+                                Open here anyway
+                            </button>
+                        </div>
+                    </div>
+                    <div v-else-if="phase === 'exited'" class="overlay is-bottom">
+                        <p>Agent exited.</p>
+                        <button type="button" class="head-btn" @click="connect(false)">Restart</button>
+                    </div>
+                    <div v-else-if="phase === 'failed'" class="overlay">
+                        <p>{{ failure }}</p>
+                        <button type="button" class="head-btn" @click="connect(false)">Retry</button>
+                    </div>
                 </div>
             </div>
-            <div v-else-if="phase === 'exited'" class="overlay is-bottom">
-                <p>Agent exited.</p>
-                <button type="button" class="head-btn" @click="connect(false)">Restart</button>
-            </div>
-            <div v-else-if="phase === 'failed'" class="overlay">
-                <p>{{ failure }}</p>
-                <button type="button" class="head-btn" @click="connect(false)">Retry</button>
-            </div>
         </div>
-        </div>
+        <TitleBanner class="banner" :title="title" :max-width="bannerMaxWidth" />
+        <nav class="runes" aria-label="Thread actions">
+            <RuneButton icon="close" label="Close (the agent keeps running)" @click="emit('close')" />
+            <RuneButton
+                v-if="phase === 'open'"
+                icon="stop"
+                label="Stop the agent"
+                @click="stop"
+            />
+            <RuneButton icon="open" label="Open in editor" @click="emit('openEditor')" />
+        </nav>
     </div>
 </template>
 
@@ -60,8 +70,16 @@ import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { TerminalDataEvent } from '../../electron/Api.js';
+import RuneButton from './scroll/RuneButton.vue';
+import TitleBanner from './scroll/TitleBanner.vue';
 import { createDimToInk } from './scroll/dimToInk.js';
-import { drawScroll, parchment, scrollInk } from './scroll/scrollArt.js';
+import {
+    parchment,
+    scrollInk,
+    ScrollArt,
+    scrollPixelScale,
+    ScrollWinder,
+} from './scroll/scrollArt.js';
 
 const fontFamily = '"VT323", "SF Mono", Menlo, monospace';
 const fontSize = 19;
@@ -112,7 +130,14 @@ const emit = defineEmits<{
 const hostEl = ref<HTMLElement | null>(null);
 const panelEl = ref<HTMLElement | null>(null);
 const artEl = ref<HTMLCanvasElement | null>(null);
-const phase = ref<'connecting' | 'live-elsewhere' | 'open' | 'exited' | 'failed'>('connecting');
+// The banner can be as wide as the scroll, less room for the knobs.
+const bannerMaxWidth = ref(600);
+const phase = ref<
+    'connecting' | 'needs-continue' | 'live-elsewhere' | 'open' | 'exited' | 'failed'
+>('connecting');
+// The thread actually running in this panel. Starts as the goblin's thread;
+// becomes the new chat if this one is continued from its transcript.
+const activeThreadId = ref(props.threadId);
 const failure = ref('');
 
 let term: Terminal | null = null;
@@ -125,16 +150,41 @@ let pending: TerminalDataEvent[] = [];
 let lastSeq: number | null = null;
 // Rewrites "dim" text as faded ink; reset on each (re)connect.
 let ink = createDimToInk();
+let art: ScrollArt | null = null;
+let winder: ScrollWinder | null = null;
+// While replaying saved output on (re)connect, jump the scroll into place
+// instead of winding through thousands of lines.
+let replaying = false;
 
 function redrawScroll() {
-    if (panelEl.value && artEl.value) {
-        drawScroll(artEl.value, panelEl.value.clientWidth, panelEl.value.clientHeight);
+    if (panelEl.value && art) {
+        art.resize(panelEl.value.clientWidth, panelEl.value.clientHeight);
+    }
+    if (panelEl.value) {
+        bannerMaxWidth.value = Math.max(150, panelEl.value.clientWidth - 120);
+    }
+}
+
+/** How far the parchment has travelled, in art pixels, for a viewport line. */
+function scrollOffset(viewportY: number): number {
+    const screen = term?.element?.querySelector('.xterm-screen');
+    const cellHeight = screen && term?.rows ? screen.clientHeight / term.rows : fontSize;
+    return (viewportY * cellHeight) / scrollPixelScale;
+}
+
+function settleScroll() {
+    if (term && winder) {
+        winder.snap(scrollOffset(term.buffer.active.viewportY));
     }
 }
 
 onMounted(async () => {
     if (!hostEl.value) {
         return;
+    }
+    if (artEl.value) {
+        art = new ScrollArt(artEl.value);
+        winder = new ScrollWinder(art);
     }
     redrawScroll();
     // The terminal measures its cell size from the font when it opens, so the
@@ -155,6 +205,8 @@ onMounted(async () => {
         cursorBlink: true,
         cursorStyle: 'block',
         scrollback: 10000,
+        // Glide the text so it moves with the winding rolls.
+        smoothScrollDuration: 120,
         allowTransparency: true,
         macOptionIsMeta: true,
         // Agents pick colours for dark terminals (Claude sends exact RGB);
@@ -178,16 +230,23 @@ onMounted(async () => {
 
     term.onData((data) => {
         if (phase.value === 'open') {
-            void window.agentController.terminalWrite(props.threadId, data);
+            void window.agentController.terminalWrite(activeThreadId.value, data);
+        }
+    });
+    // Wind the scroll as the text moves, whether from new output or from the
+    // user scrolling back through history.
+    term.onScroll((viewportY) => {
+        if (!replaying) {
+            winder?.windTo(scrollOffset(viewportY));
         }
     });
     term.onResize(({ cols, rows }) => {
         if (phase.value === 'open') {
-            void window.agentController.terminalResize(props.threadId, cols, rows);
+            void window.agentController.terminalResize(activeThreadId.value, cols, rows);
         }
     });
     cleanups.push(window.agentController.onTerminalData((event) => {
-        if (event.threadId !== props.threadId) {
+        if (event.threadId !== activeThreadId.value) {
             return;
         }
         if (lastSeq === null) {
@@ -200,13 +259,14 @@ onMounted(async () => {
         }
     }));
     cleanups.push(window.agentController.onTerminalExit((event) => {
-        if (event.threadId === props.threadId) {
+        if (event.threadId === activeThreadId.value) {
             phase.value = 'exited';
         }
     }));
     resizeObserver = new ResizeObserver(() => {
         redrawScroll();
         fitNow();
+        settleScroll();
     });
     resizeObserver.observe(hostEl.value);
     if (panelEl.value) {
@@ -219,6 +279,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     // Closing the panel leaves the agent running; Stop ends it.
     resizeObserver?.disconnect();
+    winder?.stop();
     for (const cleanup of cleanups) {
         cleanup();
     }
@@ -245,7 +306,7 @@ async function connect(force: boolean) {
     fitNow();
     try {
         const result = await window.agentController.terminalOpen(
-            props.threadId,
+            activeThreadId.value,
             props.workspacePath,
             term.cols,
             term.rows,
@@ -254,12 +315,26 @@ async function connect(force: boolean) {
         if (!term) {
             return;
         }
+        if (result.status === 'continued') {
+            // Already carried on in a newer chat: show that one.
+            activeThreadId.value = result.threadId;
+            await connect(force);
+            return;
+        }
+        if (result.status === 'needs-continue') {
+            phase.value = 'needs-continue';
+            return;
+        }
         if (result.status === 'live-elsewhere') {
             phase.value = 'live-elsewhere';
             return;
         }
         term.reset();
-        term.write(ink(result.buffer));
+        replaying = true;
+        term.write(ink(result.buffer), () => {
+            replaying = false;
+            settleScroll();
+        });
         lastSeq = result.seq;
         for (const event of pending) {
             if (event.seq > lastSeq) {
@@ -276,25 +351,78 @@ async function connect(force: boolean) {
     }
 }
 
+async function continueFromTranscript() {
+    phase.value = 'connecting';
+    try {
+        const { threadId } = await window.agentController.continueThread(
+            activeThreadId.value,
+            props.workspacePath,
+            props.title,
+        );
+        activeThreadId.value = threadId;
+        await connect(false);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        failure.value = message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+        phase.value = 'failed';
+    }
+}
+
 async function stop() {
-    await window.agentController.terminalClose(props.threadId);
+    await window.agentController.terminalClose(activeThreadId.value);
     phase.value = 'exited';
 }
 </script>
 
 <style scoped>
-/* Sizes below are multiples of the 3px art pixel so the frame lines up. */
-.terminal-panel {
+/* Sizes below are multiples of the 3px art pixel so the frame lines up.
+   The dock holds the banner (above), the scroll, and the rune stones tucked
+   under the top roll's right end, against the paper's edge. */
+.terminal-dock {
     position: absolute;
     z-index: 46;
-    top: 6px;
+    top: 0;
     left: 50%;
     transform: translateX(-50%);
-    width: min(900px, calc(100% - 24px));
-    height: min(501px, calc(100% - 108px));
-    filter: drop-shadow(0 9px 0 rgba(0, 0, 0, 0.28)) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.4));
+    width: min(966px, calc(100% - 12px));
+    height: min(540px, calc(100% - 84px));
     font-family: "VT323", "SF Mono", Menlo, monospace;
     color: #3b2412;
+}
+
+.terminal-panel {
+    position: absolute;
+    z-index: 1;
+    top: 42px;
+    left: 0;
+    right: 18px;
+    bottom: 0;
+    /* The panel's box overlaps the rune stones tucked under its roll; only the
+       writing area takes the pointer. */
+    pointer-events: none;
+    filter: drop-shadow(0 9px 0 rgba(0, 0, 0, 0.28)) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.4));
+}
+
+/* Hangs centred over the scroll, its pole just above the top roll. */
+.banner {
+    position: absolute;
+    top: 0;
+    left: calc((100% - 18px) / 2);
+    transform: translateX(-50%);
+    z-index: 2;
+}
+
+/* Behind the scroll (z-index 0) so the roll overlaps the top stone and its
+   shadow falls on them. The paper's right edge sits 27px in from the panel's
+   right; the stones start just outside it. */
+.runes {
+    position: absolute;
+    z-index: 0;
+    top: 72px;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
 }
 
 .scroll-art {
@@ -305,36 +433,16 @@ async function stop() {
     pointer-events: none;
 }
 
-/* Writing area: inside the rolls (11 art px) and the torn edges. */
+/* Writing area: inside the rolls (11 art px) and the torn edges; the top
+   leaves room for the banner hanging over the roll. */
 .scroll-content {
     position: absolute;
-    inset: 39px 39px 36px 42px;
+    inset: 42px 39px 36px 42px;
     display: flex;
     flex-direction: column;
+    pointer-events: auto;
 }
 
-.terminal-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 0 0 6px;
-    margin-bottom: 6px;
-    border-bottom: 3px solid rgba(59, 36, 18, 0.35);
-}
-
-.terminal-head strong {
-    min-width: 0;
-    font-size: 1.55rem;
-    font-weight: 400;
-    line-height: 1;
-    letter-spacing: 0.02em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.terminal-actions,
 .overlay-actions {
     display: flex;
     gap: 6px;
@@ -382,6 +490,8 @@ async function stop() {
 
 .overlay {
     position: absolute;
+    /* Above xterm's own layers (its WebGL link layer is z-index 2, helpers up to 11). */
+    z-index: 20;
     inset: 0;
     display: flex;
     flex-direction: column;

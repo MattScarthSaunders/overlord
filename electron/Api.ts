@@ -171,7 +171,11 @@ export type AgentChange = {
 export type TerminalOpenResult =
     | { status: 'open'; buffer: string; seq: number }
     /** The thread's agent is already running in another terminal (editor, Terminal.app…). */
-    | { status: 'live-elsewhere' };
+    | { status: 'live-elsewhere' }
+    /** The CLI can't resume this thread (a Cursor editor thread); offer continueThread. */
+    | { status: 'needs-continue' }
+    /** This thread was already continued in a newer one; open that instead. */
+    | { status: 'continued'; threadId: string };
 
 export type TerminalDataEvent = {
     threadId: string;
@@ -216,6 +220,15 @@ export type AgentControllerApi = {
     ) => Promise<TerminalOpenResult>;
     terminalWrite: (threadId: string, data: string) => Promise<void>;
     terminalResize: (threadId: string, cols: number, rows: number) => Promise<void>;
+    /**
+     * Start a new agent chat that reads this thread's transcript and picks up
+     * where it left off; returns the new thread (attach with terminalOpen).
+     */
+    continueThread: (
+        threadId: string,
+        workspacePath: string,
+        title: string,
+    ) => Promise<{ threadId: string }>;
     /** Stop the thread's embedded agent process. */
     terminalClose: (threadId: string) => Promise<void>;
     onTerminalData: (listener: (event: TerminalDataEvent) => void) => () => void;

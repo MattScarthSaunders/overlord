@@ -26,6 +26,8 @@ const api: AgentControllerApi = {
     terminalResize: (threadId, cols, rows) =>
         ipcRenderer.invoke('terminalResize', threadId, cols, rows),
     terminalClose: (threadId) => ipcRenderer.invoke('terminalClose', threadId),
+    continueThread: (threadId, workspacePath, title) =>
+        ipcRenderer.invoke('continueThread', threadId, workspacePath, title),
     onTerminalData: (listener) => subscribe<TerminalDataEvent>('terminalData', listener),
     onTerminalExit: (listener) => subscribe<TerminalExitEvent>('terminalExit', listener),
     onAgentChange: (listener) => {
