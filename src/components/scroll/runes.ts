@@ -1,7 +1,33 @@
 /**
- * Glyphs carved into rune stones, as pixel rows ('#' is lit). Each fits in
- * 10×10 so it sits inside the stone's bevel with room for its groove.
+ * Glyphs carved into rune stones, as pixel rows ('#' is lit in the stone's
+ * tone; the letters in runeInks are fixed colours). Each fits in 10×10 so it
+ * sits inside the stone's bevel with room for its groove.
  */
+export const runeInks: Record<string, string> = {
+    // White feather (and its shading), black nib.
+    w: '#f6f3ec',
+    W: '#c9c4ba',
+    k: '#111214',
+    // Green.
+    g: '#7ee86a',
+    G: '#3f9e3a',
+    // Parchment tan, like the scrolls.
+    t: '#ecd9ab',
+    T: '#a8824c',
+    // Tools: steel, a wooden handle, a red grip.
+    s: '#d6dde3',
+    b: '#a8703a',
+    r: '#d8493a',
+    // The Earth: ocean (lit, shaded), land (lit, shaded).
+    o: '#4f9de8',
+    O: '#2c5fae',
+    l: '#6fd05a',
+    L: '#3e8f36',
+};
+
+/** Runes whose glow is turned down (their colours carry them). */
+export const softGlowRunes: ReadonlySet<string> = new Set(['scroll', 'globe']);
+
 export const runeGlyphs = {
     close: [
         '#......#',
@@ -78,47 +104,64 @@ export const runeGlyphs = {
         '...###...',
     ],
     plus: [
-        '...##...',
-        '...##...',
-        '...##...',
-        '########',
-        '########',
-        '...##...',
-        '...##...',
-        '...##...',
+        '...gg...',
+        '...gg...',
+        '...gG...',
+        'ggggggGg',
+        'gGGGGGGG',
+        '...gG...',
+        '...gG...',
+        '...gG...',
     ],
     quill: [
-        '........##',
-        '......####',
-        '.....##.##',
-        '....##.##.',
-        '...##.##..',
-        '..##.##...',
-        '..####....',
-        '.##.......',
-        '#.........',
+        '........ww',
+        '......wwww',
+        '.....wwWww',
+        '....wwWww.',
+        '...wwWww..',
+        '..wwWww...',
+        '..wWWw....',
+        '.kk.......',
+        'k.........',
     ],
+    // A little rolled scroll.
+    scroll: [
+        '.TTTTTTTT.',
+        'TttttttttT',
+        '.TTTTTTTT.',
+        '..TttttT..',
+        '..TtTTtT..',
+        '..TttttT..',
+        '..TtTTtT..',
+        '.TTTTTTTT.',
+        'TttttttttT',
+        '.TTTTTTTT.',
+    ],
+    // A tiny Earth.
     globe: [
-        '..#####..',
-        '.#..#..#.',
-        '#..#.#..#',
-        '#..#.#..#',
-        '#########',
-        '#..#.#..#',
-        '#..#.#..#',
-        '.#..#..#.',
-        '..#####..',
+        '...oooo...',
+        '.ollooooO.',
+        '.olllLoooO',
+        'oollLoollO',
+        'oooLooolLO',
+        'ooooloollO',
+        'oooollooLO',
+        '.oooLLoooO',
+        '.OoooLooO.',
+        '...OOOO...',
     ],
+    // Settings: a hammer and a screwdriver, crossed.
     cog: [
-        '....#....',
-        '.#.###.#.',
-        '..#####..',
-        '.##...##.',
-        '###...###',
-        '.##...##.',
-        '..#####..',
-        '.#.###.#.',
-        '....#....',
+        's....ss...',
+        '.s....ss..',
+        '..s....ss.',
+        '...s..b.ss',
+        '....sb...s',
+        '....bs....',
+        '...b..rr..',
+        '..b...rrr.',
+        '.b.....rrr',
+        'b.......rr',
     ],
     copy: [
         '######...',

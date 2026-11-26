@@ -4,6 +4,10 @@
         :class="[`is-${side}`, { 'is-unknown': !known, 'is-cracked': cracked }]"
         tabindex="0"
         :aria-label="summary"
+        @pointerenter="tipShown = true"
+        @pointerleave="tipShown = false"
+        @focus="tipShown = true"
+        @blur="tipShown = false"
     >
         <svg
             class="orb-art"
@@ -40,8 +44,29 @@
                     <stop offset="60%" stop-color="rgba(255,255,255,0.06)" />
                     <stop offset="100%" stop-color="rgba(255,255,255,0)" />
                 </radialGradient>
+                <!--
+                    Pixel art: sample the picture every few units and grow each
+                    sample into a block, so the glass, liquid and rim are chunky
+                    like the rest of the app (the waves still move, in steps).
+                -->
+                <filter
+                    :id="`${uid}-pixelate`"
+                    filterUnits="userSpaceOnUse"
+                    primitiveUnits="userSpaceOnUse"
+                    x="0"
+                    y="0"
+                    :width="size"
+                    :height="size"
+                >
+                    <feFlood x="1" y="1" width="1" height="1" />
+                    <feComposite :width="pixelSize" :height="pixelSize" />
+                    <feTile result="grid" />
+                    <feComposite in="SourceGraphic" in2="grid" operator="in" />
+                    <feMorphology operator="dilate" :radius="(pixelSize - 1) / 2" />
+                </filter>
             </defs>
 
+            <g :filter="`url(#${uid}-pixelate)`">
             <!-- The empty glass. -->
             <circle :cx="c" :cy="c" :r="inner" :fill="`url(#${uid}-glass)`" />
 
@@ -131,6 +156,7 @@
                 stroke="#14110f"
                 stroke-width="1"
             />
+            </g>
         </svg>
 
         <div class="orb-reading" aria-hidden="true">
@@ -142,53 +168,39 @@
             <span v-else-if="!cracked" class="unknown-mark">?</span>
         </div>
 
-        <!-- Whose orb: a little shield bearing their mark, on the inner edge. -->
-        <svg
-            class="orb-shield"
-            viewBox="0 0 34 40"
-            width="34"
-            height="40"
-            aria-hidden="true"
-        >
-            <path :d="shieldPath" fill="#14110f" transform="translate(0 1.5)" opacity="0.7" />
-            <path :d="shieldPath" :fill="crest === 'claude' ? '#efe4cf' : '#1d1d22'" stroke="#c9a24a" stroke-width="2" />
-            <path :d="shieldPath" fill="none" stroke="#3a2a12" stroke-width="0.8" transform="translate(17 19.5) scale(0.82) translate(-17 -19.5)" opacity="0.5" />
-            <!-- Claude's spark. -->
-            <g v-if="crest === 'claude'" transform="translate(17 18)" stroke="#d97757" stroke-width="2.6" stroke-linecap="round">
-                <line
-                    v-for="(ray, index) in sparkRays"
-                    :key="`ray${index}`"
-                    :x1="ray.x1"
-                    :y1="ray.y1"
-                    :x2="ray.x2"
-                    :y2="ray.y2"
-                />
-            </g>
-            <!-- Cursor's cube. -->
-            <g v-else transform="translate(17 18.5)">
-                <polygon points="0,-10 8.7,-5 0,0 -8.7,-5" fill="#f2f2f2" />
-                <polygon points="-8.7,-5 0,0 0,10 -8.7,5" fill="#a9a9ad" />
-                <polygon points="8.7,-5 8.7,5 0,10 0,0" fill="#5c5c63" />
-                <path d="M -8.7 -5 L 8.7 -5 L 0 10 Z" fill="none" stroke="#1d1d22" stroke-width="0.9" opacity="0.35" />
-            </g>
-        </svg>
+        <!-- Whose orb: a little shield bearing their mark, leaning on the inner edge. -->
+        <canvas ref="shieldEl" class="orb-shield" aria-hidden="true" />
 
-        <div class="orb-tip" role="tooltip">
-            <strong>{{ name }}</strong>
-            <template v-if="known">
-                <p v-for="meter in usage!.meters" :key="meter.label">
-                    <span>{{ meter.label }}</span>
-                    <span>{{ meter.usedPercent === null ? 'unknown' : `${Math.round(meter.usedPercent)}% used` }}</span>
-                    <em v-if="meter.resetsAt">resets {{ resetText(meter.resetsAt) }}</em>
-                </p>
-            </template>
-            <p v-else class="tip-error">{{ usage?.error ?? 'Checking…' }}</p>
-        </div>
+        <!--
+            The details, on a banner thrust in from the edge of the screen above
+            the orb while it's hovered: in its provider's cloth.
+        -->
+        <Transition :name="`orb-tip-${side}`">
+            <div v-if="tipShown" class="orb-tip" role="tooltip">
+                <HangingBanner
+                    :width="252"
+                    :pole="side"
+                    :cloth="crest === 'claude' ? claudeCloth : cursorCloth"
+                >
+                    <strong class="tip-name">{{ name }}</strong>
+                    <template v-if="known">
+                        <p v-for="meter in usage!.meters" :key="meter.label" class="tip-meter">
+                            <span>{{ meter.label }}</span>
+                            <span>{{ meter.usedPercent === null ? '?' : `${Math.round(meter.usedPercent)}% used` }}</span>
+                            <em v-if="meter.resetsAt">resets {{ resetText(meter.resetsAt) }}</em>
+                        </p>
+                    </template>
+                    <p v-else class="tip-error">{{ usage?.error ?? 'Checking…' }}</p>
+                </HangingBanner>
+            </div>
+        </Transition>
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import HangingBanner from '../scroll/HangingBanner.vue';
+import { claudeCloth, cursorCloth } from '../scroll/bannerCloth.js';
 import type { ProviderUsage } from '../../../electron/Api.js';
 
 const props = defineProps<{
@@ -203,9 +215,12 @@ const props = defineProps<{
 }>();
 
 const size = 124;
+const tipShown = ref(false);
 const c = size / 2;
 const inner = 50;
 const uid = `orb-${Math.random().toString(36).slice(2, 8)}`;
+// How big the orb's pixels are (odd, in the orb's units).
+const pixelSize = 3;
 
 const known = computed(() => Boolean(props.usage && props.usage.meters.length && !props.usage.error));
 /** Asked for usage and couldn't get it: cracked and empty. */
@@ -252,20 +267,73 @@ const cracks = (() => {
     return lines;
 })();
 
-// A heater shield.
-const shieldPath = 'M 2 2 H 32 V 17 C 32 29 24 35 17 38.5 C 10 35 2 29 2 17 Z';
+// The shield is drawn as pixel art: its artwork rendered small onto a
+// canvas (tilted to lean on the orb), edges snapped hard, then shown at
+// twice the size with square pixels, like the rest of the app.
+const shieldEl = ref<HTMLCanvasElement | null>(null);
+const shieldPixels = { width: 24, height: 26 };
+const shieldScale = 2;
+// Leans its top in towards the orb.
+const shieldTilt = 12;
 
-// Claude's spark: rays of uneven length round a point.
-const sparkRays = Array.from({ length: 12 }, (_, index) => {
-    const angle = ((index * 30 + 8) * Math.PI) / 180;
-    const length = [10, 7, 9, 6.5, 10.5, 7.5][index % 6]!;
-    return {
-        x1: (Math.cos(angle) * 2.2).toFixed(2),
-        y1: (Math.sin(angle) * 2.2).toFixed(2),
-        x2: (Math.cos(angle) * length).toFixed(2),
-        y2: (Math.sin(angle) * length).toFixed(2),
+function shieldArt(crest: 'claude' | 'cursor'): string {
+    const outline = 'M 2 2 H 32 V 17 C 32 29 24 35 17 38.5 C 10 35 2 29 2 17 Z';
+    const field = crest === 'claude' ? '#efe4cf' : '#1d1d22';
+    let mark: string;
+    if (crest === 'claude') {
+        // Claude's spark: rays of uneven length round a point.
+        const rays = Array.from({ length: 8 }, (_, index) => {
+            const angle = ((index * 45 + 10) * Math.PI) / 180;
+            const length = [11, 8, 10.5, 8.5][index % 4]!;
+            return `<line x1="0" y1="0" x2="${(Math.cos(angle) * length).toFixed(2)}" y2="${(Math.sin(angle) * length).toFixed(2)}"/>`;
+        }).join('');
+        mark = `<g transform="translate(17 18)" stroke="#d97757" stroke-width="2.4" stroke-linecap="square">${rays}</g>`;
+    } else {
+        // Cursor's cube.
+        mark = '<g transform="translate(17 18.5) scale(1.1)">'
+            + '<polygon points="0,-10 8.7,-5 0,0 -8.7,-5" fill="#f2f2f2"/>'
+            + '<polygon points="-8.7,-5 0,0 0,10 -8.7,5" fill="#a9a9ad"/>'
+            + '<polygon points="8.7,-5 8.7,5 0,10 0,0" fill="#5c5c63"/>'
+            + '</g>';
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 40" width="34" height="40">`
+        + `<path d="${outline}" fill="${field}" stroke="#c9a24a" stroke-width="3.2"/>`
+        + mark
+        + `<path d="${outline}" fill="none" stroke="#16110b" stroke-width="1.2"/>`
+        + '</svg>';
+}
+
+function drawShield() {
+    const canvas = shieldEl.value;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) {
+        return;
+    }
+    canvas.width = shieldPixels.width;
+    canvas.height = shieldPixels.height;
+    canvas.style.width = `${shieldPixels.width * shieldScale}px`;
+    canvas.style.height = `${shieldPixels.height * shieldScale}px`;
+    const image = new Image();
+    image.onload = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate(((props.side === 'left' ? -shieldTilt : shieldTilt) * Math.PI) / 180);
+        // The artwork is 34×40; at half size it's 17×20 pixels.
+        ctx.drawImage(image, -8.5, -10, 17, 20);
+        ctx.restore();
+        // Hard edges: every pixel is either there or not.
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = pixels.data;
+        for (let i = 3; i < data.length; i += 4) {
+            data[i] = data[i]! >= 110 ? 255 : 0;
+        }
+        ctx.putImageData(pixels, 0, 0);
     };
-});
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(shieldArt(props.crest))}`;
+}
+
+onMounted(drawShield);
 
 /** Each limit's half (or the whole orb), and how full it is (what's left). */
 const parts = computed(() => {
@@ -402,65 +470,146 @@ function resetText(at: number): string {
 
 .orb-tip {
     position: absolute;
-    bottom: calc(100% + 6px);
-    width: 220px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--panel);
-    box-shadow: var(--shadow);
-    font-size: 0.82rem;
-    line-height: 1.35;
-    opacity: 0;
-    transform: translateY(4px);
-    transition: opacity 0.15s ease, transform 0.15s ease;
-    pointer-events: none;
+    bottom: calc(100% + 4px);
     z-index: 5;
+    pointer-events: none;
 }
 
+/* Its pole at the screen's edge (the orbs sit 18px in from it). */
 .usage-orb.is-left .orb-tip {
-    left: 12px;
+    left: -18px;
 }
 
 .usage-orb.is-right .orb-tip {
-    right: 12px;
+    right: -18px;
 }
 
-.usage-orb:hover .orb-tip,
-.usage-orb:focus-visible .orb-tip {
-    opacity: 1;
-    transform: none;
+/*
+ * Coming: the pole is thrust in from off the edge, then the cloth unrolls
+ * out from it in chunky steps. Going: it rolls back to the pole, which is
+ * pulled away off the edge. (The pole is 15px across with its ropes.)
+ */
+.orb-tip-left-enter-active {
+    animation: orb-tip-in-left 0.34s both;
 }
 
-.orb-tip strong {
+.orb-tip-left-leave-active {
+    animation: orb-tip-out-left 0.32s both;
+}
+
+.orb-tip-right-enter-active {
+    animation: orb-tip-in-right 0.34s both;
+}
+
+.orb-tip-right-leave-active {
+    animation: orb-tip-out-right 0.32s both;
+}
+
+@keyframes orb-tip-in-left {
+    0% {
+        clip-path: inset(0 calc(100% - 15px) 0 0);
+        transform: translateX(-16px);
+        animation-timing-function: ease-out;
+    }
+    30% {
+        clip-path: inset(0 calc(100% - 15px) 0 0);
+        transform: translateX(0);
+        animation-timing-function: steps(8, end);
+    }
+    100% {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(0);
+    }
+}
+
+@keyframes orb-tip-out-left {
+    0% {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(0);
+        animation-timing-function: steps(8, end);
+    }
+    70% {
+        clip-path: inset(0 calc(100% - 15px) 0 0);
+        transform: translateX(0);
+        animation-timing-function: ease-in;
+    }
+    100% {
+        clip-path: inset(0 calc(100% - 15px) 0 0);
+        transform: translateX(-16px);
+    }
+}
+
+@keyframes orb-tip-in-right {
+    0% {
+        clip-path: inset(0 0 0 calc(100% - 15px));
+        transform: translateX(16px);
+        animation-timing-function: ease-out;
+    }
+    30% {
+        clip-path: inset(0 0 0 calc(100% - 15px));
+        transform: translateX(0);
+        animation-timing-function: steps(8, end);
+    }
+    100% {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(0);
+    }
+}
+
+@keyframes orb-tip-out-right {
+    0% {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(0);
+        animation-timing-function: steps(8, end);
+    }
+    70% {
+        clip-path: inset(0 0 0 calc(100% - 15px));
+        transform: translateX(0);
+        animation-timing-function: ease-in;
+    }
+    100% {
+        clip-path: inset(0 0 0 calc(100% - 15px));
+        transform: translateX(16px);
+    }
+}
+
+.tip-name {
     display: block;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
+    font-weight: 400;
+    font-size: 1.35rem;
+    color: #f2cf6b;
 }
 
-.orb-tip p {
+.usage-orb.is-right .tip-name {
+    color: #e3ebf5;
+}
+
+.tip-meter {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 0 8px;
-    margin: 4px 0 0;
+    margin: 3px 0 0;
 }
 
-.orb-tip em {
+.tip-meter em {
     grid-column: 1 / -1;
-    color: var(--mute);
+    color: rgba(251, 240, 204, 0.72);
     font-style: normal;
-    font-size: 0.76rem;
+    font-size: 0.95rem;
 }
 
-.orb-tip .tip-error {
-    display: block;
-    color: var(--mute);
+.tip-error {
+    margin: 2px 0 0;
+    color: #f3d9c4;
 }
 
-/* Whose orb: the shield sits on the rim's inner lower edge (towards the bar's middle). */
+/* Whose orb: the shield leans on the rim's inner lower edge (towards the bar's middle). */
 .orb-shield {
     position: absolute;
-    bottom: -2px;
-    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7));
+    bottom: -6px;
+    image-rendering: pixelated;
+    filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.55));
     pointer-events: none;
 }
 

@@ -2,8 +2,8 @@
     <button
         type="button"
         class="rune-button"
-        :class="[`is-${tone}`, `is-${size}`]"
-        :title="label"
+        :class="[`is-${tone}`, `is-${size}`, { 'is-soft-glow': softGlowRunes.has(icon) }]"
+        :title="nativeTooltip ? label : undefined"
         :aria-label="label"
         :style="{ '--pulse-delay': `${pulseDelay}s` }"
     >
@@ -13,8 +13,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { type RuneIcon, runeGlyphs } from './runes.js';
+import { computed, inject, onMounted, ref, watch } from 'vue';
+import { type RuneIcon, runeGlyphs, runeInks, softGlowRunes } from './runes.js';
 
 /**
  * A carved stone tile with a glowing rune, in chunky pixel art. The stone and
@@ -32,6 +32,10 @@ const props = withDefaults(defineProps<{
 });
 
 const tiles = 14;
+// Somewhere that names its runes itself (the bottom bar's banner) turns off
+// the browser's tooltip.
+const nativeTooltip = inject('runeNativeTooltip', true);
+
 const stoneEl = ref<HTMLCanvasElement | null>(null);
 const runeEl = ref<HTMLCanvasElement | null>(null);
 
@@ -116,11 +120,12 @@ function draw() {
     const lit = glyphColors[props.tone];
     shape.forEach((line, row) => {
         [...line].forEach((cell, column) => {
-            if (cell !== '#') {
+            const ink = cell === '#' ? lit : runeInks[cell];
+            if (!ink) {
                 return;
             }
             plotStone(left + column + 1, top + row + 1, stone.groove);
-            plotRune(left + column, top + row, lit);
+            plotRune(left + column, top + row, ink);
         });
     });
 }
@@ -154,6 +159,15 @@ watch(() => [props.icon, props.tone], draw);
     --glow-strong: rgba(255, 196, 80, 0.85);
     --glow-hot: #fff6dc;
     --glow-wide: rgba(240, 160, 50, 0.7);
+}
+
+/* A softer glow, for runes whose colours carry them. */
+.rune-button.is-soft-glow {
+    --glow-core: rgba(200, 255, 245, 0.35);
+    --glow: rgba(110, 250, 225, 0.18);
+    --glow-strong: rgba(110, 250, 225, 0.32);
+    --glow-hot: rgba(223, 255, 249, 0.55);
+    --glow-wide: rgba(80, 230, 210, 0.28);
 }
 
 .rune-button.is-small {

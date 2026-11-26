@@ -8,7 +8,28 @@
             :usage="usageFor('claude')"
             :tones="claudeTones"
         />
-        <div class="bar-middle">
+        <!--
+            What the hovered rune does, on a banner over the bar's top edge: it
+            unfurls in place (again for each rune), and when nothing's hovered
+            it furls up and sinks behind the bar.
+        -->
+        <Transition name="bar-banner">
+            <div v-if="hintShown" class="bar-banner">
+                <TitleBanner
+                    :key="hint"
+                    class="bar-banner-cloth"
+                    :title="hint"
+                    :max-width="360"
+                />
+            </div>
+        </Transition>
+        <div
+            class="bar-middle"
+            @pointerover="showHint"
+            @pointerout="hideHint"
+            @focusin="showHint"
+            @focusout="hideHint"
+        >
             <slot />
         </div>
         <UsageOrb
@@ -23,9 +44,38 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import type { AgentProvider, ProviderUsage } from '../../../electron/Api.js';
 import UsageOrb from './UsageOrb.vue';
+import TitleBanner from '../scroll/TitleBanner.vue';
+
+// The bar names its runes on its banner, not with the browser's tooltip.
+provide('runeNativeTooltip', false);
+
+// The last rune's name (kept while the banner furls away) and whether it's up.
+const hint = ref('');
+const hintShown = ref(false);
+let hideTimer = 0;
+
+/** The rune under the pointer (or focused): show its name. */
+function showHint(event: Event) {
+    const rune = (event.target as Element | null)?.closest?.('.rune-button');
+    const label = rune?.getAttribute('aria-label');
+    if (!rune || !label || (rune as HTMLButtonElement).disabled) {
+        return;
+    }
+    window.clearTimeout(hideTimer);
+    hint.value = label;
+    hintShown.value = true;
+}
+
+/** Left it: hide the banner, unless the next rune is straight after. */
+function hideHint() {
+    window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(() => {
+        hintShown.value = false;
+    }, 80);
+}
 
 // How often the orbs refill from the providers (ms).
 const refreshMs = 60_000;
@@ -79,6 +129,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     window.clearInterval(timer);
+    window.clearTimeout(hideTimer);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('agent-controller:usage-settings', load);
 });
@@ -110,6 +161,62 @@ onBeforeUnmount(() => {
 
 .orb-right {
     right: 18px;
+}
+
+/* Centred over the bar's middle, half above its top edge and half on it. */
+.bar-banner {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    z-index: 6;
+    height: 51px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+/* Unfurling: the cloth rolls down from the pole, in chunky steps. */
+.bar-banner-cloth {
+    animation: bar-banner-unfurl 0.2s steps(6, end) both;
+}
+
+@keyframes bar-banner-unfurl {
+    from {
+        clip-path: inset(0 0 calc(100% - 14px) 0);
+    }
+    to {
+        clip-path: inset(0 0 0 0);
+    }
+}
+
+/*
+ * Going: furl up to the pole, then sink behind the bar. The banner straddles
+ * the bar's top edge (25.5px down its 51px), so as it sinks, whatever passes
+ * below that edge is clipped away, as if behind the bar.
+ */
+.bar-banner-leave-active {
+    animation: bar-banner-furl 0.36s linear both;
+}
+
+@keyframes bar-banner-furl {
+    0% {
+        clip-path: inset(0 0 0 0);
+        transform: translate(-50%, -50%);
+        animation-timing-function: steps(6, end);
+    }
+    45% {
+        clip-path: inset(0 0 37px 0);
+        transform: translate(-50%, -50%);
+        animation-timing-function: ease-in;
+    }
+    65% {
+        clip-path: inset(0 0 37px 0);
+        transform: translate(-50%, calc(-50% + 11.5px));
+        animation-timing-function: linear;
+    }
+    100% {
+        clip-path: inset(0 0 51px 0);
+        transform: translate(-50%, calc(-50% + 26px));
+    }
 }
 
 .bar-middle {

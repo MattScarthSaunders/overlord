@@ -77,7 +77,6 @@
                 />
             </template>
             <template v-else-if="view === 'workspaces' && hasApi">
-                <RuneButton icon="flame" label="Open threads" @click="view = 'open'" />
                 <RuneButton icon="plus" label="Add workspace" @click="workspaceScene?.openFinder()" />
                 <RuneButton
                     icon="quill"
@@ -85,6 +84,7 @@
                     label="New thread"
                     @click="newThreadOpen = true"
                 />
+                <RuneButton icon="scroll" label="Open threads" @click="view = 'open'" />
             </template>
             <span class="divider" aria-hidden="true" />
             <RuneButton icon="globe" label="Open browser" :disabled="!hasApi" @click="openBrowser" />
