@@ -16,24 +16,10 @@ export function openReadonlyDb(dbPath: string): SqliteDb {
     const target = resolveReadablePath(dbPath);
     return {
         get(sql, ...params) {
-            const rows = queryJson(target.path, sql, params);
-            const first = rows[0];
-            if (!first) {
-                return null;
-            }
-            const value = first.value ?? Object.values(first)[0];
-            return value == null ? null : String(value);
+            return queryValues(target.path, sql, params)[0] ?? null;
         },
         all(sql, ...params) {
-            const rows = queryJson(target.path, sql, params);
-            const values: string[] = [];
-            for (const row of rows) {
-                const value = row.value ?? Object.values(row)[0];
-                if (value != null) {
-                    values.push(String(value));
-                }
-            }
-            return values;
+            return queryValues(target.path, sql, params);
         },
         close() {
             if (!target.temporary) {
@@ -74,7 +60,7 @@ const maxCopyBytes = 200 * 1024 * 1024;
 
 function resolveReadablePath(dbPath: string): { path: string; temporary: boolean } {
     try {
-        queryJson(dbPath, 'SELECT 1 AS value', []);
+        queryValues(dbPath, 'SELECT 1 AS value', []);
         return { path: dbPath, temporary: false };
     } catch (error) {
         if (timedOut(error) || fs.statSync(dbPath).size > maxCopyBytes) {
@@ -97,11 +83,14 @@ function resolveReadablePath(dbPath: string): { path: string; temporary: boolean
     }
 }
 
-function queryJson(
-    dbPath: string,
-    sql: string,
-    params: string[],
-): Array<Record<string, unknown>> {
+// Plain list output with control characters between rows and for NULL. (The
+// CLI's -json mode is extremely slow on large values: a 1.4 MB Cursor record
+// took 20+ seconds where plain output takes milliseconds.)
+const rowSeparator = '\x1e';
+const nullMarker = '\x1dNULL\x1d';
+
+/** Run a single-column query and return its non-NULL values. */
+function queryValues(dbPath: string, sql: string, params: string[]): string[] {
     let index = 0;
     const bound = sql.replace(/\?/g, () => {
         const value = params[index++] ?? '';
@@ -109,7 +98,13 @@ function queryJson(
     });
     const stdout = execFileSync(
         'sqlite3',
-        ['-batch', '-json', '-cmd', `.timeout ${busyTimeoutMs}`, dbPath, bound],
+        [
+            '-batch', '-list', '-noheader',
+            '-newline', rowSeparator,
+            '-nullvalue', nullMarker,
+            '-cmd', `.timeout ${busyTimeoutMs}`,
+            dbPath, bound,
+        ],
         {
             encoding: 'utf8',
             maxBuffer: 64 * 1024 * 1024,
@@ -118,10 +113,9 @@ function queryJson(
             stdio: ['ignore', 'pipe', 'pipe'],
         },
     );
-    if (!stdout.trim()) {
-        return [];
-    }
-    return JSON.parse(stdout) as Array<Record<string, unknown>>;
+    const rows = stdout.split(rowSeparator);
+    rows.pop(); // the separator ends every row, including the last
+    return rows.filter((row) => row !== nullMarker);
 }
 
 function timedOut(error: unknown): boolean {

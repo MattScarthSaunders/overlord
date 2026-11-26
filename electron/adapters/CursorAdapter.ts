@@ -1173,9 +1173,11 @@ export class CursorAdapter implements AgentAdapter {
     }
 
     private readBubbleMessages(globalDb: SqliteDb, threadId: string): ChatMessage[] {
+        // A key range (indexed) rather than LIKE (a scan of a gigabyte table).
         const rows = globalDb.all(
-            `SELECT value FROM cursorDiskKV WHERE key LIKE ?`,
-            `bubbleId:${threadId}:%`,
+            `SELECT value FROM cursorDiskKV WHERE key >= ? AND key < ?`,
+            `bubbleId:${threadId}:`,
+            `bubbleId:${threadId};`,
         );
         const messages: ChatMessage[] = [];
         for (const raw of rows) {
@@ -1269,9 +1271,11 @@ export class CursorAdapter implements AgentAdapter {
     }
 
     private readLastThought(globalDb: SqliteDb, composerId: string): string | null {
+        // A key range (indexed) rather than LIKE (a scan of a gigabyte table).
         const rows = globalDb.all(
-            `SELECT value FROM cursorDiskKV WHERE key LIKE ?`,
-            `bubbleId:${composerId}:%`,
+            `SELECT value FROM cursorDiskKV WHERE key >= ? AND key < ?`,
+            `bubbleId:${composerId}:`,
+            `bubbleId:${composerId};`,
         );
         let bestText: string | null = null;
         let bestTime = -1;

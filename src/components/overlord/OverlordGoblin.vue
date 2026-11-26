@@ -41,7 +41,39 @@ const c = {
     wood: ['#5b3a1e', '#7a5030', '#9a6a40', '#b88654'],
     cushion: ['#3a1c60', '#5a2d91', '#7b48b8', '#9a6ad0'],
     gold: ['#9c6b22', '#d9a441', '#f2cf6b'],
+    ruby: ['#a3243c', '#f07a8a'],
+    sapphire: ['#2f4fae', '#8ab0f0'],
+    pearl: ['#d8cdb4', '#fff6e0'],
 };
+
+/**
+ * His crown, far too big for him: drawn in its own frame (u along the band,
+ * v up from its bottom rim) and tipped down to the left, so it has slid over
+ * his left ear and the brim sits low over his left eye.
+ */
+const crown = {
+    cx: 40,
+    cy: 21,
+    tilt: (-17 * Math.PI) / 180,
+    halfWidth: 22,
+    band: 7,
+    spikes: [-17.5, -8.75, 0, 8.75, 17.5],
+    spikeHalf: 4.4,
+    spikeHeight: (u: number) => (u === 0 ? 10 : 8),
+};
+
+function crownFrame(x: number, y: number): [number, number] {
+    const dx = x + 0.5 - crown.cx;
+    const dy = y + 0.5 - crown.cy;
+    const cos = Math.cos(crown.tilt);
+    const sin = Math.sin(crown.tilt);
+    // Undo the tilt; v grows upwards from the bottom of the band.
+    return [dx * cos + dy * sin, -(-dx * sin + dy * cos)];
+}
+
+function nearestSpike(u: number): number {
+    return crown.spikes.reduce((best, c) => (Math.abs(u - c) < Math.abs(u - best) ? c : best));
+}
 
 type Shape = (x: number, y: number) => boolean;
 type Shade = (x: number, y: number) => string;
@@ -193,6 +225,15 @@ function draw(mouth: number, blinking: boolean, bob: number) {
         }
     }
 
+    // His left ear is squashed flat under the crown, drooping out and down.
+    const flatEar: Array<[number, number]> = [
+        [23, 21], [17, 22], [11, 23.5], [4.5, 26.5], [6.5, 29.5], [9.5, 32],
+        [13.5, 34], [18, 35.5], [23, 36],
+    ];
+    const flatEarInner: Array<[number, number]> = [
+        [21, 24.5], [16, 25], [11.5, 26.5], [8.5, 28], [10.5, 30.5], [14, 32.5], [21, 33.5],
+    ];
+
     // Ears shaped like acorns on their sides: a fairly straight top edge, a
     // round belly underneath, narrowing to a point that tips up and out.
     const leftEar: Array<[number, number]> = [
@@ -203,9 +244,9 @@ function draw(mouth: number, blinking: boolean, bob: number) {
         [22, 19], [17, 17], [12, 15.5], [8, 14.5], [9.5, 18.5], [12, 23], [15.5, 26.5], [21, 29.5],
     ];
     const mirror = (points: Array<[number, number]>) => points.map(([x, y]) => [art.width - x, y] as [number, number]);
-    part(polygon(leftEar), cel(14, 22, 10, 10, c.skin), true, h);
+    part(polygon(flatEar), cel(14, 28, 10, 7, c.skin), true, h);
     part(polygon(mirror(leftEar)), cel(66, 22, 10, 10, c.skin), true, h);
-    part(polygon(leftEarInner), cel(15, 22, 7, 7, c.earInner), false, h);
+    part(polygon(flatEarInner), cel(15, 29, 7, 5, c.earInner), false, h);
     part(polygon(mirror(leftEarInner)), cel(65, 22, 7, 7, c.earInner), false, h);
 
     // A big round head, a little wider at the cheeks.
@@ -274,7 +315,50 @@ function draw(mouth: number, blinking: boolean, bob: number) {
         }
     }
 
+    drawCrown(h);
     render();
+}
+
+function drawCrown(h: number) {
+    const shape: Shape = (x, y) => {
+        const [u, v] = crownFrame(x, y);
+        if (Math.abs(u) > crown.halfWidth || v < 0) {
+            return false;
+        }
+        if (v <= crown.band) {
+            return true;
+        }
+        const spike = nearestSpike(u);
+        const height = crown.spikeHeight(spike);
+        const across = Math.abs(u - spike) / crown.spikeHalf;
+        return across <= 1 && v - crown.band <= height * (1 - across);
+    };
+    part(shape, (x, y) => {
+        const [u, v] = crownFrame(x, y);
+        if (v <= crown.band) {
+            // The band: a bright upper rim, a shadowed lower edge.
+            return v > crown.band - 1.3 ? c.gold[2]! : v < 1.6 ? c.gold[0]! : c.gold[1]!;
+        }
+        // Spikes catch the light on their left faces.
+        return u < nearestSpike(u) ? c.gold[2]! : c.gold[1]!;
+    }, true, h);
+
+    // A pearl on every point and jewels set in the band.
+    const blob = (cu: number, cv: number, r: number, ramp: string[]) => {
+        part((x, y) => {
+            const [u, v] = crownFrame(x, y);
+            return (u - cu) ** 2 + (v - cv) ** 2 <= r * r;
+        }, (x, y) => {
+            const [u, v] = crownFrame(x, y);
+            return u - cu + (cv - v) < -0.4 ? ramp[1]! : ramp[0]!;
+        }, true, h);
+    };
+    for (const spike of crown.spikes) {
+        blob(spike, crown.band + crown.spikeHeight(spike) - 0.9, 1.5, c.pearl);
+    }
+    for (const [u, ramp] of [[-12, c.ruby], [0, c.sapphire], [12, c.ruby]] as const) {
+        blob(u, crown.band / 2, 1.9, [...ramp]);
+    }
 }
 
 function render() {
