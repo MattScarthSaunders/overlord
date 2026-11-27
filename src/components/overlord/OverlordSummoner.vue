@@ -1,17 +1,15 @@
 <template>
-    <div
-        class="summoner"
-        @mouseenter="hovered = true"
-        @mouseleave="hovered = false"
-    >
+    <div class="summoner">
+        <!-- Pull the rope to call him. -->
+        <PullRope v-if="!busy" @pull="emit('summon')" />
+        <!-- While he's working on something, he hangs down on his swing. -->
         <button
             type="button"
             class="hanger"
             title="Ask the overlord"
             aria-label="Ask the overlord"
+            :tabindex="busy ? 0 : -1"
             @click="emit('summon')"
-            @focus="hovered = true"
-            @blur="hovered = false"
         >
             <OverlordSwing
                 ref="swingRef"
@@ -29,13 +27,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import OverlordSwing from './OverlordSwing.vue';
+import PullRope from './PullRope.vue';
 import { summonerHiddenAt } from './overlordArt.js';
 import { lowerSwing, raiseSwing } from './swingMotion.js';
 
 /**
- * A hover spot at the top middle of the window. Hovering lowers the overlord
- * on his swing so he peeks in; clicking him opens his scroll. He stays down
- * while he is still working on something.
+ * How the overlord is called: a bell-pull rope hanging at the top middle of
+ * the window. While he's working on something he hangs down on his swing
+ * instead; clicking him opens his scroll.
  */
 const props = defineProps<{
     /** Working on something: he stays lowered. */
@@ -46,9 +45,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ summon: [] }>();
 
-const hovered = ref(false);
 const swingRef = ref<{ el: HTMLElement | null } | null>(null);
-const shown = computed(() => hovered.value || props.busy);
+const shown = computed(() => Boolean(props.busy));
 const hiddenAt = summonerHiddenAt;
 
 function move(show: boolean) {
@@ -56,6 +54,8 @@ function move(show: boolean) {
     if (!el) {
         return;
     }
+    // Marked so leaving only reels him up if he's actually down.
+    el.dataset.lowered = show ? 'true' : '';
     void (show ? lowerSwing(el, 700) : raiseSwing(el, hiddenAt, 420));
 }
 
@@ -69,7 +69,7 @@ watch(shown, move);
 </script>
 
 <style scoped>
-/* The hover zone: the middle of the window's top edge. */
+/* At the middle of the window's top edge (it takes no clicks itself). */
 .summoner {
     position: fixed;
     z-index: 40;
@@ -78,6 +78,7 @@ watch(shown, move);
     width: 330px;
     height: 72px;
     transform: translateX(-50%);
+    pointer-events: none;
 }
 
 .hanger {

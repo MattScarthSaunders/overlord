@@ -252,10 +252,21 @@ function onOverlordLeave(el: Element, done: () => void) {
     void departOverlord(el as HTMLElement).finally(done);
 }
 
-/** The peeking overlord is reeled up as the full one comes down. */
+/** The rope (or the peeking overlord) is drawn up as the full one comes down. */
 function onSummonerLeave(el: Element, done: () => void) {
-    const swing = (el as HTMLElement).querySelector<HTMLElement>('[data-swing]');
-    void (swing ? raiseSwing(swing, summonerHiddenAt, 380) : Promise.resolve()).finally(done);
+    // Only if he's hanging down: reeling up a hidden swing would dip it
+    // into view first.
+    const swing = (el as HTMLElement).querySelector<HTMLElement>('[data-swing][data-lowered="true"]');
+    // The pull-rope is drawn back up out of view too.
+    const rope = (el as HTMLElement).querySelector<HTMLElement>('[data-rope]');
+    const ropeUp = rope?.animate(
+        [{ transform: 'translateY(0)' }, { transform: 'translateY(-200px)' }],
+        { duration: 380, easing: 'ease-in', fill: 'forwards' },
+    ).finished;
+    void Promise.all([
+        swing ? raiseSwing(swing, summonerHiddenAt, 380) : Promise.resolve(),
+        ropeUp ?? Promise.resolve(),
+    ]).catch(() => undefined).finally(done);
 }
 
 function reportUi() {
