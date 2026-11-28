@@ -2,14 +2,17 @@
     <div class="app-frame">
         <div class="app-shell" :style="shellStyle">
             <ForestBackdrop />
-            <!-- Where we are; the buttons live in the bottom bar. -->
+            <!-- Where we are, on a pennant bracketed to the side of the window: it
+                 furls away as a view is left and unfurls for the next. The buttons
+                 live in the bottom bar. -->
             <header class="top-bar">
-                <PennantBanner
-                    v-if="view === 'threads' && activeWorkspace"
-                    :key="activeWorkspace.id"
-                    :title="activeWorkspace.label"
-                />
-                <PennantBanner v-else-if="view === 'open'" title="Open threads" />
+                <Transition name="pennant" mode="out-in">
+                    <PennantBanner
+                        v-if="appRevealed && pennant"
+                        :key="pennant.key"
+                        :title="pennant.title"
+                    />
+                </Transition>
             </header>
             <main class="app-main">
                 <p v-if="!hasApi" class="boot-hint">
@@ -40,19 +43,23 @@
                     />
                 </template>
             </main>
-            <NewThreadPanel
-                v-if="newThreadOpen"
-                @close="newThreadOpen = false"
-                @started="onThreadStarted"
-            />
-            <SettingsPanel
-                v-if="settingsOpen"
-                @close="settingsOpen = false"
-                @saved="onSettingsSaved"
-            />
+            <Transition :css="false" @leave="rollAway">
+                <NewThreadPanel
+                    v-if="newThreadOpen"
+                    @close="newThreadOpen = false"
+                    @started="onThreadStarted"
+                />
+            </Transition>
+            <Transition :css="false" @leave="rollAway">
+                <SettingsPanel
+                    v-if="settingsOpen"
+                    @close="settingsOpen = false"
+                    @saved="onSettingsSaved"
+                />
+            </Transition>
             <Transition :css="false" @leave="onSummonerLeave">
                 <OverlordSummoner
-                    v-if="hasApi && !overlordOpen"
+                    v-if="hasApi && appRevealed && !overlordOpen"
                     :busy="overlordBusy"
                     :talking="overlordSpeaking"
                     @summon="overlordOpen = true"
@@ -63,6 +70,10 @@
             </Transition>
         </div>
         <BottomBar>
+            <!-- This view's runes: they drop out of the bar as it's left, and the
+                 next view's drop in. -->
+            <Transition name="runes" mode="out-in" :duration="{ enter: 560, leave: 240 }">
+            <div :key="view" class="bar-runes">
             <!-- The two top-level views: every open thread (the default), or the camp
                  of workspaces. From the camp, or inside a workspace, it goes to the
                  open threads; from the open threads, back to the camp. -->
@@ -108,6 +119,8 @@
                     @click="newThreadOpen = true"
                 />
             </template>
+            </div>
+            </Transition>
             <span class="divider" aria-hidden="true" />
             <RuneButton icon="globe" label="Open browser" :disabled="!hasApi" @click="openBrowser" />
             <RuneButton icon="cog" label="Settings" :disabled="!hasApi" @click="settingsOpen = true" />
@@ -116,7 +129,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import '@fontsource/vt323/400.css';
 import type { CharacterEntity } from './characters/types.js';
 import type { OverlordCommand, OverlordEvent, StartThreadResult } from '../electron/Api.js';
@@ -130,12 +143,13 @@ import { summonerHiddenAt } from './components/overlord/overlordArt.js';
 import { useOverlordSpeaking } from './components/overlord/speaking.js';
 import PennantBanner from './components/scroll/PennantBanner.vue';
 import RuneButton from './components/scroll/RuneButton.vue';
+import { rollAway } from './components/scroll/scrollMotion.js';
 import SettingsPanel from './components/SettingsPanel.vue';
 import { forestGroundRatio } from './forest/ForestGround.js';
 import OpenThreadsScene from './scenes/OpenThreadsScene.vue';
 import ThreadScene from './scenes/ThreadScene.vue';
 import WorkspaceScene from './scenes/WorkspaceScene.vue';
-import { dismissLoadingScreen } from './loading/LoadingScreen.js';
+import { appRevealed, dismissLoadingScreen } from './loading/LoadingScreen.js';
 
 const hasApi = typeof window !== 'undefined' && Boolean(window.agentController);
 // Every open thread is the most useful view, so the app opens on it.
@@ -161,6 +175,18 @@ const threadScene = ref<{
     goToWorkspace: () => Promise<void>;
     refresh: () => Promise<void>;
 } | null>(null);
+
+/** The title on the pennant, and what makes it a different one (furl, then unfurl). */
+const pennant = computed(() => {
+    if (view.value === 'open') {
+        return { key: 'open', title: 'Open threads' };
+    }
+    if (view.value === 'workspaces') {
+        return { key: 'workspaces', title: 'Workspaces' };
+    }
+    const workspace = activeWorkspace.value;
+    return workspace ? { key: `workspace:${workspace.id}`, title: workspace.label } : null;
+});
 
 const shellStyle = {
     '--forest-ground': String(forestGroundRatio),
@@ -358,6 +384,8 @@ function writeFlag(key: string) {
 .app-frame {
     /* The layout's height; a window too narrow to fill shows it centred. */
     height: 100%;
+    /* The bar waits below the window until the app is revealed. */
+    overflow: hidden;
     max-height: 844px;
     width: 100%;
     margin-block: auto;
@@ -368,6 +396,9 @@ function writeFlag(key: string) {
 
 /* The scene: always the height it was laid out for (the bar sits below). */
 .app-shell {
+    /* How far the scene starts below the top of the window: the padding, the
+       title bar and the gap under it. (The thread scroll reaches up past it.) */
+    --scene-top: 97px;
     position: relative;
     flex: 1;
     min-height: 0;
@@ -388,6 +419,8 @@ function writeFlag(key: string) {
     display: flex;
     align-items: center;
     gap: 12px;
+    /* Out to the window's edge: the pennant's staff is bracketed to it. */
+    margin-left: -32px;
     margin-bottom: 18px;
     min-height: 51px;
     /* Only the pennant here: let clicks through to the scene elsewhere. */
@@ -401,6 +434,93 @@ function writeFlag(key: string) {
 .app-main {
     flex: 1;
     min-height: 0;
+}
+
+/*
+ * The pennant: the staff slides in from the window's edge, then the cloth
+ * unfurls along it in chunky steps; going, it furls back to the staff and the
+ * staff slides away. (The clip leaves room below for its shadow.)
+ */
+.pennant-enter-active {
+    animation: pennant-unfurl 0.52s both;
+}
+
+.pennant-leave-active {
+    animation: pennant-unfurl 0.34s reverse both;
+}
+
+@keyframes pennant-unfurl {
+    0% {
+        transform: translateX(-15px);
+        clip-path: inset(0 calc(100% - 12px) -9px 0);
+        animation-timing-function: ease-out;
+    }
+    28% {
+        transform: translateX(0);
+        clip-path: inset(0 calc(100% - 12px) -9px 0);
+        animation-timing-function: steps(7, end);
+    }
+    100% {
+        transform: translateX(0);
+        clip-path: inset(0 0 -9px 0);
+    }
+}
+
+.bar-runes {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+/* A view's runes drop into the bar one after another, with a little bounce... */
+.runes-enter-active > * {
+    animation: rune-drop 0.36s both;
+}
+
+.runes-enter-active > :nth-child(2) {
+    animation-delay: 50ms;
+}
+
+.runes-enter-active > :nth-child(3) {
+    animation-delay: 100ms;
+}
+
+.runes-enter-active > :nth-child(4) {
+    animation-delay: 150ms;
+}
+
+.runes-enter-active > :nth-child(5) {
+    animation-delay: 200ms;
+}
+
+@keyframes rune-drop {
+    0% {
+        transform: translateY(-70px);
+        opacity: 0;
+        animation-timing-function: ease-in;
+    }
+    20% {
+        opacity: 1;
+    }
+    70% {
+        transform: translateY(4px);
+        animation-timing-function: ease-out;
+    }
+    100% {
+        transform: translateY(0);
+    }
+}
+
+/* ...and fall out of it together as the view is left. */
+.runes-leave-active > * {
+    animation: rune-fall 0.24s ease-in both;
+}
+
+@keyframes rune-fall {
+    to {
+        transform: translateY(56px);
+        opacity: 0;
+    }
 }
 
 .divider {

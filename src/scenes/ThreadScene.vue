@@ -1,37 +1,41 @@
 <template>
     <section class="scene">
         <div class="stage-region">
-            <ThreadTerminal
-                v-if="terminalThread"
-                :key="terminalThread.id"
-                :thread-id="terminalThread.id"
-                :workspace-path="workspacePath"
-                :title="terminalThread.title"
-                @close="closeTerminal"
-                @open-editor="openThread(terminalThread.id)"
-            />
-            <ScrollPanel
-                v-if="pileList"
-                class="dead-scroll"
-                placement="inline"
-                :title="pileList.kind === 'dead' ? `${pileList.threads.length} fallen` : `${pileList.threads.length} asleep`"
-                subtitle="Click one to open its thread"
-                @close="closeDeadList"
-            >
-                <ul class="ink-list">
-                    <li v-for="thread in pileList.threads" :key="thread.id">
-                        <button
-                            type="button"
-                            class="ink-row"
-                            :class="{ 'is-active': thread.id === selectedThreadId }"
-                            @click="onDeadThreadSelect(thread)"
-                        >
-                            <span class="name">{{ thread.label }}</span>
-                            <span class="hint detail">{{ thread.detail }}</span>
-                        </button>
-                    </li>
-                </ul>
-            </ScrollPanel>
+            <Transition :css="false" mode="out-in" @leave="rollAway">
+                <ThreadTerminal
+                    v-if="terminalThread"
+                    :key="terminalThread.id"
+                    :thread-id="terminalThread.id"
+                    :workspace-path="workspacePath"
+                    :title="terminalThread.title"
+                    @close="closeTerminal"
+                    @open-editor="openThread(terminalThread.id)"
+                />
+            </Transition>
+            <Transition :css="false" @leave="rollAway">
+                <ScrollPanel
+                    v-if="pileList"
+                    class="dead-scroll"
+                    placement="inline"
+                    :title="pileList.kind === 'dead' ? `${pileList.threads.length} fallen` : `${pileList.threads.length} asleep`"
+                    subtitle="Click one to open its thread"
+                    @close="closeDeadList"
+                >
+                    <ul class="ink-list">
+                        <li v-for="thread in pileList.threads" :key="thread.id">
+                            <button
+                                type="button"
+                                class="ink-row"
+                                :class="{ 'is-active': thread.id === selectedThreadId }"
+                                @click="onDeadThreadSelect(thread)"
+                            >
+                                <span class="name">{{ thread.label }}</span>
+                                <span class="hint detail">{{ thread.detail }}</span>
+                            </button>
+                        </li>
+                    </ul>
+                </ScrollPanel>
+            </Transition>
             <div
                 ref="scrollEl"
                 class="stage-scroller"
@@ -42,18 +46,25 @@
             </div>
             <LoadingThrobber :active="loading" label="Loading threads..." />
         </div>
-        <ThreadFinderPanel
-            v-if="finderOpen"
-            :workspace-id="workspaceId"
-            :workspace-label="workspaceLabel"
-            @close="finderOpen = false"
-            @restored="onThreadRestored"
-        />
+        <!-- Over the bottom bar: the scene sits under it, so the scroll is put
+             at the top of the page rather than in here. -->
+        <Teleport to="body">
+            <Transition :css="false" @leave="rollAway">
+                <ThreadFinderPanel
+                    v-if="finderOpen"
+                    :workspace-id="workspaceId"
+                    :workspace-label="workspaceLabel"
+                    @close="finderOpen = false"
+                    @restored="onThreadRestored"
+                />
+            </Transition>
+        </Teleport>
     </section>
 </template>
 
 <script setup lang="ts">
 import ScrollPanel from '../components/scroll/ScrollPanel.vue';
+import { rollAway } from '../components/scroll/scrollMotion.js';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { CampLife, fanFromFire } from '../characters/CampLife.js';
 import { GraveyardLayer } from '../characters/GraveyardLayer.js';

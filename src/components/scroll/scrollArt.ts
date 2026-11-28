@@ -115,6 +115,8 @@ export class ScrollArt {
     private specks: RollSpeck[] = [];
     private lastOffset = 0;
     private lastRollOffset = 0;
+    // How far unrolled: 0 is the two rolls together, 1 the whole sheet.
+    private open = 1;
 
     constructor(private readonly canvas: HTMLCanvasElement) {
         this.ctx = canvas.getContext('2d');
@@ -123,7 +125,7 @@ export class ScrollArt {
     /** Fit the art to a new CSS size and redraw at the current offset. */
     resize(cssWidth: number, cssHeight: number) {
         const width = Math.max(40, Math.round(cssWidth / scrollPixelScale));
-        const height = Math.max(40, Math.round(cssHeight / scrollPixelScale));
+        const height = Math.max(rollRows * 2, Math.round(cssHeight / scrollPixelScale));
         if (width !== this.width || height !== this.height) {
             this.width = width;
             this.height = height;
@@ -151,12 +153,30 @@ export class ScrollArt {
             return;
         }
         this.pixels.fill(0);
-        this.drawPaper(Math.round(offset));
-        // Paper feeding upward turns the front of both rolls upward.
+        const shown = this.shownRows();
+        this.drawPaper(Math.round(offset), shown);
+        // Paper feeding upward turns the front of both rolls upward; unrolling,
+        // the bottom roll turns as the paper comes off it.
         const angle = -rollOffset / rollRadius;
         this.drawRoll(0, angle);
-        this.drawRoll(this.height - rollRows, angle + Math.PI / 3);
+        this.drawRoll(shown - rollRows, angle + Math.PI / 3 + (shown - this.height) / rollRadius);
         this.ctx.putImageData(this.image, 0, 0);
+    }
+
+    /**
+     * Unroll the sheet to `fraction` (0: the two rolls together, 1: open) and
+     * redraw. Returns how far down the bottom roll's lower edge is, in CSS px.
+     */
+    setOpen(fraction: number): number {
+        this.open = Math.min(1, Math.max(0, fraction));
+        this.render(this.lastOffset, this.lastRollOffset);
+        return this.shownRows() * scrollPixelScale;
+    }
+
+    /** Rows from the top of the top roll to the bottom of the bottom one. */
+    private shownRows(): number {
+        const closed = rollRows * 2 - 2;
+        return Math.round(closed + (this.height - closed) * this.open);
     }
 
     private paperBounds() {
@@ -230,8 +250,9 @@ export class ScrollArt {
         this.specks = specks;
     }
 
-    private drawPaper(offset: number) {
-        const { top, bottom, left, right } = this.paperBounds();
+    private drawPaper(offset: number, shown = this.height) {
+        const { top, left, right } = this.paperBounds();
+        const bottom = Math.min(this.paperBounds().bottom, shown - rollRows + 2);
         const width = this.width;
         for (let y = top; y < bottom; y += 1) {
             const source = mod(y + offset, tileRows) * width;

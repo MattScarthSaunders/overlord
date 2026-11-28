@@ -1,8 +1,22 @@
 <template>
-    <div class="terminal-dock">
+    <div
+        ref="dockEl"
+        class="terminal-dock"
+        :class="{ 'is-lowered': lowered }"
+        @transitionend.self="onLowerEnd"
+    >
         <div ref="panelEl" class="terminal-panel">
             <canvas ref="artEl" class="scroll-art" aria-hidden="true" />
-            <div class="scroll-content">
+            <!-- The bottom roll: lower the scroll over the goblins, or raise it to show them. -->
+            <button
+                type="button"
+                class="roll-handle"
+                :title="lowered ? 'Raise the scroll (show the goblins)' : 'Lower the scroll (more room)'"
+                :aria-label="lowered ? 'Raise the scroll' : 'Lower the scroll'"
+                :aria-pressed="lowered"
+                @click="toggleLowered"
+            />
+            <div ref="contentEl" class="scroll-content">
                 <div class="terminal-body">
                     <div ref="hostEl" class="terminal-host" />
                     <div v-if="phase === 'connecting'" class="overlay">
@@ -48,8 +62,8 @@
                 </div>
             </div>
         </div>
-        <TitleBanner class="banner" :title="title" :max-width="bannerMaxWidth" />
-        <nav class="runes" aria-label="Thread actions">
+        <TitleBanner ref="bannerRef" class="banner" :title="title" :max-width="bannerMaxWidth" />
+        <nav ref="runesEl" class="runes" aria-label="Thread actions">
             <RuneButton icon="close" label="Close (the agent keeps running)" @click="emit('close')" />
             <RuneButton
                 v-if="phase === 'open'"
@@ -80,6 +94,7 @@ import {
     scrollPixelScale,
     ScrollWinder,
 } from './scroll/scrollArt.js';
+import { registerScroll, unrollScroll } from './scroll/scrollMotion.js';
 
 const fontFamily = '"VT323", "SF Mono", Menlo, monospace';
 const fontSize = 19;
@@ -128,6 +143,10 @@ const emit = defineEmits<{
 }>();
 
 const hostEl = ref<HTMLElement | null>(null);
+const dockEl = ref<HTMLElement | null>(null);
+const contentEl = ref<HTMLElement | null>(null);
+const bannerRef = ref<{ $el: HTMLElement } | null>(null);
+const runesEl = ref<HTMLElement | null>(null);
 const panelEl = ref<HTMLElement | null>(null);
 const artEl = ref<HTMLCanvasElement | null>(null);
 // The banner can be as wide as the scroll, less room for the knobs.
@@ -187,6 +206,19 @@ onMounted(async () => {
         winder = new ScrollWinder(art);
     }
     redrawScroll();
+    // Unrolls as it opens (and rolls up as it closes: rollAway in scrollMotion).
+    if (art && dockEl.value && contentEl.value) {
+        const scroll = {
+            art,
+            content: contentEl.value,
+            banner: bannerRef.value?.$el ?? null,
+            runes: runesEl.value,
+            // Lowered from the top of the window, then unrolled where it hangs.
+            dropFrom: dockEl.value,
+        };
+        registerScroll(dockEl.value, scroll);
+        void unrollScroll(scroll);
+    }
     // The terminal measures its cell size from the font when it opens, so the
     // pixel font has to be ready first.
     try {
@@ -278,7 +310,11 @@ onMounted(async () => {
     }));
     resizeObserver = new ResizeObserver(() => {
         redrawScroll();
-        fitNow();
+        // Lowering or raising: fit once it settles, not on every frame (each
+        // fit can resize the agent's terminal, and it redraws).
+        if (!moving) {
+            fitNow();
+        }
         settleScroll();
     });
     resizeObserver.observe(hostEl.value);
@@ -299,6 +335,38 @@ onBeforeUnmount(() => {
     term?.dispose();
     term = null;
 });
+
+// ----- Lowered over the goblins, or raised to show them -----
+const loweredKey = 'threadScroll.lowered';
+const lowered = ref(readLowered());
+let moving = false;
+
+function readLowered(): boolean {
+    try {
+        return localStorage.getItem(loweredKey) === '1';
+    } catch {
+        return false;
+    }
+}
+
+function toggleLowered() {
+    lowered.value = !lowered.value;
+    moving = true;
+    try {
+        localStorage.setItem(loweredKey, lowered.value ? '1' : '0');
+    } catch {
+        // Just not remembered next time.
+    }
+}
+
+function onLowerEnd(event: TransitionEvent) {
+    if (event.propertyName !== 'height') {
+        return;
+    }
+    moving = false;
+    fitNow();
+    settleScroll();
+}
 
 function fitNow() {
     try {
@@ -392,15 +460,51 @@ async function stop() {
    The dock holds the banner (above), the scroll, and the rune stones tucked
    under the top roll's right end, against the paper's edge. */
 .terminal-dock {
+    /* From just under the top of the window (over the title bar) down to where
+       the goblins stand, so the thread gets as much of the screen as it can. */
+    --reach-up: calc(var(--scene-top, 0px) - 6px);
     position: absolute;
     z-index: 46;
-    top: 0;
+    top: calc(-1 * var(--reach-up));
     left: 50%;
     transform: translateX(-50%);
     width: min(966px, calc(100% - 12px));
-    height: min(540px, calc(100% - 84px));
+    height: calc(min(540px, 100% - 84px) + var(--reach-up));
     font-family: "VT323", "SF Mono", Menlo, monospace;
     color: #3b2412;
+}
+
+.terminal-dock.is-lowered {
+    /* Down to just above the wall, over the goblins. */
+    height: calc(100% + var(--reach-up) - 6px);
+}
+
+.terminal-dock {
+    transition: height 0.38s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+
+/* The bottom roll (11 art pixels tall), knobs and all. */
+.roll-handle {
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 33px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.roll-handle:hover {
+    background: linear-gradient(rgba(255, 236, 180, 0), rgba(255, 236, 180, 0.16) 30%, rgba(255, 236, 180, 0.16) 70%, rgba(255, 236, 180, 0));
+}
+
+.roll-handle:focus-visible {
+    outline: 3px solid #f2cf6b;
+    outline-offset: -3px;
 }
 
 .terminal-panel {

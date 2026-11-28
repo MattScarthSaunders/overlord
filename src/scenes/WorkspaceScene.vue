@@ -22,11 +22,17 @@
                 No open VS Code workspaces. Use Add to open one.
             </p>
         </div>
-        <WorkspaceFinderPanel
-            v-if="finderOpen"
-            @close="finderOpen = false"
-            @opened="onWorkspaceOpened"
-        />
+        <!-- Over the bottom bar: the scene sits under it, so the scroll is put
+             at the top of the page rather than in here. -->
+        <Teleport to="body">
+            <Transition :css="false" @leave="rollAway">
+                <WorkspaceFinderPanel
+                    v-if="finderOpen"
+                    @close="finderOpen = false"
+                    @opened="onWorkspaceOpened"
+                />
+            </Transition>
+        </Teleport>
     </section>
 </template>
 
@@ -43,6 +49,7 @@ import type {
 import CharacterSummaryTip from '../components/CharacterSummaryTip.vue';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
 import WorkspaceFinderPanel from '../components/WorkspaceFinderPanel.vue';
+import { rollAway } from '../components/scroll/scrollMotion.js';
 import { noteThreadActivity } from '../characters/WaveAck.js';
 import { useHoverInfo } from '../composables/useHoverInfo.js';
 import { useLiveRefresh } from '../composables/useLiveRefresh.js';

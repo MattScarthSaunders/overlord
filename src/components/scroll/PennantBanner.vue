@@ -11,8 +11,8 @@ import { scrollPixelScale } from './scrollArt.js';
 
 /**
  * A royal purple pennant flying from a staff, tapering to a point, for page
- * titles. It grows to fit the title and shrinks (with an ellipsis) when the
- * space runs out.
+ * titles. The staff is bracketed to the side of the window; the pennant grows
+ * to fit the title and shrinks (with an ellipsis) when the space runs out.
  */
 const props = defineProps<{ title: string }>();
 
@@ -41,6 +41,8 @@ const colors = {
     woodLight: '#b0713f',
     woodDark: '#57321b',
     knob: '#e8b84a',
+    iron: '#4a4d55',
+    ironLight: '#7d828c',
 };
 
 let observer: ResizeObserver | null = null;
@@ -145,6 +147,12 @@ function draw() {
     px(1, height - 2, colors.woodDark);
     px(0, 0, colors.outline, 3, 3);
     px(1, 1, colors.knob);
+    // Iron brackets holding the staff to the side of the window.
+    for (const y of [4, height - 4]) {
+        px(0, y - 1, colors.outline, 3, 3);
+        px(0, y, colors.iron, 3, 1);
+        px(0, y, colors.ironLight, 1, 1);
+    }
     // Cord lashing the cloth to the staff.
     for (const y of [clothTop + 2, middle, clothBottom - 2].map(Math.round)) {
         px(2, y, colors.trimLight);

@@ -347,13 +347,12 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* Hung from the top middle of the window; drops in from above on load. */
+/* Hung from the top right of the window; drops in from above on load. */
 .pull-rope {
     position: fixed;
     z-index: 40;
     top: -36px; /* its first 12 art rows are above the window */
-    left: 50%;
-    margin-left: -16px;
+    right: 128px; /* room for the note, which hangs off to its right */
     animation: rope-drop 1.1s 0.5s both;
     pointer-events: none;
 }

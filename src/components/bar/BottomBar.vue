@@ -1,5 +1,6 @@
 <template>
-    <footer ref="barEl" class="bottom-bar">
+    <!-- Rises into place as the loading screen lifts. -->
+    <footer ref="barEl" class="bottom-bar" :class="{ 'is-lowered': !appRevealed }">
         <!-- The bar itself: a crumbling stone wall, full height where things sit on it. -->
         <canvas ref="wallEl" class="bar-wall" aria-hidden="true" />
         <UsageOrb
@@ -47,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import { appRevealed } from '../../loading/LoadingScreen.js';
 import { onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import type { AgentProvider, ProviderUsage } from '../../../electron/Api.js';
 import UsageOrb from './UsageOrb.vue';
@@ -57,6 +59,9 @@ import { drawStoneWall } from './stoneWall.js';
 const barEl = ref<HTMLElement | null>(null);
 const wallEl = ref<HTMLCanvasElement | null>(null);
 const middleEl = ref<HTMLElement | null>(null);
+// The widest the runes get (inside a workspace: five of its own, the divider,
+// browser and settings), in css px.
+const middleKeepPx = 372;
 let wallObserver: ResizeObserver | null = null;
 let wallFrame = 0;
 // The wall's canvas reaches this far above the bar, for the humps of wall
@@ -77,9 +82,15 @@ function drawWall() {
             return;
         }
         const margin = 16;
-        const keep = [...bar.querySelectorAll('.usage-orb'), ...(middleEl.value ? [middleEl.value] : [])]
+        const keep = [...bar.querySelectorAll('.usage-orb')]
             .map((el) => el.getBoundingClientRect())
             .map((r) => ({ from: r.left - box.left - margin, to: r.right - box.left + margin }));
+        // The runes' stretch: a fixed span round the middle, wide enough for the
+        // most runes any view has, so the boards stay put as views swap runes.
+        keep.push({
+            from: box.width / 2 - middleKeepPx / 2 - margin,
+            to: box.width / 2 + middleKeepPx / 2 + margin,
+        });
         // A fallen-in hole is about an orb wide.
         const orb = bar.querySelector('.usage-orb')?.getBoundingClientRect();
         drawStoneWall(canvas, box.width, box.height, scrollPixelScale, keep, {
@@ -167,9 +178,6 @@ onMounted(() => {
     if (barEl.value) {
         wallObserver.observe(barEl.value);
     }
-    if (middleEl.value) {
-        wallObserver.observe(middleEl.value);
-    }
     drawWall();
     // Settings turned an orb on or off.
     window.addEventListener('agent-controller:usage-settings', load);
@@ -192,6 +200,24 @@ onBeforeUnmount(() => {
     flex: 0 0 84px;
     height: 84px;
     background: #1a1d19;
+    /* (A keyframe animation, not a transition: the app can be revealed before
+       the bar has ever been drawn lowered.) */
+    animation: bar-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1.12) 0.15s both;
+}
+
+/* Below the window, orbs and all, until the app is revealed. */
+.bottom-bar.is-lowered {
+    transform: translateY(150px);
+    animation: none;
+}
+
+@keyframes bar-rise {
+    from {
+        transform: translateY(150px);
+    }
+    to {
+        transform: translateY(0);
+    }
 }
 
 .bar-wall {

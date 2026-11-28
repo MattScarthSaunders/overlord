@@ -1,62 +1,65 @@
 <template>
-    <ScrollPanel
-        v-if="visible"
-        class="summary-scroll"
-        :class="{ 'is-peek': peek }"
-        placement="inline"
-        :closable="!peek"
-        :title="title"
-        :subtitle="feed ? null : hobbyNote || null"
-        @close="emit('close')"
-    >
-        <template #runes>
-            <RuneButton
-                v-if="actionLabel"
-                :icon="actionIcon"
-                tone="gold"
-                :label="actionLabel"
-                @click="emit('action')"
-            />
-        </template>
-        <template v-if="feed">
-            <div v-if="feed.entries.length" class="feed">
-                <article
-                    v-for="entry in feed.entries"
-                    :key="entry.id"
-                    class="entry"
-                    :class="`is-${entry.role}`"
-                >
-                    <span class="role">{{ entry.role === 'user' ? 'You' : 'Agent' }}</span>
-                    <p v-if="entry.text">{{ truncate(entry.text, 180) }}</p>
-                    <ul v-if="entry.steps.length" class="steps">
-                        <li v-for="(step, index) in entry.steps" :key="`${entry.id}-${index}`">
-                            <span class="step-name">{{ step.name }}</span>
-                            <span v-if="step.detail" class="hint">{{ step.detail }}</span>
-                        </li>
-                    </ul>
-                </article>
-            </div>
-            <p v-else class="status">No transcript yet</p>
-        </template>
-        <template v-else-if="summary">
-            <h4>Threads awake</h4>
-            <ul v-if="summary.threads.length" class="threads">
-                <li v-for="thread in summary.threads" :key="thread.id">
-                    <span class="pill" :class="thread.activity === 'active' ? 'ok' : 'idle'">{{ thread.activity }}</span>
-                    <span class="thread-name">{{ thread.name }}</span>
-                    <span class="hint message">{{ truncate(thread.lastMessage, 96) }}</span>
-                </li>
-            </ul>
-            <p v-else class="status">No active or idle threads</p>
-        </template>
-        <p v-else class="status">Loading summary...</p>
-    </ScrollPanel>
+    <Transition :css="false" @leave="rollAway">
+        <ScrollPanel
+            v-if="visible"
+            class="summary-scroll"
+            :class="{ 'is-peek': peek }"
+            placement="inline"
+            :closable="!peek"
+            :title="title"
+            :subtitle="feed ? null : hobbyNote || null"
+            @close="emit('close')"
+        >
+            <template #runes>
+                <RuneButton
+                    v-if="actionLabel"
+                    :icon="actionIcon"
+                    tone="gold"
+                    :label="actionLabel"
+                    @click="emit('action')"
+                />
+            </template>
+            <template v-if="feed">
+                <div v-if="feed.entries.length" class="feed">
+                    <article
+                        v-for="entry in feed.entries"
+                        :key="entry.id"
+                        class="entry"
+                        :class="`is-${entry.role}`"
+                    >
+                        <span class="role">{{ entry.role === 'user' ? 'You' : 'Agent' }}</span>
+                        <p v-if="entry.text">{{ truncate(entry.text, 180) }}</p>
+                        <ul v-if="entry.steps.length" class="steps">
+                            <li v-for="(step, index) in entry.steps" :key="`${entry.id}-${index}`">
+                                <span class="step-name">{{ step.name }}</span>
+                                <span v-if="step.detail" class="hint">{{ step.detail }}</span>
+                            </li>
+                        </ul>
+                    </article>
+                </div>
+                <p v-else class="status">No transcript yet</p>
+            </template>
+            <template v-else-if="summary">
+                <h4>Threads awake</h4>
+                <ul v-if="summary.threads.length" class="threads">
+                    <li v-for="thread in summary.threads" :key="thread.id">
+                        <span class="pill" :class="thread.activity === 'active' ? 'ok' : 'idle'">{{ thread.activity }}</span>
+                        <span class="thread-name">{{ thread.name }}</span>
+                        <span class="hint message">{{ truncate(thread.lastMessage, 96) }}</span>
+                    </li>
+                </ul>
+                <p v-else class="status">No active or idle threads</p>
+            </template>
+            <p v-else class="status">Loading summary...</p>
+        </ScrollPanel>
+    </Transition>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ThreadFeed, WorkspaceHoverSummary } from '../../electron/Api.js';
 import RuneButton from './scroll/RuneButton.vue';
+import { rollAway } from './scroll/scrollMotion.js';
 import type { RuneIcon } from './scroll/runes.js';
 import ScrollPanel from './scroll/ScrollPanel.vue';
 

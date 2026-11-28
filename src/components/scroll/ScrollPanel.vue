@@ -1,5 +1,6 @@
 <template>
     <div
+        ref="rootEl"
         class="scroll-root"
         :class="`is-${placement}`"
         @click.self="placement !== 'inline' && emit('close')"
@@ -12,8 +13,8 @@
                     <slot />
                 </div>
             </div>
-            <TitleBanner class="scroll-banner" :title="title" :max-width="bannerMaxWidth" />
-            <nav class="scroll-runes" :aria-label="`${title} actions`">
+            <TitleBanner ref="bannerRef" class="scroll-banner" :title="title" :max-width="bannerMaxWidth" />
+            <nav ref="runesEl" class="scroll-runes" :aria-label="`${title} actions`">
                 <RuneButton v-if="closable" icon="close" label="Close" @click="emit('close')" />
                 <slot name="runes" />
             </nav>
@@ -27,6 +28,7 @@ import '@fontsource/vt323/400.css';
 import './parchment.css';
 import RuneButton from './RuneButton.vue';
 import { ScrollArt, ScrollWinder, scrollPixelScale } from './scrollArt.js';
+import { registerScroll, unrollScroll } from './scrollMotion.js';
 import TitleBanner from './TitleBanner.vue';
 
 /**
@@ -37,6 +39,9 @@ import TitleBanner from './TitleBanner.vue';
  * - `side`: a tall scroll down the right of the screen, over a dimmed backdrop.
  * - `center`: a scroll in the middle of the screen, over a dimmed backdrop.
  * - `inline`: just the scroll; the parent positions it (give it a class).
+ *
+ * It unrolls as it arrives; wrap it in `<Transition :css="false"
+ * @leave="rollAway">` (scrollMotion.ts) to roll it up as it goes.
  */
 withDefaults(defineProps<{
     title: string;
@@ -51,6 +56,9 @@ withDefaults(defineProps<{
 
 const emit = defineEmits<{ close: [] }>();
 
+const rootEl = ref<HTMLElement | null>(null);
+const bannerRef = ref<{ $el: HTMLElement } | null>(null);
+const runesEl = ref<HTMLElement | null>(null);
 const dockEl = ref<HTMLElement | null>(null);
 const sheetEl = ref<HTMLElement | null>(null);
 const artEl = ref<HTMLCanvasElement | null>(null);
@@ -71,6 +79,16 @@ onMounted(() => {
     winder.snap(0);
     observer = new ResizeObserver(layout);
     observer.observe(sheetEl.value);
+    if (rootEl.value && bodyEl.value) {
+        const scroll = {
+            art,
+            content: bodyEl.value,
+            banner: bannerRef.value?.$el ?? null,
+            runes: runesEl.value,
+        };
+        registerScroll(rootEl.value, scroll);
+        void unrollScroll(scroll);
+    }
 });
 
 onBeforeUnmount(() => {
@@ -124,6 +142,13 @@ defineExpose({ scrollToTop, scrollToBottom, isAtBottom });
     inset: 0;
     z-index: 50;
     background: rgba(10, 16, 12, 0.35);
+    animation: scroll-dim 0.25s ease-out both;
+}
+
+@keyframes scroll-dim {
+    from {
+        background: rgba(10, 16, 12, 0);
+    }
 }
 
 .scroll-root.is-inline {

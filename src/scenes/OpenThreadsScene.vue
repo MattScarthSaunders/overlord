@@ -1,15 +1,17 @@
 <template>
     <section class="scene">
         <div class="stage-region">
-            <ThreadTerminal
-                v-if="selected?.workspacePath"
-                :key="selected.id"
-                :thread-id="selected.id"
-                :workspace-path="selected.workspacePath"
-                :title="`${selected.label} · ${selected.detail ?? ''}`"
-                @close="selected = null"
-                @open-editor="openInEditor"
-            />
+            <Transition :css="false" mode="out-in" @leave="rollAway">
+                <ThreadTerminal
+                    v-if="selected?.workspacePath"
+                    :key="selected.id"
+                    :thread-id="selected.id"
+                    :workspace-path="selected.workspacePath"
+                    :title="`${selected.label} · ${selected.detail ?? ''}`"
+                    @close="selected = null"
+                    @open-editor="openInEditor"
+                />
+            </Transition>
             <div
                 ref="scrollEl"
                 class="stage-scroller"
@@ -40,6 +42,7 @@ import type {
 import { noteThreadActivity } from '../characters/WaveAck.js';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
 import ThreadTerminal from '../components/ThreadTerminal.vue';
+import { rollAway } from '../components/scroll/scrollMotion.js';
 import { useLiveRefresh } from '../composables/useLiveRefresh.js';
 import { setBackdropFire } from '../forest/backdropFire.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';

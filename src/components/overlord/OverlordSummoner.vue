@@ -32,7 +32,7 @@ import { summonerHiddenAt } from './overlordArt.js';
 import { lowerSwing, raiseSwing } from './swingMotion.js';
 
 /**
- * How the overlord is called: a bell-pull rope hanging at the top middle of
+ * How the overlord is called: a bell-pull rope hanging at the top right of
  * the window. While he's working on something he hangs down on his swing
  * instead; clicking him opens his scroll.
  */
@@ -69,15 +69,17 @@ watch(shown, move);
 </script>
 
 <style scoped>
-/* At the middle of the window's top edge (it takes no clicks itself). */
+/*
+ * At the middle of the window's top edge (it takes no clicks itself). Centred
+ * without a transform, so the rope (fixed) is placed against the window.
+ */
 .summoner {
     position: fixed;
     z-index: 40;
     top: 0;
-    left: 50%;
+    left: calc(50% - 165px);
     width: 330px;
     height: 72px;
-    transform: translateX(-50%);
     pointer-events: none;
 }
 
