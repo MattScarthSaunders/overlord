@@ -13,6 +13,14 @@
                         :title="pennant.title"
                     />
                 </Transition>
+                <Transition name="gift">
+                    <RewardsGift
+                        v-if="hasApi && appRevealed && rewardsReady.length && !overlordOpen"
+                        class="top-gift"
+                        :count="rewardsReady.length"
+                        @open="openRewards"
+                    />
+                </Transition>
             </header>
             <main class="app-main">
                 <p v-if="!hasApi" class="boot-hint">
@@ -76,7 +84,7 @@
                 />
             </Transition>
             <Transition :css="false" @leave="onOverlordLeave">
-                <OverlordPanel v-if="overlordOpen" @close="overlordOpen = false" @open-settings="openSettingsFromOverlord" />
+                <OverlordPanel v-if="overlordOpen" :rewards="overlordRewards" @close="closeOverlord" @open-settings="openSettingsFromOverlord" />
             </Transition>
         </div>
         <BottomBar>
@@ -128,6 +136,14 @@
                 @click="view = 'open'"
             />
             <RuneButton icon="globe" label="Open browser" :disabled="!hasApi" @click="openBrowser" />
+            <!-- The rewards: what levels bring, and claiming them (also the gift box). -->
+            <RuneButton
+                icon="gift"
+                :tone="rewardsReady.length ? 'gold' : 'cyan'"
+                :label="rewardsReady.length ? `Rewards (${rewardsReady.length} to claim)` : 'Rewards'"
+                :disabled="!hasApi"
+                @click="openRewards"
+            />
             <RuneButton icon="cog" label="Settings" :disabled="!hasApi" @click="settingsOpen = true" />
         </BottomBar>
     </div>
@@ -141,7 +157,10 @@ import type { AddedWorkspace, OverlordCommand, OverlordEvent, StartThreadResult 
 import BottomBar from './components/bar/BottomBar.vue';
 import ForestBackdrop from './components/ForestBackdrop.vue';
 import CreatePanel from './components/CreatePanel.vue';
+import { speechBetween } from '../electron/progress/Unlocks.js';
 import OverlordPanel from './components/overlord/OverlordPanel.vue';
+import RewardsGift from './components/rewards/RewardsGift.vue';
+import { rewardsReady } from './progress/level.js';
 import OverlordSummoner from './components/overlord/OverlordSummoner.vue';
 import { departOverlord, raiseSwing } from './components/overlord/swingMotion.js';
 import { summonerHiddenAt } from './components/overlord/overlordArt.js';
@@ -171,6 +190,24 @@ const initialThreadTitle = ref<string | null>(null);
 // The thread whose terminal scroll is open in the threads view.
 const terminalThreadId = ref<string | null>(null);
 const overlordOpen = ref(false);
+/** Asks for the overlord's panel to show the rewards (the gift box, the gift rune): each one counts. */
+const overlordRewards = ref(0);
+
+function openRewards() {
+    overlordRewards.value += 1;
+    overlordOpen.value = true;
+}
+
+function closeOverlord() {
+    overlordOpen.value = false;
+}
+
+// However he goes, next time he opens on the conversation again.
+watch(overlordOpen, (open) => {
+    if (!open) {
+        overlordRewards.value = 0;
+    }
+});
 const overlordBusy = ref(false);
 const { speaking: overlordSpeaking, onEvent: trackOverlordSpeaking } = useOverlordSpeaking();
 const activeWorkspace = ref<CharacterEntity | null>(null);
@@ -371,6 +408,17 @@ onMounted(async () => {
         void onOverlordCommand(command);
     }));
     unsubscribers.push(window.agentController.onOverlordEvent(onOverlordEvent));
+    unsubscribers.push(window.agentController.onProgressEvent((event) => {
+        // Some levels bring the overlord down to say something (he speaks from
+        // the main process); not while he's still greeting a new master.
+        if (event.type === 'level-up' && speechBetween(event.from, event.level) && appRevealed.value) {
+            void window.agentController.onboardingPending().then((pending) => {
+                if (!pending) {
+                    overlordOpen.value = true;
+                }
+            });
+        }
+    }));
     unsubscribers.push(window.agentController.onConnectionsEvent((event) => {
         if (event.type === 'pair-request') {
             pairRequest.value = event.request;
@@ -449,6 +497,9 @@ onBeforeUnmount(() => {
 }
 
 .top-bar {
+    /* Over the scene: the gift box hangs down into it (clicks pass through
+       everywhere else, see below). */
+    z-index: 3;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -462,6 +513,32 @@ onBeforeUnmount(() => {
 
 .top-bar > * {
     pointer-events: auto;
+}
+
+/* The gift box: tucked under the pennant, by the staff. */
+.top-gift {
+    position: absolute;
+    left: 44px;
+    top: 58px;
+}
+
+.gift-enter-active {
+    animation: gift-in 0.32s steps(6, end) both;
+}
+
+.gift-leave-active {
+    animation: gift-in 0.2s steps(4, end) reverse both;
+}
+
+@keyframes gift-in {
+    from {
+        transform: translateY(-14px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
 }
 
 .app-main {

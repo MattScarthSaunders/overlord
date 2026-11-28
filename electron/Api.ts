@@ -296,6 +296,8 @@ export type ProgressStatus = {
     startedAt: number;
     /** When a thread first finished a task: level 1. */
     firstTaskAt: number | null;
+    /** Rewards claimed so far (ids from electron/progress/Unlocks.ts). */
+    claimed: string[];
     /** Either usage tracker (the orbs in Settings) is on, so XP is being earned. */
     tracking: boolean;
     providers: ProgressProvider[];
@@ -303,7 +305,8 @@ export type ProgressStatus = {
 
 export type ProgressEvent =
     | { type: 'changed'; status: ProgressStatus }
-    | { type: 'level-up'; level: number; status: ProgressStatus };
+    /** `from`: the level before (several can come at once). */
+    | { type: 'level-up'; level: number; from: number; status: ProgressStatus };
 
 /** One usage limit: how much of it is used, and when it starts afresh. */
 export type UsageMeter = {
@@ -525,6 +528,8 @@ export type AgentControllerApi = {
     progressStatus: () => Promise<ProgressStatus>;
     /** A thread finished a task (it went from working to idle). */
     progressTaskFinished: () => Promise<void>;
+    /** Claim a reward whose level has been reached. */
+    progressClaim: (id: string) => Promise<ProgressStatus>;
     onProgressEvent: (listener: (event: ProgressEvent) => void) => () => void;
     setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
     openLoginItemsSettings: () => Promise<void>;

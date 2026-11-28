@@ -29,6 +29,7 @@ import { OverlordBridge } from './connections/OverlordBridge.js';
 import { TerminalManager } from './TerminalManager.js';
 import { usageLimits } from './usage/UsageLimits.js';
 import { Progress } from './progress/Progress.js';
+import { speechBetween } from './progress/Unlocks.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mcpPort = Number(process.env.AGENT_CONTROLLER_MCP_PORT ?? 7810);
@@ -75,7 +76,15 @@ const connections = new ConnectionServer(
 const progress = new Progress(
     appHome,
     () => service.getSettings(),
-    (event) => mainWindow?.webContents.send('progressEvent', event),
+    (event) => {
+        mainWindow?.webContents.send('progressEvent', event);
+        // Some levels bring the overlord down to say something; the window
+        // opens his panel on the same event, so give him time to get there.
+        const speech = event.type === 'level-up' ? speechBetween(event.from, event.level) : null;
+        if (speech && overlordHarness.config().configured) {
+            setTimeout(() => overlord.announce(speech), 1800);
+        }
+    },
 );
 let overlordUi: OverlordUiState = {
     view: 'workspaces',
@@ -526,6 +535,7 @@ function registerIpc() {
     ipcMain.handle('getUsageLimits', () => usageLimits(service.getSettings()));
     ipcMain.handle('progressStatus', () => progress.status());
     ipcMain.handle('progressTaskFinished', () => progress.taskFinished());
+    ipcMain.handle('progressClaim', (_event, id: string) => progress.claim(String(id ?? '')));
     ipcMain.handle('getOpenAtLogin', () => {
         return app.getLoginItemSettings().openAtLogin;
     });

@@ -5,6 +5,7 @@ import type { AgentProvider, AppSettings, ProgressEvent, ProgressProvider, Progr
 import { emptyClaudeScan, scanClaudeUsage, type ClaudeScanState, type UsageRecord } from './ClaudeUsage.js';
 import { emptyCursorScan, readCursorUsage, type CursorScanState } from './CursorUsage.js';
 import { maxLevel, progressFor } from './Levels.js';
+import { unlocks } from './Unlocks.js';
 import { noTokens, xpFor, type TokenCounts } from './Pricing.js';
 
 type ProviderTotals = { xp: number; dollars: number; tokens: TokenCounts };
@@ -14,6 +15,8 @@ type ProgressFile = {
     startedAt: number;
     firstTaskAt: number | null;
     xp: number;
+    /** Rewards claimed (Unlocks.ts ids). Missing in files from before rewards. */
+    claimed?: string[];
     providers: Record<AgentProvider, ProviderTotals>;
     /** XP by local day (YYYY-MM-DD), the last 90 days. */
     days: Record<string, number>;
@@ -87,6 +90,18 @@ export class Progress {
         this.announce(before);
     }
 
+    /** Claim a reward whose level has been reached; anything else is ignored. */
+    claim(id: string): ProgressStatus {
+        const unlock = unlocks.find((candidate) => candidate.id === id);
+        const claimed = this.state.claimed ?? [];
+        if (unlock && this.level() >= unlock.level && !claimed.includes(id)) {
+            this.state.claimed = [...claimed, id];
+            this.save();
+            this.notify({ type: 'changed', status: this.status() });
+        }
+        return this.status();
+    }
+
     status(): ProgressStatus {
         const { level, intoLevel, levelSize } = progressFor(this.state.xp, this.state.firstTaskAt !== null);
         const settings = this.settings();
@@ -116,6 +131,7 @@ export class Progress {
             todayXp: Math.round(this.state.days[dayOf(Date.now())] ?? 0),
             startedAt: this.state.startedAt,
             firstTaskAt: this.state.firstTaskAt,
+            claimed: [...(this.state.claimed ?? [])],
             tracking: settings.usageClaude || settings.usageCursor,
             providers: [
                 provider(
@@ -209,7 +225,7 @@ export class Progress {
     private announce(levelBefore: number) {
         const status = this.status();
         this.notify(status.level > levelBefore
-            ? { type: 'level-up', level: status.level, status }
+            ? { type: 'level-up', level: status.level, from: levelBefore, status }
             : { type: 'changed', status });
     }
 
@@ -237,6 +253,7 @@ export class Progress {
             startedAt: now,
             firstTaskAt: null,
             xp: 0,
+            claimed: [],
             providers: {
                 claude: { xp: 0, dollars: 0, tokens: noTokens() },
                 cursor: { xp: 0, dollars: 0, tokens: noTokens() },

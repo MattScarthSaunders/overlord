@@ -487,6 +487,37 @@ def gum_frames():
     return out
 
 
+# A quaver, drifting up from a whistling goblin.
+NOTE = ['..kkk', '..k.k', '..k..', 'kkk..', 'kkk..']
+# Where a note is on each frame after it's whistled (x, y of its top left).
+NOTE_PATH = [(41, 22), (42, 18), (44, 14), (45, 10)]
+
+
+def whistle_frames():
+    """Stood about whistling a little tune: lips pursed, head bobbing along,
+    toe tapping, notes drifting up and away."""
+    foot_up = [(35, 38), (36, 37), (37, 37)]
+    out = []
+    for i in range(8):
+        f = Frame(230)
+        bob = i % 2
+        f.body(head_dy=bob, blink=i in (5, 6))
+        f.pts([(37, 30 + bob), (38, 30 + bob)], 'p', 'body')  # pursed, puckered out a little
+        if bob:
+            f.pts(FRONT_FOOT, '.', 'body')
+            f.pts(foot_up, 'G', 'body')
+        f.arm('back', 'pocket')
+        f.arm('front', 'hang')
+        # Two notes in the air at once, half a bar apart.
+        for start in (0, 4):
+            step = (i - start) % 8
+            if step < len(NOTE_PATH):
+                x, y = NOTE_PATH[step]
+                f.sprite(NOTE, x + (step % 2), y, 'fx')
+        out.append(f)
+    return out
+
+
 def sit_frames():
     """Sat on the ground, legs out, tapping its toes."""
     poses = [
@@ -541,6 +572,7 @@ WORK = [
 IDLE = [
     ('idle', idle_frames),
     ('pockets', pockets_frames),
+    ('whistle', whistle_frames),
     ('gum', gum_frames),
     ('sit', sit_frames),
     ('dance', dance_frames),

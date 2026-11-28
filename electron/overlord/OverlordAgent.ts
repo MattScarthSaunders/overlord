@@ -19,6 +19,8 @@ export class OverlordAgent {
     private stopped = false;
     /** The entry streamed text currently goes into (null: start a new one). */
     private speaking: OverlordChatEntry | null = null;
+    /** Said unprompted since his last request (see announce). */
+    private aside: string | null = null;
 
     constructor(
         private readonly harness: OverlordHarness,
@@ -43,6 +45,30 @@ export class OverlordAgent {
     }
 
     /**
+     * Say something unprompted (a level-up), written out a few words at a
+     * time as if spoken. It isn't part of his model session, so it's passed
+     * along with the next request for him to know he said it.
+     */
+    announce(text: string) {
+        this.aside = this.aside ? `${this.aside}\n\n${text}` : text;
+        const words = text.match(/\S+\s*/g) ?? [];
+        if (!words.length) {
+            return;
+        }
+        const entry = this.push('overlord', words.shift()!);
+        const timer = setInterval(() => {
+            const next = words.splice(0, 2).join('');
+            if (!next) {
+                clearInterval(timer);
+                this.saveChat();
+                return;
+            }
+            entry.text += next;
+            this.emit({ type: 'append', id: entry.id, text: next });
+        }, 110);
+    }
+
+    /**
      * One request. `via`: the connected device it came from (shown with it in
      * the chat); `context`: a note for him alone, e.g. that the reply will be
      * spoken aloud.
@@ -52,7 +78,11 @@ export class OverlordAgent {
         if (!said) {
             return;
         }
-        const prompt = from.context ? `${from.context}\n\n${said}` : said;
+        const notes = [
+            this.aside ? `(Before this, unprompted, you told the user: "${this.aside}")` : '',
+            from.context ?? '',
+        ].filter(Boolean);
+        const prompt = notes.length ? `${notes.join('\n\n')}\n\n${said}` : said;
         if (this.busy) {
             throw new Error('The overlord is still busy with your last request.');
         }
@@ -61,6 +91,7 @@ export class OverlordAgent {
             throw new Error('Choose a provider for the overlord first.');
         }
         this.harness.install();
+        this.aside = null;
         this.push('user', said, from.via);
         this.speaking = null;
         this.stopped = false;

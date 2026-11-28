@@ -106,6 +106,7 @@ const api: AgentControllerApi = {
     getUsageLimits: () => ipcRenderer.invoke('getUsageLimits'),
     progressStatus: () => ipcRenderer.invoke('progressStatus'),
     progressTaskFinished: () => ipcRenderer.invoke('progressTaskFinished'),
+    progressClaim: (id: string) => ipcRenderer.invoke('progressClaim', id),
     onProgressEvent: (listener) => subscribe<ProgressEvent>('progressEvent', listener),
     setOpenAtLogin: (enabled) => ipcRenderer.invoke('setOpenAtLogin', enabled),
     openLoginItemsSettings: () => ipcRenderer.invoke('openLoginItemsSettings'),

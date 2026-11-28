@@ -12,6 +12,8 @@ import {
     loadGoblinTunics,
     pickGoblinTunic,
 } from '../../assets/goblin-scout/GoblinTunics.js';
+import { pickUnlocked } from '../../progress/level.js';
+import { addSleepingBag, syncSleepingBag } from '../sleepingBag.js';
 import type { CharacterPresenter } from './CharacterPresenter.js';
 import type {
     CharacterActivity,
@@ -73,9 +75,9 @@ function paintCounts(countsEl: HTMLElement | null, counts?: ThreadCounts) {
 const WORK_MIN_MS = 6000;
 const WORK_MAX_MS = 14000;
 
+// Only the jobs and pastimes unlocked so far (src/progress/level.ts).
 function pickWork(previous: GoblinWorkClipId | null): GoblinWorkClipId {
-    const choices = goblinWorkClipIds.filter((id) => id !== previous);
-    return choices[Math.floor(Math.random() * choices.length)];
+    return pickUnlocked(goblinWorkClipIds, previous);
 }
 
 function workDuration() {
@@ -87,8 +89,7 @@ const PASTIME_MIN_MS = 10000;
 const PASTIME_MAX_MS = 24000;
 
 function pickPastime(previous: GoblinIdleClipId | null): GoblinIdleClipId {
-    const choices = goblinIdleClipIds.filter((id) => id !== previous);
-    return choices[Math.floor(Math.random() * choices.length)];
+    return pickUnlocked(goblinIdleClipIds, previous);
 }
 
 function pastimeDuration() {
@@ -128,6 +129,7 @@ function clipMode(clipId: GoblinClipId): 'loop' | 'ping-pong' | 'hold-end' {
 export function createGoblinScoutPresenter(): CharacterPresenter {
     let root: HTMLElement | null = null;
     let spriteEl: HTMLElement | null = null;
+    let bagEl: HTMLElement | null = null;
     let labelEl: HTMLElement | null = null;
     let detailEl: HTMLElement | null = null;
     let countsEl: HTMLElement | null = null;
@@ -190,6 +192,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
 
     function tick(ts: number) {
         raf = requestAnimationFrame(tick);
+        syncSleepingBag(bagEl, playingId === 'sleeping');
         if (!spriteEl || mode === 'hold-end') {
             lastTs = ts;
             return;
@@ -259,6 +262,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             detailEl = root.querySelector('.cube-detail');
             countsEl = root.querySelector('.cube-counts');
             if (spriteEl) {
+                bagEl = addSleepingBag(spriteEl);
                 spriteEl.style.backgroundImage = `url(${goblinSheet.url})`;
                 spriteEl.style.backgroundSize = `${goblinSheet.width}px ${goblinSheet.height}px`;
                 const tunic = pickGoblinTunic(entity.id);
@@ -332,6 +336,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             root?.remove();
             root = null;
             spriteEl = null;
+            bagEl = null;
             labelEl = null;
             detailEl = null;
             countsEl = null;

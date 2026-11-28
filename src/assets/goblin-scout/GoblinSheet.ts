@@ -69,7 +69,7 @@ export const goblinWorkClipIds = ['read', 'think', 'chop', 'anvil', 'weld', 'wri
 export type GoblinWorkClipId = (typeof goblinWorkClipIds)[number];
 
 // Ways an idle goblin passes the time; it drifts between them.
-export const goblinIdleClipIds = ['idle', 'pockets', 'gum', 'sit'] as const;
+export const goblinIdleClipIds = ['idle', 'pockets', 'whistle', 'gum', 'sit'] as const;
 export type GoblinIdleClipId = (typeof goblinIdleClipIds)[number];
 
 // sheet.png is drawn at 2x (scripts/build-goblin-sheet.py); frames and size here
@@ -82,9 +82,10 @@ export const goblinSheet = {
     height: aseprite.meta.size.h,
     frameSize: 64,
     clips: {
-        // Calm standing about; pockets / gum / sit are the other idle pastimes.
+        // Calm standing about; pockets / whistle / gum / sit are the other idle pastimes.
         idle: clipFromTag('idle'),
         pockets: clipFromTag('pockets'),
+        whistle: clipFromTag('whistle'),
         gum: clipFromTag('gum'),
         sit: clipFromTag('sit'),
         // The original bouncy idle, for goblins that are busy (thinking, or active round the fire).

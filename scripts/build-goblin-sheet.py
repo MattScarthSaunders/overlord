@@ -4,7 +4,7 @@ Reads the original reduced sheet (base.png / base.json) and writes sheet.png /
 sheet.json with:
   * the original clips (idle -> 'fidget', sleeping, dead, rolling, wave)
   * the drawn clips: work (read, think, chop, anvil, weld, write) and idle
-    pastimes (idle, pockets, gum, sit), see goblin_sheet/clips.py
+    pastimes (idle, pockets, whistle, gum, sit), see goblin_sheet/clips.py
   * walk and run, lifted from the full original sheet (full/) with its
     red-eyed, dagger-holding look turned back into ours
 

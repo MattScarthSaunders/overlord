@@ -8,7 +8,7 @@
                 data-fade
                 placement="inline"
                 title="The Overlord"
-                :subtitle="greeting ? 'A new master' : setupOpen ? (configured ? 'Overlord settings' : 'Raise your overlord') : null"
+                :subtitle="greeting ? 'A new master' : rewardsOpen ? 'Rewards' : setupOpen ? (configured ? 'Overlord settings' : 'Raise your overlord') : null"
                 @close="emit('close')"
             >
                 <template v-if="!greeting" #runes>
@@ -19,10 +19,16 @@
                         @click="stop"
                     />
                     <RuneButton
+                        icon="sparkle"
+                        :tone="rewardsReady.length ? 'gold' : 'cyan'"
+                        :label="rewardsOpen ? 'Back to the conversation' : 'Rewards'"
+                        @click="toggleRewards"
+                    />
+                    <RuneButton
                         v-if="configured"
                         icon="cog"
                         :label="setupOpen ? 'Back to the conversation' : 'Overlord settings'"
-                        @click="setupOpen = !setupOpen"
+                        @click="setupOpen = !setupOpen; rewardsOpen = false"
                     />
                     <RuneButton
                         icon="folder"
@@ -46,6 +52,8 @@
                     @done="onGreeted"
                     @open-settings="emit('openSettings')"
                 />
+
+                <RewardsList v-else-if="rewardsOpen" @speaking="rewardsSpeaking = $event" @said="scrollRef?.scrollToTop()" />
 
                 <OverlordSetupForm
                     v-else-if="setupOpen"
@@ -108,13 +116,15 @@
                     </div>
                 </template>
             </ScrollPanel>
-            <OverlordSwing class="overlord-body" :talking="speaking || greetingSpeaking" :working="busy && !speaking" :idle="idle" :scale="3" />
+            <OverlordSwing class="overlord-body" :talking="speaking || greetingSpeaking || rewardsSpeaking" :working="busy && !speaking" :idle="idle" :scale="3" />
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { rewardsReady } from '../../progress/level.js';
+import RewardsList from '../rewards/RewardsList.vue';
 import type { OverlordChatEntry, OverlordConfig, OverlordEvent } from '../../../electron/Api.js';
 import RuneButton from '../scroll/RuneButton.vue';
 import ScrollPanel from '../scroll/ScrollPanel.vue';
@@ -125,6 +135,10 @@ import OverlordGreeting from './OverlordGreeting.vue';
 import OverlordSetupForm from './OverlordSetupForm.vue';
 import { inkMarkdown } from './inkMarkdown.js';
 
+const props = withDefaults(defineProps<{
+    /** Asks to show the rewards (the gift box, the gift rune): opens on them, and each new ask goes back to them. */
+    rewards?: number;
+}>(), { rewards: 0 });
 const emit = defineEmits<{ close: []; openSettings: [] }>();
 
 const examples = [
@@ -144,6 +158,21 @@ const setupOpen = ref(false);
 /** First run: he greets the new master and sets things up, instead of chatting. */
 const greeting = ref(false);
 const greetingSpeaking = ref(false);
+const rewardsOpen = ref(props.rewards > 0);
+const rewardsSpeaking = ref(false);
+watch(() => props.rewards, (rewards) => {
+    if (rewards > 0) {
+        rewardsOpen.value = true;
+        void settleAtBottom();
+    }
+});
+
+function toggleRewards() {
+    rewardsOpen.value = !rewardsOpen.value;
+    setupOpen.value = false;
+    rewardsSpeaking.value = false;
+    void settleAtBottom();
+}
 const draft = ref('');
 const confirmingReset = ref(false);
 const dots = ref(1);
@@ -217,14 +246,19 @@ async function onEvent(event: OverlordEvent) {
     } else if (event.type === 'reset') {
         entries.value = [];
     }
-    if (follow) {
+    if (follow && !rewardsOpen.value) {
         await settleAtBottom();
     }
 }
 
+/** To the newest message; on the rewards, to the top of the list instead. */
 async function settleAtBottom() {
     await nextTick();
-    scrollRef.value?.scrollToBottom();
+    if (rewardsOpen.value) {
+        scrollRef.value?.scrollToTop();
+    } else {
+        scrollRef.value?.scrollToBottom();
+    }
 }
 
 async function send() {

@@ -62,7 +62,7 @@ import HangingBanner from '../scroll/HangingBanner.vue';
 import type { BannerCloth } from '../scroll/bannerCloth.js';
 
 /** The XP bar: tokens burned as levels (electron/progress/). */
-const emit = defineEmits<{ levelUp: [level: number] }>();
+const emit = defineEmits<{ levelUp: [level: number, from: number] }>();
 
 // Mossy green, like the bar's fill.
 const xpCloth: BannerCloth = {
@@ -143,7 +143,7 @@ onMounted(async () => {
             levelTimer = window.setTimeout(() => {
                 levelling.value = false;
             }, 2400);
-            emit('levelUp', event.level);
+            emit('levelUp', event.level, event.from);
         }
     });
     status.value = await window.agentController.progressStatus();

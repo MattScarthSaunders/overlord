@@ -22,7 +22,7 @@
                     :key="hint"
                     class="bar-banner-cloth"
                     :title="hint"
-                    :max-width="360"
+                    :max-width="hintWidth"
                 />
             </div>
         </Transition>
@@ -61,6 +61,7 @@
 </template>
 
 <script setup lang="ts">
+import { unlocksBetween } from '../../../electron/progress/Unlocks.js';
 import { appRevealed } from '../../loading/LoadingScreen.js';
 import { onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import type { AgentProvider, ProviderUsage } from '../../../electron/Api.js';
@@ -75,7 +76,8 @@ const wallEl = ref<HTMLCanvasElement | null>(null);
 const middleEl = ref<HTMLElement | null>(null);
 // The runes' stretch, in css px: room for the most view runes (three, inside a
 // workspace) and the four that are always there, either side of the divider.
-const middleKeepPx = 372;
+// Room for this view's runes and the five that are always there.
+const middleKeepPx = 432;
 let wallObserver: ResizeObserver | null = null;
 let wallFrame = 0;
 // The wall's canvas reaches this far above the bar, for the humps of wall
@@ -120,6 +122,8 @@ provide('runeNativeTooltip', false);
 // The last rune's name (kept while the banner furls away) and whether it's up.
 const hint = ref('');
 const hintShown = ref(false);
+// Level-up news is longer than a rune's name.
+const hintWidth = ref(360);
 let hideTimer = 0;
 
 /** The rune under the pointer (or focused): show its name. */
@@ -131,17 +135,21 @@ function showHint(event: Event) {
     }
     window.clearTimeout(hideTimer);
     hint.value = label;
+    hintWidth.value = 360;
     hintShown.value = true;
 }
 
 /** A level gained: say so on the banner for a moment. */
-function announceLevel(level: number) {
+/** Levelled up: say so, and whether there's a reward to claim (electron/progress/Unlocks.ts). */
+function announceLevel(level: number, from: number) {
     window.clearTimeout(hideTimer);
-    hint.value = `Level ${level}!`;
+    const rewards = unlocksBetween(from, level).length;
+    hint.value = rewards ? `Level ${level}! ${rewards > 1 ? 'Rewards' : 'A reward'} to claim, top left.` : `Level ${level}!`;
+    hintWidth.value = rewards ? 560 : 360;
     hintShown.value = true;
     hideTimer = window.setTimeout(() => {
         hintShown.value = false;
-    }, 2600);
+    }, rewards ? 4200 : 2600);
 }
 
 /** Left it: hide the banner, unless the next rune is straight after. */

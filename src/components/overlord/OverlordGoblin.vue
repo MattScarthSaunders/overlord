@@ -9,11 +9,14 @@
 
 <script setup lang="ts">
 import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { claimed, currentLevel, hasUnlocked } from '../../progress/level.js';
 import { overlordArt as art, ropeColors, swayKey, type SwayState } from './overlordArt.js';
 
 /**
- * The overlord: a chubby, friendly little goblin sitting on a cushioned rope
- * swing, holding on to the ropes. Shaded pixel art at a much finer grain than
+ * The overlord: a chubby, friendly little goblin in a torn brown tunic,
+ * sitting on a rope swing, holding on to the ropes. His finery comes with
+ * XP levels (electron/progress/Unlocks.ts): a cushion for the seat, then a
+ * scarf, a cape and at last a crown. Shaded pixel art at a much finer grain than
  * the scouts in the forest. While `talking` his mouth chatters and his head
  * bobs; otherwise he blinks (happy closed eyes) now and then. While
  * `working` he lets go of the ropes and writes in a big book on his lap,
@@ -24,10 +27,16 @@ const props = withDefaults(defineProps<{
     talking?: boolean;
     working?: boolean;
     scale?: number;
+    /** Dress him in exactly these (a reward's preview), instead of what's been unlocked. */
+    dress?: Partial<Record<'cushion' | 'scarf' | 'cape' | 'crown', boolean>> | null;
+    /** Hold still: drawn once, no blinking or kicking. */
+    still?: boolean;
 }>(), {
     talking: false,
     working: false,
     scale: 3,
+    dress: null,
+    still: false,
 });
 
 const canvasEl = ref<HTMLCanvasElement | null>(null);
@@ -413,18 +422,29 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     pixels = Array.from({ length: art.height }, () => Array<string>(art.width).fill(''));
     const h = bob; // head offset while talking
     const [leftRope, rightRope] = art.ropes;
+    const dress = props.dress;
+    const wearing = dress
+        ? { cushion: Boolean(dress.cushion), scarf: Boolean(dress.scarf), cape: Boolean(dress.cape), crown: Boolean(dress.crown) }
+        : {
+            cushion: hasUnlocked('cushion'),
+            scarf: hasUnlocked('scarf'),
+            cape: hasUnlocked('cape'),
+            crown: hasUnlocked('crown'),
+        };
 
     // The cloak hangs behind everything: him, the ropes and the seat.
-    part(cloak, (x, y) => {
-        if (!cloak(x, y + 2)) {
-            return ermine(x, y);
-        }
-        // Long vertical folds that spread a little towards the hem.
-        const down = Math.max(0, (y + 0.5 - cloakTop) / (cloakHem - cloakTop));
-        const spread = (x - cloakLag * down ** 1.6 - 40) * (1 - (y - cloakTop) / 120);
-        const band = ((Math.round(spread) % 7) + 7) % 7;
-        return band === 0 ? c.velvet[0]! : band === 1 ? c.velvet[2]! : c.velvet[1]!;
-    });
+    if (wearing.cape) {
+        part(cloak, (x, y) => {
+            if (!cloak(x, y + 2)) {
+                return ermine(x, y);
+            }
+            // Long vertical folds that spread a little towards the hem.
+            const down = Math.max(0, (y + 0.5 - cloakTop) / (cloakHem - cloakTop));
+            const spread = (x - cloakLag * down ** 1.6 - 40) * (1 - (y - cloakTop) / 120);
+            const band = ((Math.round(spread) % 7) + 7) % 7;
+            return band === 0 ? c.velvet[0]! : band === 1 ? c.velvet[2]! : c.velvet[1]!;
+        });
+    }
 
     // The swing: a plank seat hung from two ropes, knotted underneath.
     part(polygon([[12, 61], [68, 61], [68, 65], [12, 65]]), (x, y) => (y === 61 ? c.wood[3]! : y === 64 ? c.wood[1]! : c.wood[2]!));
@@ -437,16 +457,18 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
         part(ellipse(ropeX + 2, 67.5, 2.6, 1.8), lit(ropeX + 1.5, 67, 2.6, 1.8, [ropeColors.dark, ropeColors.dark, ropeColors.light, ropeColors.light]));
     }
     // A plump purple cushion with gold tassels.
-    const cushion = union(
-        ellipse(24.5, 58, 4.5, 4),
-        ellipse(55.5, 58, 4.5, 4),
-        polygon([[24, 54], [56, 54], [56, 62], [24, 62]]),
-    );
-    part(cushion, cel(36, 57, 20, 5, [c.cushion[0]!, c.cushion[1]!, c.cushion[3]!]));
-    for (const tx of [22, 57]) {
-        plot(tx, 61, c.gold[2]!);
-        plot(tx, 62, c.gold[1]!);
-        plot(tx + 1, 62, c.gold[0]!);
+    if (wearing.cushion) {
+        const cushion = union(
+            ellipse(24.5, 58, 4.5, 4),
+            ellipse(55.5, 58, 4.5, 4),
+            polygon([[24, 54], [56, 54], [56, 62], [24, 62]]),
+        );
+        part(cushion, cel(36, 57, 20, 5, [c.cushion[0]!, c.cushion[1]!, c.cushion[3]!]));
+        for (const tx of [22, 57]) {
+            plot(tx, 61, c.gold[2]!);
+            plot(tx, 62, c.gold[1]!);
+            plot(tx + 1, 62, c.gold[0]!);
+        }
     }
 
     // His body, covered by a torn brown tunic that hangs down over his lap.
@@ -470,12 +492,14 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     }
 
     // The end of his scarf hangs down his front, fringed.
-    part(polygon([[45, 42], [51.5, 42], [53, 56], [46.5, 57]]), (x, y) => (
-        (y + 1) % 5 === 0 ? c.gold[1]! : x % 3 === 0 ? c.scarf[0]! : c.scarf[1]!
-    ));
-    for (let x = 46; x <= 53; x += 2) {
-        plot(x, 57.5 - (x > 49 ? 1 : 0) | 0, c.scarf[1]!);
-        plot(x, 58.5 - (x > 49 ? 1 : 0) | 0, c.scarf[0]!);
+    if (wearing.scarf) {
+        part(polygon([[45, 42], [51.5, 42], [53, 56], [46.5, 57]]), (x, y) => (
+            (y + 1) % 5 === 0 ? c.gold[1]! : x % 3 === 0 ? c.scarf[0]! : c.scarf[1]!
+        ));
+        for (let x = 46; x <= 53; x += 2) {
+            plot(x, 57.5 - (x > 49 ? 1 : 0) | 0, c.scarf[1]!);
+            plot(x, 58.5 - (x > 49 ? 1 : 0) | 0, c.scarf[0]!);
+        }
     }
 
     // Working: the book on his lap, one hand steadying it, the other writing
@@ -510,7 +534,9 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     }
 
     // The cloak drapes over his shoulders and the tops of his arms.
-    part(drapes, (x, y) => (y < 43 ? c.velvet[2]! : !drapes(x, y + 1) ? c.velvet[0]! : c.velvet[1]!));
+    if (wearing.cape) {
+        part(drapes, (x, y) => (y < 43 ? c.velvet[2]! : !drapes(x, y + 1) ? c.velvet[0]! : c.velvet[1]!));
+    }
 
     // His left ear is squashed flat under the crown, drooping out and down.
     const flatEar: Array<[number, number]> = [
@@ -531,9 +557,15 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
         [22, 19], [17, 17], [12, 15.5], [8, 14.5], [9.5, 18.5], [12, 23], [15.5, 26.5], [21, 29.5],
     ];
     const mirror = (points: Array<[number, number]>) => points.map(([x, y]) => [art.width - x, y] as [number, number]);
-    part(polygon(flatEar), cel(14, 28, 10, 7, c.skin), true, h);
+    if (wearing.crown) {
+        part(polygon(flatEar), cel(14, 28, 10, 7, c.skin), true, h);
+        part(polygon(flatEarInner), cel(15, 29, 7, 5, c.earInner), false, h);
+    } else {
+        // No crown to squash it: both ears stand up.
+        part(polygon(leftEar), cel(14, 22, 10, 10, c.skin), true, h);
+        part(polygon(leftEarInner), cel(15, 22, 7, 7, c.earInner), false, h);
+    }
     part(polygon(mirror(leftEar)), cel(66, 22, 10, 10, c.skin), true, h);
-    part(polygon(flatEarInner), cel(15, 29, 7, 5, c.earInner), false, h);
     part(polygon(mirror(leftEarInner)), cel(65, 22, 7, 7, c.earInner), false, h);
 
     // A big round head, a little wider at the cheeks.
@@ -632,8 +664,10 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     const knit = (top: number) => (x: number, y: number) => (
         (x + 3) % 10 === 0 ? c.gold[1]! : y < top ? c.scarf[2]! : x % 3 === 0 ? c.scarf[0]! : c.scarf[1]!
     );
-    part(ellipse(40, 41.6, 19.5, 3.6), knit(39.4), true, h);
-    part(ellipse(40, 37.4, 18, 3.4), (x, y) => knit(35.2)(x + 5, y), true, h);
+    if (wearing.scarf) {
+        part(ellipse(40, 41.6, 19.5, 3.6), knit(39.4), true, h);
+        part(ellipse(40, 37.4, 18, 3.4), (x, y) => knit(35.2)(x + 5, y), true, h);
+    }
 
     // Pondering: the quill comes up and its feather taps his lips.
     if (work && work.phase !== 'write') {
@@ -642,7 +676,9 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
         arm(50, 47, 53, 40.5);
     }
 
-    drawCrown(h);
+    if (wearing.crown) {
+        drawCrown(h);
+    }
     if (work?.phase === 'idea') {
         drawBulb(work.t, work.now);
     }
@@ -725,6 +761,8 @@ let visibility: IntersectionObserver | null = null;
 function frameKey(now: number, mouth: number, blinking: boolean, bob: number, kick: [number, number], work: Work | null): string {
     const parts: Array<string | number | boolean> = [
         mouth, blinking, bob, Math.round(kick[0] * 16), Math.round(kick[1] * 16), Math.round(cloakLag * 4),
+        currentLevel.value,
+        claimed.value.length,
     ];
     if (work) {
         parts.push(
@@ -752,6 +790,11 @@ function tick() {
     const now = performance.now();
     updateCloakLag(now);
     if (!onScreen) {
+        return;
+    }
+    if (props.still) {
+        // Once, at rest; again only if something about him changes.
+        drawIfChanged(now, 0, false, 0, [0, 0]);
         return;
     }
     if (now >= nextBlink) {

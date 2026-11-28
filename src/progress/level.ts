@@ -1,0 +1,59 @@
+import { computed, ref } from 'vue';
+import type { ProgressStatus } from '../../electron/Api.js';
+import { goblinClipUnlocks, isUnlocked, readyToClaim, type UnlockId } from '../../electron/progress/Unlocks.js';
+
+/**
+ * The XP level and the rewards claimed, for whatever draws unlocks (goblin
+ * animations, the overlord's finery). Plain code can call `hasUnlocked`; Vue
+ * code can watch `currentLevel` and `claimed`. Nothing until the app says.
+ */
+export const currentLevel = ref(0);
+export const claimed = ref<string[]>([]);
+/** Rewards whose level is reached but that haven't been claimed. */
+export const rewardsReady = computed(() => readyToClaim(currentLevel.value, claimed.value));
+
+function take(status: ProgressStatus) {
+    currentLevel.value = status.level;
+    claimed.value = status.claimed ?? [];
+}
+
+/** Claim a reward (it's in use from then on). */
+export async function claimReward(id: UnlockId) {
+    take(await window.agentController.progressClaim(id));
+}
+
+let tracking = false;
+
+/** Start following the level (once, at startup). */
+export function trackLevel() {
+    if (tracking || !window.agentController) {
+        return;
+    }
+    tracking = true;
+    window.agentController.onProgressEvent((event) => {
+        take(event.status);
+    });
+    void window.agentController.progressStatus().then(take);
+}
+
+export function hasUnlocked(id: UnlockId): boolean {
+    return isUnlocked(id, currentLevel.value, claimed.value);
+}
+
+/** Whether a goblin may play this animation yet. */
+export function goblinCanPlay(clipId: string): boolean {
+    const unlock = goblinClipUnlocks[clipId];
+    return !unlock || hasUnlocked(unlock);
+}
+
+/**
+ * One of `choices` the goblin can play, other than `previous` where there's
+ * another to be had.
+ */
+export function pickUnlocked<T extends string>(choices: readonly T[], previous?: string | null): T {
+    const open = choices.filter(goblinCanPlay);
+    const pool = open.length ? open : [choices[0]!];
+    const fresh = pool.filter((id) => id !== previous);
+    const from = fresh.length ? fresh : pool;
+    return from[Math.floor(Math.random() * from.length)]!;
+}

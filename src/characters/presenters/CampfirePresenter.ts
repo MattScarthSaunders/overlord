@@ -18,6 +18,8 @@ import {
     pickGoblinTunic,
 } from '../../assets/goblin-scout/GoblinTunics.js';
 import { threadNeedsWave } from '../WaveAck.js';
+import { pickUnlocked } from '../../progress/level.js';
+import { addSleepingBag, syncSleepingBag } from '../sleepingBag.js';
 import type { CharacterPresenter } from './CharacterPresenter.js';
 import type {
     CampfireMember,
@@ -62,6 +64,7 @@ type FireMode = CampfireClipId;
 type GoblinSlot = {
     member: CampfireMember;
     el: HTMLElement;
+    bag: HTMLElement;
     clipId: GoblinClipId;
     clip: SpriteClip;
     frameIndex: number;
@@ -115,14 +118,13 @@ function fireModeFor(counts: ThreadCounts | undefined, activity: CharacterActivi
     return 'small';
 }
 
+// Only the pastimes and jobs unlocked so far (src/progress/level.ts).
 function randomPastime(previous?: GoblinClipId): GoblinIdleClipId {
-    const choices = goblinIdleClipIds.filter((id) => id !== previous);
-    return choices[Math.floor(Math.random() * choices.length)];
+    return pickUnlocked(goblinIdleClipIds, previous);
 }
 
 function randomWork(previous?: GoblinClipId): GoblinWorkClipId {
-    const choices = goblinWorkClipIds.filter((id) => id !== previous);
-    return choices[Math.floor(Math.random() * choices.length)];
+    return pickUnlocked(goblinWorkClipIds, previous);
 }
 
 // Same job lengths as the thread view (GoblinScoutPresenter).
@@ -237,6 +239,7 @@ export function createCampfirePresenter(): CharacterPresenter {
             const slot: GoblinSlot = {
                 member,
                 el,
+                bag: addSleepingBag(el),
                 clipId: 'idle',
                 clip: goblinSheet.clips.idle,
                 frameIndex: 0,
@@ -250,6 +253,7 @@ export function createCampfirePresenter(): CharacterPresenter {
     }
 
     function tickGoblin(slot: GoblinSlot, delta: number) {
+        syncSleepingBag(slot.bag, slot.clipId === 'sleeping');
         if (slot.clipId === 'dead') {
             return;
         }

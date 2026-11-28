@@ -1014,3 +1014,26 @@ input:focus-visible {
 :where(html.cursor-selecting, html.cursor-selecting *) {
     cursor: text !important;
 }
+
+/* The goblins' sleeping bag (an XP unlock), over a sleeping goblin's sprite. */
+.goblin-sprite {
+    /* Holds the bag (campfire goblins and sleepers are positioned already). */
+    position: relative;
+}
+
+.sleep-heap .sleeper {
+    position: absolute;
+}
+
+.sleeping-bag {
+    position: absolute;
+    inset: 0;
+    background-repeat: no-repeat;
+    background-size: 64px 64px;
+    image-rendering: pixelated;
+    pointer-events: none;
+}
+
+.sleeping-bag[hidden] {
+    display: none;
+}

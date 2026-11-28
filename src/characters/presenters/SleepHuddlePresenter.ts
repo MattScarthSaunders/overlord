@@ -1,5 +1,6 @@
 import { goblinSheet } from '../../assets/goblin-scout/GoblinSheet.js';
 import { loadGoblinTunics, pickGoblinTunic } from '../../assets/goblin-scout/GoblinTunics.js';
+import { addSleepingBag, syncSleepingBag } from '../sleepingBag.js';
 import type { CharacterPresenter } from './CharacterPresenter.js';
 import type { CharacterEntity, PresenterSignals } from '../types.js';
 
@@ -24,7 +25,7 @@ export function createSleepHuddlePresenter(): CharacterPresenter {
     let heapEl: HTMLElement | null = null;
     let labelEl: HTMLElement | null = null;
     let detailEl: HTMLElement | null = null;
-    let sleepers: Array<{ el: HTMLElement; frame: number; elapsed: number }> = [];
+    let sleepers: Array<{ el: HTMLElement; bag: HTMLElement; frame: number; elapsed: number }> = [];
     let shownIds = '';
     let hovering = false;
     let raf = 0;
@@ -59,7 +60,7 @@ export function createSleepHuddlePresenter(): CharacterPresenter {
             const frames = goblinSheet.clips.sleeping.frames;
             const frame = index % frames.length;
             const elapsed = Math.random() * (frames[frame]?.duration ?? 0);
-            return { el, frame, elapsed };
+            return { el, bag: addSleepingBag(el), frame, elapsed };
         });
         for (const sleeper of sleepers) {
             applyFrame(sleeper);
@@ -79,6 +80,7 @@ export function createSleepHuddlePresenter(): CharacterPresenter {
         lastTs = ts;
         const frames = goblinSheet.clips.sleeping.frames;
         for (const sleeper of sleepers) {
+            syncSleepingBag(sleeper.bag, true);
             sleeper.elapsed += delta;
             const duration = frames[sleeper.frame]?.duration ?? 400;
             if (sleeper.elapsed >= duration) {

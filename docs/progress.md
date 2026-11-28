@@ -43,6 +43,44 @@ XP. At 60,000 a day, it takes:
 - level 75: about a month
 - level 100: about two months
 
+## Unlocks (`Unlocks.ts`)
+
+Levels unlock the goblins' animations and the overlord's finery. At level 0
+the goblins only stand about, sit, and kick rocks (hands in pockets) when idle, and
+only think when working; the overlord wears his torn brown tunic on a bare
+plank. Animations that show a thread's state (waiting, asleep, dead, done,
+walking about) are never locked.
+
+| Level | Unlocks |
+|---|---|
+| 1 | Nothing: the overlord comes down to congratulate you on the first finished task |
+| 2 | Whistling a little tune (idle) |
+| 3 | Reading (work) |
+| 4 | Writing (work) |
+| 5 | Bubble gum (idle); claiming it, the overlord is relieved the boys have gum again |
+| 6 | Chopping (work) |
+| 7 | Anvil (work) |
+| 8 | Welding (work) |
+| 9 | Sleeping bags for sleeping goblins (`scripts/build-sleeping-bag.py`) |
+| 10 | The overlord's cushion |
+| 25 | His scarf |
+| 50 | His cape |
+| 75 | His crown |
+
+Rewards have to be claimed. Once a level brings one, a gift box turns up
+under the top-left banner ("Claim rewards"); it opens the overlord's scroll on
+the rewards: every one, its level, and whether it's claimed, ready or still to
+come. It's always reachable from the gift rune in the bottom bar too (and
+the sparkle rune on his scroll switches between it and the chat). Nothing changes in
+the camp until it's claimed. Claiming one, he says something about it (the
+bubble gum gets his relieved speech); his own rewards say, in his words, why
+he deserves them. Claims are kept in `progress.json`.
+
+The level 1 speech is written into his chat as he comes down (not his model
+session; he's told about it with your next request). The level-up banner over
+the bottom bar says when there's something to claim. The renderer follows the
+level and claims in `src/progress/level.ts`.
+
 ## State
 
 `progress.json` in the app's folder: the XP, per-provider totals, XP per
