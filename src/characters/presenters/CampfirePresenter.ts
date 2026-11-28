@@ -6,13 +6,18 @@ import {
     type SpriteFrame,
 } from '../../assets/campfire/CampfireSheet.js';
 import {
+    goblinIdleClipIds,
+    goblinWorkClipIds,
     goblinSheet,
     type GoblinClipId,
+    type GoblinIdleClipId,
+    type GoblinWorkClipId,
 } from '../../assets/goblin-scout/GoblinSheet.js';
 import {
     loadGoblinTunics,
     pickGoblinTunic,
 } from '../../assets/goblin-scout/GoblinTunics.js';
+import { threadNeedsWave } from '../WaveAck.js';
 import type { CharacterPresenter } from './CharacterPresenter.js';
 import type {
     CampfireMember,
@@ -25,8 +30,12 @@ import type {
  * Campfire for workspace-less Claude threads. The whole scene is drawn in
  * pixel "art space" (sceneWidth × sceneHeight) and scaled up like the huts.
  *
- *   roaring  – any thread active / thinking (big fire, bright glow, goblins cheer)
+ *   roaring  – any thread active / thinking (big fire, bright glow; working
+ *              goblins get on with a job, as in the thread view)
  *   small    – threads idle (low flames, goblins hang about)
+ *
+ * Like the thread view, a goblin only waves when its thread has just finished
+ * work (active -> idle) and hasn't been opened since (see WaveAck).
  *   smoking  – threads sleeping (embers + smoke, goblins asleep)
  *   charcoal – only dead threads (cold logs, skeletons)
  */
@@ -58,8 +67,8 @@ type GoblinSlot = {
     frameIndex: number;
     direction: number;
     elapsed: number;
-    // Active goblins alternate between bobbing and waving at the fire.
-    cheerLeft: number;
+    // Working goblins switch jobs and idle ones pastimes; this counts down to the next.
+    switchLeft: number;
 };
 
 const countKinds: Array<{ key: keyof ThreadCounts; label: string }> = [
@@ -106,21 +115,39 @@ function fireModeFor(counts: ThreadCounts | undefined, activity: CharacterActivi
     return 'small';
 }
 
-function goblinClipFor(activity: CharacterActivity, cheering: boolean): GoblinClipId {
-    if (activity === 'sleeping') {
-        return 'sleeping';
-    }
-    if (activity === 'dead') {
-        return 'dead';
-    }
-    if (activity === 'active' && cheering) {
-        return 'wave';
-    }
-    return 'idle';
+function randomPastime(previous?: GoblinClipId): GoblinIdleClipId {
+    const choices = goblinIdleClipIds.filter((id) => id !== previous);
+    return choices[Math.floor(Math.random() * choices.length)];
 }
 
-function cheerDuration() {
-    return 2500 + Math.random() * 5000;
+function randomWork(previous?: GoblinClipId): GoblinWorkClipId {
+    const choices = goblinWorkClipIds.filter((id) => id !== previous);
+    return choices[Math.floor(Math.random() * choices.length)];
+}
+
+// Same job lengths as the thread view (GoblinScoutPresenter).
+function workDuration() {
+    return 6000 + Math.random() * 8000;
+}
+
+function goblinClipFor(member: CampfireMember): GoblinClipId {
+    if (member.activity === 'sleeping') {
+        return 'sleeping';
+    }
+    if (member.activity === 'dead') {
+        return 'dead';
+    }
+    if (member.activity === 'active') {
+        return randomWork();
+    }
+    if (member.activity === 'thinking') {
+        return 'fidget';
+    }
+    return threadNeedsWave(member.id) ? 'wave' : randomPastime();
+}
+
+function pastimeDuration() {
+    return 10000 + Math.random() * 14000;
 }
 
 function membersKey(members: CampfireMember[]): string {
@@ -215,9 +242,9 @@ export function createCampfirePresenter(): CharacterPresenter {
                 frameIndex: 0,
                 direction: 1,
                 elapsed: Math.random() * 200,
-                cheerLeft: cheerDuration(),
+                switchLeft: member.activity === 'active' ? workDuration() : pastimeDuration(),
             };
-            setGoblinClip(slot, goblinClipFor(member.activity, Math.random() < 0.4));
+            setGoblinClip(slot, goblinClipFor(member));
             goblins.push(slot);
         }
     }
@@ -227,11 +254,27 @@ export function createCampfirePresenter(): CharacterPresenter {
             return;
         }
         if (slot.member.activity === 'active') {
-            slot.cheerLeft -= delta;
-            if (slot.cheerLeft <= 0) {
-                slot.cheerLeft = cheerDuration();
-                setGoblinClip(slot, slot.clipId === 'wave' ? 'idle' : 'wave');
+            slot.switchLeft -= delta;
+            if (slot.switchLeft <= 0) {
+                slot.switchLeft = workDuration();
+                setGoblinClip(slot, randomWork(slot.clipId));
                 return;
+            }
+        }
+        if (slot.member.activity === 'idle') {
+            // Wave while the finished thread is waiting to be looked at, then go back to idling.
+            const waving = threadNeedsWave(slot.member.id);
+            if (waving !== (slot.clipId === 'wave')) {
+                setGoblinClip(slot, waving ? 'wave' : randomPastime());
+                return;
+            }
+            if (!waving) {
+                slot.switchLeft -= delta;
+                if (slot.switchLeft <= 0) {
+                    slot.switchLeft = pastimeDuration();
+                    setGoblinClip(slot, randomPastime(slot.clipId));
+                    return;
+                }
             }
         }
         const frame = slot.clip.frames[slot.frameIndex];

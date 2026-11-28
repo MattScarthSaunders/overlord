@@ -9,6 +9,12 @@ sheet.json with:
 
 All new art is authored here as tiny pixel grids so it can be tweaked and
 rebuilt:  python3 scripts/build-goblin-sheet.py
+
+The sheet is put together at 1x (64px frames) and then remastered to RES x
+(see remaster_tile): a Scale2x pass to smooth the shapes, then shading, a
+selective outline, pupils, a mouth and a belt drawn at the finer resolution.
+sheet.json keeps 1x coordinates: the app draws the sheet at its 1x size and
+the extra pixels show up as finer detail.
 """
 
 import json
@@ -20,6 +26,7 @@ from PIL import Image
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / 'src/assets/goblin-scout'
 FS = 64
 COLS = 8
+RES = 2
 
 PAL = {
     'G': (74, 148, 58),     # goblin skin
@@ -36,6 +43,9 @@ PAL = {
     'R': (236, 104, 36),    # hot metal
     'Y': (255, 216, 96),    # spark
     'C': (190, 232, 255),   # weld arc
+    'L': (31, 71, 37),      # closed eyelid (drawn as a thin line by the remaster)
+    'p': (33, 61, 35),      # pursed lips (whistling; no grin drawn)
+    'e': (120, 118, 112),   # pebble
 }
 
 # ---------------------------------------------------------------- body parts
@@ -81,8 +91,8 @@ class Frame:
         for x, y in pts:
             self.put(x, y, c)
 
-    def body(self, dx=0, dy=0, head_dy=0, eyes=None):
-        for ry, row in enumerate(BODY):
+    def body(self, dx=0, dy=0, head_dy=0, eyes=None, blink=False, upto=len(BODY), twitch=False):
+        for ry, row in enumerate(BODY[:upto]):
             for rx, c in enumerate(row):
                 if c == '.':
                     continue
@@ -90,7 +100,15 @@ class Frame:
                 x = BODY_X + rx + dx
                 if eyes and c == 'W':
                     c = eyes
+                if blink and c == 'W':
+                    c = 'L' if ry == 4 else 'G'
                 self.put(x, y, c)
+        if twitch:
+            # back ear flicks out
+            hy = BODY_Y + head_dy + dy
+            self.put(BODY_X + dx, hy, '.')
+            self.put(BODY_X + dx - 1, hy, 'G')
+            self.put(BODY_X + dx - 1, hy + 1, 'G')
 
 
 # ----------------------------------------------------------------- activities
@@ -245,6 +263,124 @@ def write_frames():
     return out
 
 
+# ------------------------------------------------------------ idle variants
+# Arms hanging loose by the sides.
+BACK_HANG = [(28, 31), (28, 32), (27, 33), (27, 34)]
+FRONT_HANG = [(35, 31), (36, 32), (36, 33), (36, 34)]
+# Hands shoved in the trouser pockets.
+BACK_POCKET = [(28, 31), (27, 32), (27, 33), (28, 34)]
+FRONT_POCKET = [(35, 31), (36, 32), (36, 33), (35, 34)]
+FRONT_FOOT = [(35, 38), (36, 38), (36, 39)]
+
+
+def idle_frames():
+    """Just stood about: breathing, blinking, the odd ear twitch."""
+    poses = [
+        ({}, 900),
+        ({'blink': True}, 110),
+        ({}, 1300),
+        ({'head_dy': 1}, 800),
+        ({}, 1000),
+        ({'twitch': True}, 160),
+        ({}, 900),
+        ({'blink': True}, 110),
+    ]
+    out = []
+    for kw, duration in poses:
+        f = Frame()
+        f.body(**kw)
+        f.pts(BACK_HANG, 'G')
+        f.pts(FRONT_HANG, 'G')
+        out.append((f, duration))
+    return out
+
+
+def pockets_frames():
+    """Hands in pockets, flicking a pebble up with a toe."""
+    # (head down?, foot, pebble, duration)
+    steps = [
+        (0, 'rest', (40, 39), 1600),
+        (1, 'rest', (40, 39), 700),
+        (1, 'back', (40, 39), 220),
+        (1, 'kick', (40, 37), 100),
+        (1, 'rest', (41, 35), 110),
+        (1, 'rest', (41, 34), 140),
+        (1, 'rest', (40, 36), 110),
+        (1, 'rest', (40, 39), 800),
+    ]
+    feet = {
+        'rest': FRONT_FOOT,
+        'back': [(34, 38), (35, 38), (35, 39)],
+        'kick': [(37, 37), (38, 37), (37, 38)],
+    }
+    out = []
+    for head, foot, pebble, duration in steps:
+        f = Frame()
+        f.body(head_dy=head)
+        f.pts(FRONT_FOOT, '.')
+        f.pts(feet[foot], 'G')
+        f.pts(BACK_POCKET, 'G')
+        f.pts(FRONT_POCKET, 'G')
+        f.put(*pebble, 'e')
+        f.put(pebble[0] + 1, pebble[1], 'e')
+        out.append((f, duration))
+    return out
+
+
+NOTE = ['.kk', '.k.', 'kk.', 'kk.']
+
+
+def whistle_frames():
+    """Hands behind the back, whistling a tune."""
+    # Each note: (first frame, start x, start y); it drifts up and forward.
+    notes = [(0, 39, 26), (4, 39, 26)]
+    out = []
+    for i in range(8):
+        f = Frame()
+        f.body(twitch=i == 5)
+        f.pts([(28, 31), (27, 32), (27, 33), (28, 33)], 'G')   # arm folded behind
+        f.put(38, 30, 'G')                                     # lips pushed out
+        f.put(37, 30, 'p')
+        for first, x, y in notes:
+            age = (i - first) % 8
+            if age < 6:
+                f.grid(NOTE, x + age, y - 2 * age - 2)
+        out.append((f, 300))
+    return out
+
+
+def sit_frames():
+    """Sat on the ground, legs out, tapping its toes."""
+    poses = [
+        ({}, False, 1300),
+        ({'blink': True}, False, 110),
+        ({}, False, 1000),
+        ({}, True, 260),
+        ({}, False, 260),
+        ({}, True, 260),
+        ({}, False, 1200),
+        ({'head_dy': 1}, False, 900),
+    ]
+    out = []
+    for kw, tap, duration in poses:
+        f = Frame()
+        f.body(dy=3, upto=10, **kw)            # head and tunic, sunk down
+        f.grid(['.......bbb', 'bbbbbbbbbbb', 'bbbbbbbbbbbb'], 28, 37)   # seat, knees, legs out front
+        f.pts([(28, 34), (28, 35), (27, 36), (27, 37)], 'G')    # hand resting on the ground
+        f.pts([(35, 34), (36, 35), (37, 35), (38, 36)], 'G')                      # hand on knee
+        f.pts([(40, 37), (40, 36)] if not tap else [(40, 37), (41, 37)], 'G')    # toes
+        out.append((f, duration))
+    return out
+
+
+IDLE = [
+    ('idle', idle_frames),
+    ('pockets', pockets_frames),
+    ('whistle', whistle_frames),
+    ('sit', sit_frames),
+]
+
+
 WORK = [
     ('read', read_frames),
     ('think', think_frames),
@@ -312,20 +448,256 @@ def add_frame(frames, ox, oy, name, c, duration):
     }
 
 
+# ------------------------------------------------------------------ remaster
+SKIN = PAL['G']
+TUNIC = PAL['t']
+TROUSERS = PAL['b']
+WHITE = PAL['W']
+
+
+def tone(base, k, add=0):
+    return tuple(min(255, int(c * k + add + 0.5)) for c in base)
+
+
+def shade_ramp(base):
+    """(highlight, base, shadow, outline) for one material."""
+    return tone(base, 1.1, 14), base, tone(base, 0.76), tone(base, 0.42)
+
+
+# The tunic ramp is written into sheet.json so the runtime can re-tint all four.
+RAMPS = {
+    SKIN: ((118, 186, 72), SKIN, (50, 112, 50), (22, 50, 30)),
+    TUNIC: shade_ramp(TUNIC),
+    TROUSERS: ((160, 108, 60), TROUSERS, (96, 60, 34), (48, 30, 20)),
+}
+NO_OUTLINE = {PAL['Y'], PAL['C'], PAL['R']}   # sparks, weld arc, hot metal
+PUPIL = (24, 20, 28)
+BELT = (78, 52, 32)
+BELT_LINE = (56, 36, 24)
+BUCKLE = (222, 186, 92)
+BUCKLE_LO = (164, 128, 56)
+FANG = (240, 236, 214)
+
+
+def components(cells):
+    cells = set(cells)
+    out = []
+    while cells:
+        start = cells.pop()
+        stack, comp = [start], [start]
+        while stack:
+            x, y = stack.pop()
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    n = (x + dx, y + dy)
+                    if n in cells:
+                        cells.remove(n)
+                        stack.append(n)
+                        comp.append(n)
+        out.append(comp)
+    return out
+
+
+def scale2x(g, size):
+    """EPX / Scale2x: doubles the grid, rounding off stair-steps without new colours."""
+    W = size * 2
+    h = [[None] * W for _ in range(W)]
+
+    def at(x, y):
+        return g[y][x] if 0 <= x < size and 0 <= y < size else None
+    for y in range(size):
+        for x in range(size):
+            P = g[y][x]
+            A, B, C, D = at(x, y - 1), at(x + 1, y), at(x - 1, y), at(x, y + 1)
+            e = [P, P, P, P]
+            if C == A and C != D and A != B:
+                e[0] = A
+            if A == B and A != C and B != D:
+                e[1] = B
+            if D == C and D != B and C != A:
+                e[2] = C
+            if B == D and B != A and D != C:
+                e[3] = D
+            h[2 * y][2 * x], h[2 * y][2 * x + 1], h[2 * y + 1][2 * x], h[2 * y + 1][2 * x + 1] = e
+    return h
+
+
+def remaster_tile(tile, sleeping=False):
+    """One 1x frame -> one RES x frame."""
+    assert RES == 2, 'remaster_tile is written for Scale2x'
+    px = tile.load()
+    g = [[(px[x, y][:3] if px[x, y][3] else None) for x in range(FS)] for y in range(FS)]
+
+    # Sleep marks are tunic-coloured blobs above the body: bake them white.
+    comps = components([(x, y) for y in range(FS) for x in range(FS) if g[y][x] == TUNIC])
+    if sleeping and len(comps) > 1:
+        low = max(max(y for _, y in c) for c in comps)
+        for c in comps:
+            if max(y for _, y in c) != low:
+                for x, y in c:
+                    g[y][x] = WHITE
+
+    # Eyes: small white blobs set in the skin.
+    eyes = []
+    for c in components([(x, y) for y in range(FS) for x in range(FS) if g[y][x] == WHITE]):
+        if len(c) <= 4 and any(0 <= x + dx < FS and 0 <= y + dy < FS and g[y + dy][x + dx] == SKIN
+                               for x, y in c for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            eyes.append(c)
+    lids = components([(x, y) for y in range(FS) for x in range(FS) if g[y][x] == PAL['L']])
+    pursed = any(g[y][x] == PAL['p'] for y in range(FS) for x in range(FS))
+
+    h = scale2x(g, FS)
+    W = FS * RES
+
+    def hat(x, y):
+        return h[y][x] if 0 <= x < W and 0 <= y < W else None
+
+    # Shading: light from the top left; tucked-under edges fall into shadow.
+    out = [[None] * W for _ in range(W)]
+    for y in range(W):
+        for x in range(W):
+            m = h[y][x]
+            if m is None:
+                continue
+            if m not in RAMPS:
+                out[y][x] = m
+                continue
+            hi, base, lo, _ = RAMPS[m]
+            up, left, down, right = hat(x, y - 1), hat(x - 1, y), hat(x, y + 1), hat(x + 1, y)
+            c = base
+            if up is not None and up != m and up in RAMPS:
+                c = lo
+            elif up is None or left is None or hat(x - 1, y - 1) is None:
+                c = hi
+            elif m == SKIN and hat(x, y - 2) is None:
+                c = hi
+            if c == base and (down is None or right is None):
+                c = lo
+            out[y][x] = c
+
+    # Belt where the tunic meets the trousers, buckle in the middle.
+    belt = [(x, y) for y in range(W) for x in range(W)
+            if h[y][x] == TUNIC and TROUSERS in (hat(x, y + 1), hat(x, y + 2))]
+    for x, y in belt:
+        out[y][x] = BELT_LINE if hat(x, y + 1) == TROUSERS else BELT
+    if belt:
+        top = min(y for _, y in belt)
+        row = sorted(x for x, y in belt if y == top)
+        if len(row) >= 6:
+            bx = row[len(row) // 2]
+            for dx in (0, 1):
+                out[top][bx + dx] = BUCKLE
+                if (bx + dx, top + 1) in belt:
+                    out[top + 1][bx + dx] = BUCKLE_LO
+
+    # Closed eyes: a thin dark line along the bottom of the eye.
+    for y in range(W):
+        for x in range(W):
+            if h[y][x] == PAL['L']:
+                lid = hat(x, y + 1) == PAL['L']
+                out[y][x] = RAMPS[SKIN][3] if lid else SKIN
+                if lid and hat(x - 1, y) == SKIN and hat(x - 1, y + 1) == SKIN:
+                    out[y][x - 1] = RAMPS[SKIN][3]   # lid reaches as far back as the open eye
+            elif h[y][x] == PAL['p']:
+                out[y][x] = RAMPS[SKIN][3]
+
+    # Mouth under the eyes, with a fang near the front (unless whistling).
+    anchors = eyes + lids
+    if anchors and not pursed:
+        my = (max(max(y for _, y in c) for c in anchors) + 1) * RES
+        start = min(min(x for x, _ in c) for c in anchors) * RES + 1
+        front = max((x for x in range(W) if h[my][x] == SKIN), default=None)
+        if front is not None and front - start >= 4:
+            for x in range(start, front - 1):
+                if h[my][x] == SKIN:
+                    out[my][x] = RAMPS[SKIN][3]
+            if h[my + 1][front - 3] == SKIN:
+                out[my + 1][front - 3] = FANG
+
+    # Eyes: whites grown a pixel up and back into the skin, pupils kept small.
+    # With both eyes showing they look opposite ways (back one back and down,
+    # front one forward and up): a bit derpy.
+    eyes.sort(key=lambda c: min(x for x, _ in c))
+    for index, comp in enumerate(eyes):
+        xs = [x for x, _ in comp]
+        ys = [y for _, y in comp]
+        x0, x1 = min(xs) * RES - 1, (max(xs) + 1) * RES - 1
+        y0, y1 = min(ys) * RES - 1, (max(ys) + 1) * RES - 1
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if hat(x, y) in (SKIN, WHITE):
+                    out[y][x] = WHITE
+        wide = max(xs) > min(xs)
+        pw = 2 if wide else 1
+        looks_back = len(eyes) > 1 and index == 0
+        px0 = x0 + (0 if wide else 1) if looks_back else x1 - pw + 1
+        py0 = y1 - 2 if looks_back else (y0 + 1 if len(eyes) > 1 else y0 + 2)
+        for y in range(py0, py0 + 2):
+            for x in range(px0, px0 + pw):
+                out[y][x] = PUPIL
+
+    # Selective outline: each edge takes the darkest tone of what it wraps.
+    res = [row[:] for row in out]
+    for y in range(W):
+        for x in range(W):
+            if h[y][x] is not None:
+                continue
+            best = None
+            for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                n = hat(x + dx, y + dy)
+                if n is None or n in NO_OUTLINE:
+                    continue
+                if n in RAMPS:
+                    best = RAMPS[n][3]
+                    if n == SKIN:
+                        break
+                elif best is None:
+                    best = tone(n, 0.35)
+            if best:
+                res[y][x] = best
+
+    img = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+    p = img.load()
+    tunic_tones = set(RAMPS[TUNIC])
+    for y in range(W):
+        for x in range(W):
+            c = res[y][x]
+            if c is None:
+                continue
+            if c in tunic_tones:
+                # Only the tunic may use its tones, or the runtime re-tint would catch it too.
+                near = {hat(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+                assert TUNIC in near, f'tunic tone {c} outside the tunic at {x},{y}'
+            p[x, y] = c + (255,)
+    return img
+
+
+def remaster_sheet(sheet, sleeping_tiles):
+    out = Image.new('RGBA', (sheet.width * RES, sheet.height * RES), (0, 0, 0, 0))
+    for oy in range(0, sheet.height, FS):
+        for ox in range(0, sheet.width, FS):
+            tile = sheet.crop((ox, oy, ox + FS, oy + FS))
+            if tile.getbbox():
+                out.paste(remaster_tile(tile, (ox, oy) in sleeping_tiles), (ox * RES, oy * RES))
+    return out
+
+
 def main():
     base = Image.open(ROOT / 'base.png').convert('RGBA')
     meta = json.loads((ROOT / 'base.json').read_text())
     base_rows = base.height // FS
-    rows = base_rows + len(WORK) + len(FULL_CLIPS)
+    rows = base_rows + len(WORK) + len(FULL_CLIPS) + len(IDLE)
     sheet = Image.new('RGBA', (COLS * FS, rows * FS), (0, 0, 0, 0))
     sheet.paste(base, (0, 0))
 
-    frames = dict(meta['frames'])
-    tags = list(meta['meta']['frameTags'])
+    frames = {key.replace('#idle ', '#fidget '): value for key, value in meta['frames'].items()}
+    # The original bouncy idle is kept as 'fidget' (busy goblins); 'idle' is redrawn below.
+    tags = [dict(t, name='fidget') if t['name'] == 'idle' else t for t in meta['meta']['frameTags']]
     count = len(frames)
 
-    for r, (name, fn) in enumerate(WORK):
-        row = base_rows + r
+    drawn = [(base_rows + r, name, fn) for r, (name, fn) in enumerate(WORK)]
+    drawn += [(base_rows + len(WORK) + len(FULL_CLIPS) + r, name, fn) for r, (name, fn) in enumerate(IDLE)]
+    for row, name, fn in drawn:
         made = fn()
         assert len(made) <= COLS, name
         start = count + 1
@@ -351,12 +723,17 @@ def main():
             count += 1
         tags.append({'name': name, 'from': start, 'to': count, 'direction': 'forward', 'color': '#000000ff'})
 
-    sheet.save(ROOT / 'sheet.png')
+    entries = list(frames.values())
+    sleep_tag = next(t for t in tags if t['name'] == 'sleeping')
+    sleeping_tiles = {(e['frame']['x'], e['frame']['y']) for e in entries[sleep_tag['from'] - 1:sleep_tag['to']]}
+    remaster_sheet(sheet, sleeping_tiles).save(ROOT / 'sheet.png', optimize=True)
     meta['frames'] = frames
     meta['meta']['frameTags'] = tags
-    meta['meta']['size'] = {'w': sheet.width, 'h': sheet.height}
+    meta['meta']['size'] = {'w': sheet.width, 'h': sheet.height}   # 1x: the app's units
+    meta['meta']['pixelScale'] = RES   # PNG pixels per frame unit
+    meta['meta']['tunicRamp'] = [list(c) for c in RAMPS[TUNIC]]
     (ROOT / 'sheet.json').write_text(json.dumps(meta, indent=1))
-    print('wrote', sheet.size, 'tags', [t['name'] for t in tags])
+    print('wrote', (sheet.width * RES, sheet.height * RES), 'tags', [t['name'] for t in tags])
 
 
 if __name__ == '__main__':

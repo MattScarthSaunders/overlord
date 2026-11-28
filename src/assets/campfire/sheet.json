@@ -179,6 +179,7 @@
       "w": 288,
       "h": 224
     },
+    "pixelScale": 2,
     "frameTags": [
       {
         "name": "roaring",

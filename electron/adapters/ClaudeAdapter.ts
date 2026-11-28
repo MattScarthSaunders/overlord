@@ -18,13 +18,10 @@ import type {
     ThreadRecord,
     WorkspaceRecord,
 } from './types.js';
+import { classifyActivity, type LiveState, type TranscriptTail } from './activity.js';
 
 const execFileAsync = promisify(execFile);
 const editorApps = ['Visual Studio Code', 'Cursor'] as const;
-const hourMs = 60 * 60 * 1000;
-const dayMs = 24 * hourMs;
-const sleepAfterMs = 2 * hourMs;
-const deadAfterMs = dayMs;
 const idPrefix = 'claude:';
 // An assistant text block with no stop_reason may still be mid-turn; trust it this long.
 const streamingGraceMs = 45 * 1000;
@@ -156,7 +153,7 @@ export class ClaudeAdapter implements AgentAdapter {
         for (const filePath of this.sessionFiles(entry.projectDir)) {
             const threadId = path.basename(filePath, '.jsonl');
             const updatedAt = fs.statSync(filePath).mtimeMs;
-            const activity = this.threadActivity(filePath, updatedAt);
+            const activity = this.threadActivity(filePath, threadId, updatedAt);
             threads.push({
                 id: threadId,
                 workspaceId,
@@ -254,11 +251,34 @@ export class ClaudeAdapter implements AgentAdapter {
      * writes `<config>/sessions/<pid>.json` with the session id for each one.
      */
     livePids(threadId: string): number[] {
+        return this.liveSessions(threadId).map((record) => record.pid);
+    }
+
+    /**
+     * What the running Claude process says it's doing: 'busy' mid-turn, 'idle'
+     * at its prompt, 'running' when it doesn't say (older versions), or null
+     * when nothing is running this session.
+     */
+    private liveState(threadId: string): LiveState {
+        const records = this.liveSessions(threadId);
+        if (records.length === 0) {
+            return null;
+        }
+        if (records.some((record) => record.status === 'busy')) {
+            return 'busy';
+        }
+        if (records.every((record) => record.status === 'idle')) {
+            return 'idle';
+        }
+        return 'running';
+    }
+
+    private liveSessions(threadId: string): Array<{ pid: number; status?: string }> {
         const dir = path.join(this.rootDir(), 'sessions');
         if (!fs.existsSync(dir)) {
             return [];
         }
-        const pids: number[] = [];
+        const records: Array<{ pid: number; status?: string }> = [];
         for (const name of fs.readdirSync(dir)) {
             if (!name.endsWith('.json')) {
                 continue;
@@ -267,15 +287,16 @@ export class ClaudeAdapter implements AgentAdapter {
                 const record = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as {
                     pid?: number;
                     sessionId?: string;
+                    status?: string;
                 };
                 if (record.sessionId === threadId && record.pid && isPidAlive(record.pid)) {
-                    pids.push(record.pid);
+                    records.push({ pid: record.pid, status: record.status });
                 }
             } catch {
                 continue;
             }
         }
-        return pids;
+        return records;
     }
 
     async openThread(threadId: string, workspacePath: string): Promise<void> {
@@ -521,23 +542,11 @@ export class ClaudeAdapter implements AgentAdapter {
         return slug;
     }
 
-    private threadActivity(sessionPath: string, updatedAt: number): ThreadActivity {
-        // Same rules as Cursor: working → active, waiting on a reply → thinking,
-        // then idle / sleeping / dead by age.
+    private threadActivity(sessionPath: string, threadId: string, updatedAt: number): ThreadActivity {
         const tail = this.readTranscriptTail(sessionPath, updatedAt);
-        if (tail.kind === 'assistant' && tail.working) {
-            return 'active';
-        }
-        if (tail.kind === 'user' && Date.now() - updatedAt < dayMs) {
-            return 'thinking';
-        }
-        if (Date.now() - updatedAt >= deadAfterMs) {
-            return 'dead';
-        }
-        if (Date.now() - updatedAt >= sleepAfterMs) {
-            return 'sleeping';
-        }
-        return 'idle';
+        // Age from the last message, not the file: a running or resumed session
+        // keeps appending bookkeeping lines that bump its mtime.
+        return classifyActivity(tail, this.liveState(threadId), tail.at ?? updatedAt);
     }
 
     /**
@@ -545,9 +554,9 @@ export class ClaudeAdapter implements AgentAdapter {
      * `user` lines, each content block is its own line, and slash commands /
      * interrupts are logged as user text. Normalise to Cursor's tail kinds.
      */
-    private readTranscriptTail(sessionPath: string, updatedAt: number): {
-        kind: 'user' | 'assistant' | 'turn_ended' | 'unknown';
-        working?: boolean;
+    private readTranscriptTail(sessionPath: string, updatedAt: number): TranscriptTail & {
+        /** When the deciding message was written (ms), if the line says. */
+        at?: number;
     } {
         for (const line of this.readTailLines(sessionPath, 48 * 1024)) {
             const parsed = this.parseLine(line);
@@ -556,32 +565,35 @@ export class ClaudeAdapter implements AgentAdapter {
             }
             const role = parsed.message?.role;
             const content = parsed.message?.content;
+            const stamp = parsed.timestamp ? Date.parse(parsed.timestamp) : NaN;
+            const at = Number.isFinite(stamp) ? stamp : undefined;
             if (parsed.type === 'user' || role === 'user') {
                 if (this.hasPart(content, 'tool_result')) {
                     // Tool finished; the agent is mid-turn and about to continue.
-                    return { kind: 'assistant', working: true };
+                    return { kind: 'assistant', working: true, at };
                 }
                 const text = this.contentText(content).trim();
                 if (turnEndedUserPrefixes.some((prefix) => text.startsWith(prefix))) {
-                    return { kind: 'turn_ended' };
+                    return { kind: 'turn_ended', at };
                 }
-                return { kind: 'user' };
+                return { kind: 'user', at };
             }
             if (parsed.type === 'assistant' || role === 'assistant') {
                 if (this.hasToolUse(content)) {
-                    return { kind: 'assistant', working: true };
+                    return { kind: 'assistant', working: true, at };
                 }
                 const stopReason = parsed.message?.stop_reason;
                 if (stopReason && endedStopReasons.has(stopReason)) {
-                    return { kind: 'assistant', working: false };
+                    return { kind: 'assistant', working: false, at };
                 }
                 const lastPart = Array.isArray(content) ? content.at(-1)?.type : undefined;
                 if (lastPart === 'thinking' || lastPart === 'redacted_thinking') {
-                    return { kind: 'assistant', working: true };
+                    return { kind: 'assistant', working: true, at };
                 }
                 return {
                     kind: 'assistant',
-                    working: !stopReason && Date.now() - updatedAt < streamingGraceMs,
+                    working: !stopReason && Date.now() - (at ?? updatedAt) < streamingGraceMs,
+                    at,
                 };
             }
         }

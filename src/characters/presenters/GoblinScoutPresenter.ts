@@ -1,7 +1,9 @@
 import {
+    goblinIdleClipIds,
     goblinSheet,
     goblinWorkClipIds,
     type GoblinClipId,
+    type GoblinIdleClipId,
     type GoblinWorkClipId,
     type SpriteClip,
     type SpriteFrame,
@@ -80,9 +82,29 @@ function workDuration() {
     return WORK_MIN_MS + Math.random() * (WORK_MAX_MS - WORK_MIN_MS);
 }
 
-function activityClip(activity: CharacterActivity, work: GoblinWorkClipId): GoblinClipId {
+// How long an idle goblin keeps at one pastime (standing, pockets, whistling, sitting).
+const PASTIME_MIN_MS = 10000;
+const PASTIME_MAX_MS = 24000;
+
+function pickPastime(previous: GoblinIdleClipId | null): GoblinIdleClipId {
+    const choices = goblinIdleClipIds.filter((id) => id !== previous);
+    return choices[Math.floor(Math.random() * choices.length)];
+}
+
+function pastimeDuration() {
+    return PASTIME_MIN_MS + Math.random() * (PASTIME_MAX_MS - PASTIME_MIN_MS);
+}
+
+function activityClip(
+    activity: CharacterActivity,
+    work: GoblinWorkClipId,
+    pastime: GoblinIdleClipId,
+): GoblinClipId {
     if (activity === 'active') {
         return work;
+    }
+    if (activity === 'thinking') {
+        return 'fidget';
     }
     if (activity === 'sleeping') {
         return 'sleeping';
@@ -90,7 +112,7 @@ function activityClip(activity: CharacterActivity, work: GoblinWorkClipId): Gobl
     if (activity === 'dead') {
         return 'dead';
     }
-    return 'idle';
+    return pastime;
 }
 
 function clipMode(clipId: GoblinClipId): 'loop' | 'ping-pong' | 'hold-end' {
@@ -122,6 +144,8 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let lastTs = 0;
     let work: GoblinWorkClipId = pickWork(null);
     let workLeft = workDuration();
+    let pastime: GoblinIdleClipId = pickPastime(null);
+    let pastimeLeft = pastimeDuration();
     let motion: 'walk' | 'run' | null = null;
     let facing: 1 | -1 = 1;
 
@@ -132,7 +156,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         if (needsWave && activity === 'idle') {
             return 'wave';
         }
-        return activityClip(activity, work);
+        return activityClip(activity, work, pastime);
     }
 
     function applyFrame(frame: SpriteFrame) {
@@ -186,6 +210,15 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             if (workLeft <= 0) {
                 work = pickWork(work);
                 workLeft = workDuration();
+                syncClip();
+                return;
+            }
+        }
+        if (activity === 'idle' && !motion && !needsWave) {
+            pastimeLeft -= delta;
+            if (pastimeLeft <= 0) {
+                pastime = pickPastime(pastime);
+                pastimeLeft = pastimeDuration();
                 syncClip();
                 return;
             }

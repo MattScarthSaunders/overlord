@@ -15,6 +15,13 @@ import type {
 import type { WatchTarget } from '../LiveWatcher.js';
 import type { TerminalLaunch } from '../TerminalManager.js';
 import { openReadonlyDb, readKv, type SqliteDb } from './SqliteRead.js';
+import {
+    ageActivity,
+    classifyActivity,
+    livenessMatters,
+    type LiveState,
+    type TranscriptTail,
+} from './activity.js';
 import type {
     AgentAdapter,
     ThreadActivity,
@@ -26,10 +33,6 @@ const execFileAsync = promisify(execFile);
 const focusExtensionId = 'agent-controller.agent-controller-focus';
 const focusRequestPath = path.join(os.homedir(), '.agent-controller', 'focus-request.json');
 const editorApps = ['Visual Studio Code', 'Cursor'] as const;
-const hourMs = 60 * 60 * 1000;
-const dayMs = 24 * hourMs;
-const sleepAfterMs = 2 * hourMs;
-const deadAfterMs = dayMs;
 
 type ComposerEntry = {
     composerId: string;
@@ -145,7 +148,7 @@ export class CursorAdapter implements AgentAdapter {
     async listThreads(workspaceId: string): Promise<ThreadRecord[]> {
         const folderPath = this.resolveWorkspacePath(workspaceId);
         if (folderPath) {
-            const chatThreads = this.readChatThreads(folderPath, workspaceId);
+            const chatThreads = await this.readChatThreads(folderPath, workspaceId);
             if (chatThreads.length) {
                 chatThreads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
                 return chatThreads;
@@ -628,12 +631,18 @@ export class CursorAdapter implements AgentAdapter {
         return count;
     }
 
-    private readChatThreads(folderPath: string, workspaceId: string): ThreadRecord[] {
+    private async readChatThreads(folderPath: string, workspaceId: string): Promise<ThreadRecord[]> {
         const root = this.chatsRoot(folderPath);
         if (!fs.existsSync(root)) {
             return [];
         }
-        const threads: ThreadRecord[] = [];
+        const chats: Array<{
+            id: string;
+            name: string;
+            updatedAt: number | null;
+            tail: TranscriptTail;
+            lastMessageAt: number | null;
+        }> = [];
         for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
             if (!entry.isDirectory()) {
                 continue;
@@ -652,56 +661,74 @@ export class CursorAdapter implements AgentAdapter {
                 continue;
             }
             const updatedAt = meta.updatedAtMs ?? meta.createdAtMs ?? null;
-            const activity = this.threadActivity(folderPath, entry.name, updatedAt);
-            threads.push({
+            const transcriptPath = path.join(
+                this.projectRoot(folderPath),
+                'agent-transcripts',
+                entry.name,
+                `${entry.name}.jsonl`,
+            );
+            let tail: TranscriptTail = { kind: 'unknown' };
+            // Cursor's transcript lines carry no timestamps, but nothing else
+            // writes to the file, so its mtime is when the last message landed.
+            let lastMessageAt = updatedAt;
+            if (fs.existsSync(transcriptPath)) {
+                lastMessageAt = Math.max(lastMessageAt ?? 0, fs.statSync(transcriptPath).mtimeMs);
+                tail = this.readTranscriptTail(transcriptPath);
+            }
+            chats.push({
                 id: entry.name,
-                workspaceId,
                 name: meta.title?.trim() || 'Untitled thread',
+                updatedAt,
+                tail,
+                lastMessageAt,
+            });
+        }
+        // Only look for running agents (ps + lsof) when it could change an answer:
+        // a chat that stopped mid-turn a while ago is either still working on a
+        // long step or was cut off.
+        const running = chats.some((chat) => livenessMatters(chat.tail, chat.lastMessageAt))
+            ? await this.runningChatIds(chats.map((chat) => chat.id))
+            : null;
+        return chats.map((chat) => {
+            const live: LiveState = running?.has(chat.id) ? 'running' : null;
+            const activity = classifyActivity(chat.tail, live, chat.lastMessageAt);
+            return {
+                id: chat.id,
+                workspaceId,
+                name: chat.name,
                 thought: null,
                 busy: activity === 'active' || activity === 'thinking',
                 activity,
-                updatedAt,
-            });
-        }
-        return threads;
+                updatedAt: chat.updatedAt,
+            };
+        });
     }
 
-    private threadActivity(
-        folderPath: string,
-        threadId: string,
-        updatedAt: number | null,
-    ): ThreadActivity {
-        const transcriptPath = path.join(
-            this.projectRoot(folderPath),
-            'agent-transcripts',
-            threadId,
-            `${threadId}.jsonl`,
-        );
-        let latestMs = updatedAt ?? 0;
-        if (fs.existsSync(transcriptPath)) {
-            const transcriptMs = fs.statSync(transcriptPath).mtimeMs;
-            latestMs = Math.max(latestMs, transcriptMs);
-            const tail = this.readTranscriptTail(transcriptPath);
-            if (tail.kind === 'assistant' && tail.working) {
-                return 'active';
+    /**
+     * Which of these chats a cursor-agent process is running right now: it holds
+     * files under its chat's folder open (as agentPidForThread checks for one).
+     */
+    private async runningChatIds(chatIds: string[]): Promise<Set<string>> {
+        const running = new Set<string>();
+        const agentPids = await this.listAgentPids();
+        if (!agentPids.length) {
+            return running;
+        }
+        try {
+            const { stdout } = await execFileAsync('lsof', ['-p', agentPids.join(','), '-Fn']);
+            const openFiles = stdout.split('\n').filter((line) => line.startsWith('n'));
+            for (const chatId of chatIds) {
+                if (openFiles.some((line) => line.includes(chatId))) {
+                    running.add(chatId);
+                }
             }
-            if (tail.kind === 'user' && Date.now() - latestMs < dayMs) {
-                return 'thinking';
-            }
+        } catch {
+            // lsof failing just means we can't tell; treat them as not running.
         }
-        if (!latestMs || Date.now() - latestMs >= deadAfterMs) {
-            return 'dead';
-        }
-        if (Date.now() - latestMs >= sleepAfterMs) {
-            return 'sleeping';
-        }
-        return 'idle';
+        return running;
     }
 
-    private readTranscriptTail(transcriptPath: string): {
-        kind: 'user' | 'assistant' | 'turn_ended' | 'unknown';
-        working?: boolean;
-    } {
+    private readTranscriptTail(transcriptPath: string): TranscriptTail {
         const stat = fs.statSync(transcriptPath);
         const size = Math.min(stat.size, 48 * 1024);
         const buffer = Buffer.alloc(size);
@@ -770,12 +797,8 @@ export class CursorAdapter implements AgentAdapter {
                 || this.readComposerName(globalDb, composer.composerId)
                 || 'Untitled thread';
             const updatedAt = composer.lastUpdatedAt ?? composer.createdAt ?? null;
-            const ageMs = updatedAt ? Date.now() - updatedAt : deadAfterMs;
-            const activity: ThreadActivity = ageMs >= deadAfterMs
-                ? 'dead'
-                : ageMs >= sleepAfterMs
-                    ? 'sleeping'
-                    : 'idle';
+            // Editor chats have no transcript or process to ask: age only.
+            const activity: ThreadActivity = updatedAt ? ageActivity(Date.now() - updatedAt) : 'dead';
             threads.push({
                 id: composer.composerId,
                 workspaceId,

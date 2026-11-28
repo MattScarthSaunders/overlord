@@ -35,6 +35,8 @@ type AsepriteMeta = {
             from: number;
             to: number;
         }>;
+        // Highlight, base, shadow, outline of the grey tunic (re-tinted at runtime).
+        tunicRamp: number[][];
     };
     frames: Record<string, AsepriteFrame>;
 };
@@ -66,13 +68,27 @@ const sleeping = clipFromTag('sleeping');
 export const goblinWorkClipIds = ['read', 'think', 'saw', 'anvil', 'weld', 'write'] as const;
 export type GoblinWorkClipId = (typeof goblinWorkClipIds)[number];
 
+// Ways an idle goblin passes the time; it drifts between them.
+export const goblinIdleClipIds = ['idle', 'pockets', 'whistle', 'sit'] as const;
+export type GoblinIdleClipId = (typeof goblinIdleClipIds)[number];
+
+// sheet.png is drawn at 2x (scripts/build-goblin-sheet.py); frames and size here
+// are 1x units, so set backgroundSize from width/height and the extra pixels
+// show up as finer detail.
 export const goblinSheet = {
     url: sheetUrl,
+    tunicRamp: aseprite.meta.tunicRamp,
     width: aseprite.meta.size.w,
     height: aseprite.meta.size.h,
     frameSize: 64,
     clips: {
+        // Calm standing about; pockets / whistle / sit are the other idle pastimes.
         idle: clipFromTag('idle'),
+        pockets: clipFromTag('pockets'),
+        whistle: clipFromTag('whistle'),
+        sit: clipFromTag('sit'),
+        // The original bouncy idle, for goblins that are busy (thinking, or active round the fire).
+        fidget: clipFromTag('fidget'),
         sleeping: {
             name: sleeping.name,
             frames: sleeping.frames.slice(0, 3).map((frame) => ({

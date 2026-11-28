@@ -1,16 +1,10 @@
 import { goblinSheet } from './GoblinSheet.js';
 
-const tunicSource = {
-    r: 132,
-    g: 136,
-    b: 142,
-} as const;
-
-const zzzWhite = {
-    r: 235,
-    g: 237,
-    b: 233,
-} as const;
+type Rgb = {
+    r: number;
+    g: number;
+    b: number;
+};
 
 export const tunicPalettes = {
     grey: {
@@ -64,131 +58,25 @@ function loadImage(url: string): Promise<HTMLImageElement> {
     });
 }
 
-function isTunicPixel(pixels: Uint8ClampedArray, index: number) {
-    return (
-        pixels[index] === tunicSource.r &&
-        pixels[index + 1] === tunicSource.g &&
-        pixels[index + 2] === tunicSource.b &&
-        pixels[index + 3] === 255
-    );
+function tone(base: Rgb, scale: number, add = 0): Rgb {
+    const channel = (value: number) => Math.min(255, Math.round(value * scale + add));
+    return {
+        r: channel(base.r),
+        g: channel(base.g),
+        b: channel(base.b),
+    };
 }
 
-function pixelIndex(x: number, y: number, width: number) {
-    return (y * width + x) * 4;
+/** Highlight, base, shadow, outline: the same steps the build script uses for the grey source. */
+function tunicRamp(base: Rgb): Rgb[] {
+    return [tone(base, 1.1, 14), base, tone(base, 0.76), tone(base, 0.42)];
 }
 
-function whitenSleepMarks(pixels: Uint8ClampedArray, width: number, height: number) {
-    const frameSize = goblinSheet.frameSize;
-    const columns = Math.floor(width / frameSize);
-    const rows = Math.floor(height / frameSize);
-    for (let row = 0; row < rows; row += 1) {
-        for (let column = 0; column < columns; column += 1) {
-            whitenTileMarks(
-                pixels,
-                width,
-                column * frameSize,
-                row * frameSize,
-                frameSize,
-            );
-        }
-    }
+function packRgb(r: number, g: number, b: number) {
+    return (r << 16) | (g << 8) | b;
 }
 
-function whitenTileMarks(
-    pixels: Uint8ClampedArray,
-    width: number,
-    originX: number,
-    originY: number,
-    frameSize: number,
-) {
-    const pending = new Set<number>();
-    for (let localY = 0; localY < frameSize; localY += 1) {
-        for (let localX = 0; localX < frameSize; localX += 1) {
-            const x = originX + localX;
-            const y = originY + localY;
-            const index = pixelIndex(x, y, width);
-            if (isTunicPixel(pixels, index)) {
-                pending.add(localY * frameSize + localX);
-            }
-        }
-    }
-    if (pending.size === 0) {
-        return;
-    }
-    const components: Array<{
-        cells: number[];
-        maxY: number;
-    }> = [];
-    while (pending.size > 0) {
-        const start = pending.values().next().value as number;
-        pending.delete(start);
-        const stack = [start];
-        const cells = [start];
-        let maxY = Math.floor(start / frameSize);
-        while (stack.length > 0) {
-            const cell = stack.pop() as number;
-            const localX = cell % frameSize;
-            const localY = Math.floor(cell / frameSize);
-            for (let dy = -1; dy <= 1; dy += 1) {
-                for (let dx = -1; dx <= 1; dx += 1) {
-                    if (dx === 0 && dy === 0) {
-                        continue;
-                    }
-                    const nextX = localX + dx;
-                    const nextY = localY + dy;
-                    if (nextX < 0 || nextY < 0 || nextX >= frameSize || nextY >= frameSize) {
-                        continue;
-                    }
-                    const next = nextY * frameSize + nextX;
-                    if (!pending.has(next)) {
-                        continue;
-                    }
-                    pending.delete(next);
-                    stack.push(next);
-                    cells.push(next);
-                    if (nextY > maxY) {
-                        maxY = nextY;
-                    }
-                }
-            }
-        }
-        components.push({
-            cells,
-            maxY,
-        });
-    }
-    if (components.length < 2) {
-        return;
-    }
-    let tunicMaxY = -1;
-    for (const component of components) {
-        if (component.maxY > tunicMaxY) {
-            tunicMaxY = component.maxY;
-        }
-    }
-    for (const component of components) {
-        if (component.maxY === tunicMaxY) {
-            continue;
-        }
-        for (const cell of component.cells) {
-            const localX = cell % frameSize;
-            const localY = Math.floor(cell / frameSize);
-            const index = pixelIndex(originX + localX, originY + localY, width);
-            pixels[index] = zzzWhite.r;
-            pixels[index + 1] = zzzWhite.g;
-            pixels[index + 2] = zzzWhite.b;
-        }
-    }
-}
-
-function tintSheet(
-    source: HTMLImageElement,
-    rgb: {
-        r: number;
-        g: number;
-        b: number;
-    },
-): string {
+function tintSheet(source: HTMLImageElement, rgb: Rgb): string {
     const canvas = document.createElement('canvas');
     canvas.width = source.naturalWidth;
     canvas.height = source.naturalHeight;
@@ -199,14 +87,22 @@ function tintSheet(
     context.drawImage(source, 0, 0);
     const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
     const pixels = imageData.data;
-    whitenSleepMarks(pixels, canvas.width, canvas.height);
+    const target = tunicRamp(rgb);
+    const swaps = new Map<number, Rgb>();
+    goblinSheet.tunicRamp.forEach(([r, g, b], index) => {
+        swaps.set(packRgb(r, g, b), target[index]);
+    });
     for (let index = 0; index < pixels.length; index += 4) {
-        if (!isTunicPixel(pixels, index)) {
+        if (pixels[index + 3] !== 255) {
             continue;
         }
-        pixels[index] = rgb.r;
-        pixels[index + 1] = rgb.g;
-        pixels[index + 2] = rgb.b;
+        const swap = swaps.get(packRgb(pixels[index], pixels[index + 1], pixels[index + 2]));
+        if (!swap) {
+            continue;
+        }
+        pixels[index] = swap.r;
+        pixels[index + 1] = swap.g;
+        pixels[index + 2] = swap.b;
     }
     context.putImageData(imageData, 0, 0);
     return canvas.toDataURL('image/png');

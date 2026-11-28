@@ -21,13 +21,14 @@ Scenes (`WorkspaceScene`, `ThreadScene`) never import SVG internals. They feed e
 | `sleeping` | No update for 2 hours–1 day |
 | `dead` | No update for more than 1 day |
 
-Active and thinking are the busy poses. Goblin visuals map `active`→a work clip (read, think, saw, anvil, weld, write), switching to a different job every 6–14s; `thinking` uses the idle clip.
+Active and thinking are the busy poses. Goblin visuals map `active`→a work clip (read, think, saw, anvil, weld, write), switching to a different job every 6–14s; `thinking` uses the bouncy `fidget` clip. `idle` goblins drift between pastimes (stand about, hands in pockets flicking a pebble, whistling, sitting), switching every 10–24s.
 
 ## Default cast
 
 - Presenter: `GoblinScoutPresenter` (Goblin Scout reduced sheet)
-- Clips: idle, sleeping, dead, rolling, wave (hover while idle), plus work clips read/think/saw/anvil/weld/write — full original sheet kept under `src/assets/goblin-scout/full/`
+- Clips: idle pastimes idle/pockets/whistle/sit, fidget (the original bouncy idle), sleeping, dead, rolling, wave (just finished work, until opened), plus work clips read/think/saw/anvil/weld/write — full original sheet kept under `src/assets/goblin-scout/full/`
 - Sheet source: `base.png`/`base.json` are the original reduced sheet; `python3 scripts/build-goblin-sheet.py` draws the work clips and writes `sheet.png`/`sheet.json`
+- The sheet is assembled at 1x, then remastered to 2x (Scale2x, shading, selective outline, pupils, mouth, belt). `sheet.json` stays in 1x units, so sprites are sized and positioned exactly as before and the extra pixels show as finer detail. The grey tunic is four shades (`meta.tunicRamp`), all re-tinted at runtime; sleep Zzz are baked white by the build
 - Registry default: `goblinScout`
 - Fallback presenters: `cubePeople`, `simpleFace`
 
@@ -44,12 +45,13 @@ Workspaces are drawn as campfires (`CampfirePresenter`, registered as `campfire`
 
 - Scene drawn in 112×68 art pixels and scaled 2.4×; each workspace gets a 315px cell
 - Fire sheet: `src/assets/campfire/sheet.png`, built by `python3 scripts/build-campfire-sheet.py`
+- Both fire sheets are sampled at 2x (`RES` in the scripts) with 1x frame coordinates in their JSON, like the goblin sheet
 - Up to 5 of the workspace's threads sit round it as goblins (`members`, most lively first), each with its usual tunic and animated by its own thread's activity
 
 | Fire clip | When | Goblins |
 |---|---|---|
-| `roaring` + bright flickering glow | any thread active / thinking | active ones alternate idle and waving |
-| `small` + soft glow | any idle | idle |
+| `roaring` + bright flickering glow | any thread active / thinking | active ones work (same jobs as the thread view, switching every 6–14s); thinking ones fidget |
+| `small` + soft glow | any idle | idle pastimes; a thread that just finished work waves until you open it |
 | `smoking` (embers, smoke) | any sleeping | asleep |
 | `charcoal` | only dead threads (or none) | skeletons |
 
