@@ -25,7 +25,7 @@ from PIL import Image
 
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / 'src/assets/goblin-scout'
 FS = 64
-COLS = 8
+COLS = 10
 RES = 2
 
 PAL = {
@@ -44,8 +44,15 @@ PAL = {
     'Y': (255, 216, 96),    # spark
     'C': (190, 232, 255),   # weld arc
     'L': (31, 71, 37),      # closed eyelid (drawn as a thin line by the remaster)
-    'p': (33, 61, 35),      # pursed lips (whistling; no grin drawn)
+    'p': (33, 61, 35),      # pursed lips (no grin drawn)
     'e': (120, 118, 112),   # pebble
+    'M': (24, 40, 34),      # welding mask lens
+    'x': (60, 52, 66),      # a line of writing (drawn as a thin line by the remaster)
+    'P': (236, 112, 170),   # bubblegum
+    'q': (255, 178, 214),   # bubblegum shine
+    'B': (70, 96, 170),     # book, blue
+    'u': (60, 130, 110),    # book, teal
+    'm': (196, 156, 64),    # book, mustard
 }
 
 # ---------------------------------------------------------------- body parts
@@ -69,12 +76,14 @@ BODY = [
 ]
 BODY_X, BODY_Y = 26, 25
 
-# Back arm hanging out behind (from the original idle pose).
-BACK_ARM = [(26, 31), (27, 31), (28, 31), (23, 32), (24, 32), (25, 32), (24, 33)]
 
 class Frame:
     def __init__(self):
         self.px = {}
+        self.lights = []   # (x, y, radius, rgb): lit up by the remaster
+
+    def light(self, x, y, radius, rgb):
+        self.lights.append((x, y, radius, rgb))
 
     def put(self, x, y, c):
         if c == '.':
@@ -87,17 +96,31 @@ class Frame:
             for dx, c in enumerate(row):
                 self.put(ox + dx, oy + dy, c)
 
+    def over(self, rows, ox, oy):
+        """Like grid, but '.' leaves what's underneath."""
+        for dy, row in enumerate(rows):
+            for dx, c in enumerate(row):
+                if c != '.':
+                    self.put(ox + dx, oy + dy, c)
+
     def pts(self, pts, c):
         for x, y in pts:
             self.put(x, y, c)
 
-    def body(self, dx=0, dy=0, head_dy=0, eyes=None, blink=False, upto=len(BODY), twitch=False):
+    def path(self, points, c):
+        """Straight lines through each point in turn (arms, tools)."""
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+            for i in range(steps + 1):
+                self.put(int(x0 + (x1 - x0) * i / steps + 0.5), int(y0 + (y1 - y0) * i / steps + 0.5), c)
+
+    def body(self, dx=0, dy=0, head_dy=0, eyes=None, blink=False, upto=len(BODY), twitch=False, head_dx=0):
         for ry, row in enumerate(BODY[:upto]):
             for rx, c in enumerate(row):
                 if c == '.':
                     continue
                 y = BODY_Y + ry + (head_dy if ry < 6 else 0) + (dy if ry < 13 else 0)
-                x = BODY_X + rx + dx
+                x = BODY_X + rx + dx + (head_dx if ry < 6 else 0)
                 if eyes and c == 'W':
                     c = eyes
                 if blink and c == 'W':
@@ -112,154 +135,323 @@ class Frame:
 
 
 # ----------------------------------------------------------------- activities
-def read_frames():
-    out = []
-    for i in range(8):
-        f = Frame()
-        nod = 1 if i in (2, 3) else 0
-        f.body(head_dy=nod)
-        f.pts(BACK_ARM, 'G')
-        # open book held up in front of the face
-        # book held up, cover towards us, page edges towards the goblin
-        f.grid(['kKKKK', 'kKYYK', 'kKKKK', 'kKKKK', 'kKKKK'], 38, 29 + nod)
-        if i == 5:  # page turning over the top
-            f.pts([(39, 28 + nod), (40, 27 + nod), (41, 27 + nod)], 'k')
-        if i == 6:
-            f.pts([(40, 28 + nod), (41, 28 + nod), (42, 28 + nod)], 'k')
-        # front arm up to the book
-        f.pts([(35, 31), (36, 32), (37, 32)], 'G')
-        out.append((f, 220))
-    return out
+# Leg stances (rows y=35..39, drawn from x=BODY_X). STAND is the plain body.
+LEGS_X, LEGS_Y = BODY_X, 35
+STAND = BODY[10:]
+WIDE = [            # braced, feet apart
+    '..bbbbbbbb',
+    '.bbbbbbbbbb',
+    'bbbb....bbbb',
+    'GG........GG',
+    'G..........G',
+]
+LUNGE = [           # leaning into it, front knee bent
+    '..bbbbbbbb',
+    '.bbbbbbbbbbb',
+    'bbb.....bbbb',
+    'GG.......GG.',
+    'G.........GG',
+]
+CROUCH = [          # squatting down (upper body sunk 2 rows; rows y=37..39)
+    '.bbbbbbbbbb',
+    '.bbb....bbb',
+    'GGG.....GGG',
+]
+SPARK_LIGHT = (255, 186, 92)
+ARC_LIGHT = (176, 222, 255)
+
+
+def stance(f, legs, dy=0, head_dy=0, head_dx=0, **kw):
+    """Head and tunic (rows 0-9) plus a leg stance."""
+    f.body(dy=dy, head_dy=head_dy, upto=10, head_dx=head_dx, **kw)
+    if legs is CROUCH:
+        f.over(CROUCH, LEGS_X, 37)
+    else:
+        f.over(legs, LEGS_X, LEGS_Y)
 
 
 def think_frames():
+    """Chin in hand, other arm propping the elbow: '?' ... then a lightbulb."""
     out = []
-    bubbles = [
-        [],
-        [(39, 26)],
-        [(39, 26), (41, 24)],
-        [(39, 26), (41, 24), (43, 21), (44, 20), (45, 21), (44, 22)],
-        [(39, 26), (41, 24), (43, 21), (44, 20), (45, 21), (44, 22)],
-        [(39, 26), (41, 24)],
-    ]
-    for i in range(6):
+    for i in range(8):
         f = Frame()
-        f.body(eyes='W')
-        f.pts(BACK_ARM, 'G')
-        # hand on chin
-        f.pts([(35, 31), (36, 32), (37, 33), (38, 32), (38, 31)], 'G')
-        f.pts(bubbles[i], 'W')
-        if i == 4:  # idea!
-            f.pts([(43, 20), (44, 20), (45, 20), (43, 21), (45, 21), (44, 22)], '.')
-            f.grid(['.Y.', 'YYY', 'YYY', '.a.'], 43, 18)
-            f.pts([(41, 17), (47, 17), (44, 16), (42, 21), (46, 21)], 'W')
-        out.append((f, 260 if i not in (3, 4) else 380))
+        perk = i in (5, 6)
+        stance(f, STAND, head_dy=-1 if perk else 0)
+        # elbow propped on the back arm, folded across the belly
+        f.pts([(32, 33), (33, 33), (34, 33), (35, 33)], 'G')
+        f.path([(35, 31), (36, 33), (37, 32), (38, 31)], 'G')   # forearm up to the chin
+        f.put(38, 30 - (1 if perk else 0), 'G')
+        if i == 4:   # tapping a foot
+            f.pts([(35, 38), (36, 38), (36, 39)], '.')
+            f.pts([(35, 38), (36, 38), (37, 38)], 'G')
+        if 1 <= i <= 4:
+            f.over(['W'], 40, 27)
+        if 2 <= i <= 4:
+            f.over(['WW', 'WW'], 41, 24)
+        if i in (3, 4):
+            f.over([
+                '.WWWWW.',
+                'WWWnnWW',
+                'WWWWnWW',
+                'WWWnWWW',
+                'WWWWWWW',
+                '.WWnWW.',
+            ], 42, 16)
+        if perk:
+            f.over(['.YYY.', 'YYYYY', 'YYYYY', '.YYY.', '..a..', '..a..'], 42, 15)
+            f.pts([(40, 15), (48, 15), (44, 13), (41, 19), (47, 19)] if i == 5
+                  else [(39, 16), (49, 16), (44, 12)], 'W')
+            f.light(44, 17, 9, (255, 230, 140))
+        out.append((f, {0: 600, 3: 500, 4: 700, 5: 500}.get(i, 280)))
     return out
-
-
-def sawhorse(f):
-    # plank on a trestle
-    f.grid(['oooooooooo', 'bbbbbbbbbb'], 38, 34)
-    f.pts([(40, 36), (39, 37), (39, 38), (38, 39), (45, 36), (46, 37), (46, 38), (47, 39)], 'b')
 
 
 def saw_frames():
+    """Lunging into a two-handed saw stroke on a sawhorse."""
     out = []
-    pushes = [0, 1, 2, 1]
-    for i, p in enumerate(pushes * 2):
+    strokes = [0, 1, 2, 3, 2, 1, 0, 1]
+    for i, p in enumerate(strokes):
         f = Frame()
-        f.body(dx=1 if p == 2 else 0)
-        f.pts([(x + (1 if p == 2 else 0), y) for x, y in BACK_ARM], 'G')
-        sawhorse(f)
-        # arm + saw handle + blade, slanting down into the plank
-        hx = 36 + p
-        f.pts([(35 + (1 if p == 2 else 0), 31), (hx, 32), (hx + 1, 32)], 'G')
-        f.pts([(hx + 1, 31), (hx + 2, 31), (hx + 2, 32)], 'b')
-        f.pts([(hx + 3, 32), (hx + 4, 33), (hx + 5, 33), (hx + 5, 34), (hx + 6, 34), (hx + 6, 35)], 's')
-        if p == 2:
-            f.pts([(43 + (i % 3), 37), (44, 39)], 'o')
-        out.append((f, 140))
+        lean = 1 if p >= 2 else 0
+        stance(f, LUNGE, head_dx=lean)
+        # sawhorse with a plank across it, cut deepening as we go
+        f.over(['oooooooooooo', 'bbbbbbbbbbbb'], 40, 34)
+        f.path([(42, 36), (41, 39)], 'b')
+        f.path([(43, 36), (44, 39)], 'b')
+        f.path([(49, 36), (48, 39)], 'b')
+        f.path([(50, 36), (51, 39)], 'b')
+        cut = min(2, i // 3)
+        f.pts([(46, 34 + k) for k in range(cut)], 'A')
+        # saw: handle in both hands, blade angled down through the plank
+        hx = 38 + p
+        f.over(['bb', 'bb'], hx, 31)
+        f.path([(hx + 2, 32), (hx + 6, 35)], 's')
+        f.path([(hx + 2, 33), (hx + 6, 36)], 's')
+        f.pts([(hx + 3, 34), (hx + 5, 35), (hx + 7, 36)], 'A')   # teeth
+        # both arms reach to the handle
+        f.path([(35 + lean, 31), (36 + lean, 32), (hx - 1, 32)], 'G')
+        f.path([(35, 33), (hx - 1, 33)], 'G')
+        # sawdust drifting down
+        if p >= 2 or i % 2:
+            f.pts([(46 + (i % 2), 37 + (i % 3)), (45, 39 - (i % 2))], 'o')
+        out.append((f, 130))
     return out
 
 
-def anvil(f):
-    f.grid(['aaaaaaaa', '.AAAAAA', '...AAA', '...AAA', '.AAAAAAA'], 38, 35)
+MASK = [               # welding helmet over the face, visor slot across the eyes
+    '..aaaa.',
+    '.aaaaaa',
+    'aaaaaaa',
+    'aMMMMMa',
+    'aaaaaaa',
+    '.aaaaa.',
+]
+
+
+SHELF = [
+    'bbbbbbbbbb',
+    'bnnnnnnnnb',
+    'bKKnBBumnb',
+    'bKKnBBumnb',
+    'bKKBBBummb',
+    'bKKBBBummb',
+    'bKKBBBummb',
+    'boooooooob',
+    'bnnnnnnnnb',
+    'bmBBnuuKKb',
+    'bmBBnuuKKb',
+    'bmBBuuuKKb',
+    'bmBBuuuKKb',
+    'bmBBuuuKKb',
+    'boooooooob',
+    'bnnnnnnnnb',
+    'bkkKKnBBnb',
+    'bkkKKnBBnb',
+    'bbbbbbbbbb',
+]
+SHELF_X, SHELF_Y = 44, 21
+# The two books it reads: (colour, slot pixels on the shelf, where the hand reaches)
+SHELF_BOOKS = [
+    ('B', [(x, y) for x in (46, 47) for y in range(30, 35)], (46, 32)),
+    ('K', [(x, y) for x in (45, 46) for y in range(23, 28)], (45, 26)),
+]
+
+
+def open_book(f, colour, lift=None, y=30):
+    """Open book held up to read, pages towards the goblin's face."""
+    f.over([
+        'kkkXkkk',
+        'kxxXxxk',
+        'kkkXkkk',
+        'kxxXxkk',
+        'XXXXXXX',
+    ], 36, y)
+    for yy in range(y, y + 5):
+        for xx in range(36, 43):
+            if f.px.get((xx, yy)) == 'X':
+                f.put(xx, yy, colour)
+    if lift:
+        f.pts(lift, 'k')
+    f.path([(35, 31), (35, 33), (35, y + 3)], 'G')     # near hand on the left edge
+    f.pts([(43, y + 1), (43, y + 2)], 'G')              # far hand on the right edge
+
+
+def read_frames():
+    """At a bookshelf: take a book, read, turn pages, ponder, put it back, take another."""
+    flips = [
+        [(40, 29), (40, 28), (41, 27)],
+        [(39, 28), (38, 28), (39, 27)],
+    ]
+    out = []
+    for colour, slot, reach in SHELF_BOOKS:
+        script = [
+            ('reach', 350), ('take', 300), ('read', 1000), ('flip0', 150), ('flip1', 150),
+            ('read', 900), ('think', 900), ('flip0', 150), ('flip1', 150), ('read', 900), ('return', 350),
+        ]
+        for step, duration in script:
+            f = Frame()
+            stance(f, STAND, head_dy=1 if step in ('read', 'flip0', 'flip1') else 0)
+            f.over(SHELF, SHELF_X, SHELF_Y)
+            if step not in ('reach', 'return'):
+                f.pts(slot, 'n')                       # gap where the book was
+            if step in ('reach', 'return'):
+                f.path([(35, 31), (38, 31), reach], 'G')
+            elif step == 'take':
+                f.over([colour * 2] * 4, 37, 30)       # closed book pulled to the chest
+                f.path([(35, 31), (36, 32), (37, 33)], 'G')
+            elif step == 'think':
+                f.over([colour * 2] * 4, 35, 32)       # tucked under the arm
+                f.path([(35, 31), (37, 32), (38, 31)], 'G')
+                f.put(38, 30, 'G')                      # hand on chin
+                f.pts([(40, 26), (41, 24), (42, 22)], 'W')
+            else:
+                lift = flips[int(step[-1])] if step.startswith('flip') else None
+                open_book(f, colour, lift)
+            out.append((f, duration))
+    return out
+
+
+ANVIL = [               # in front of the goblin, over its legs (y=35..39)
+    'aaaaaaaaaaaaaaa',
+    '.AAAAAAAAAAAAAA',
+    '....AAAAAAAA...',
+    '....AAAAAAAA...',
+    '..AAAAAAAAAAAA.',
+]
 
 
 def anvil_frames():
+    """Stood behind the anvil: tongs hold a hot bar on it, the hammer comes down onto it."""
     out = []
-    for i, pose in enumerate(['up', 'up', 'mid', 'hit', 'hit', 'mid']):
+    poses = ['up', 'up', 'mid', 'hit', 'hit', 'mid', 'up', 'up']
+    for i, pose in enumerate(poses):
         f = Frame()
-        f.body(head_dy=1 if pose == 'hit' else 0)
-        f.pts(BACK_ARM, 'G')
-        anvil(f)
-        glow = 'Y' if pose == 'hit' else 'R'
-        f.pts([(40, 34), (41, 34), (42, 34)], 'R')
-        f.put(41, 34, glow)
+        hit = pose == 'hit'
+        stance(f, WIDE, head_dy=1 if pose != 'up' else 0)
+        f.over(ANVIL, 29, 35)
+        f.pts([(x, 34) for x in range(37, 42)], 'Y' if hit else 'R')    # the bar on the anvil
+        # back hand across the belly, tongs gripping the bar's end
+        f.path([(28, 34), (35, 34)], 'G')
+        f.pts([(36, 34), (36, 33)], 'A')
+        # hammer arm: raised overhead, swinging, striking the bar
         if pose == 'up':
-            f.pts([(35, 30), (36, 29), (37, 28)], 'G')
-            f.pts([(38, 27), (38, 26)], 'b')
-            f.pts([(37, 25), (38, 25), (39, 25), (37, 24), (38, 24), (39, 24)], 'A')
+            f.path([(35, 31), (38, 29), (39, 27)], 'G')
+            f.path([(39, 26), (39, 23)], 'b')
+            f.over(['AAAA', 'AAAA'], 38, 21)
         elif pose == 'mid':
-            f.pts([(35, 31), (36, 30), (37, 30)], 'G')
-            f.pts([(38, 30), (39, 30)], 'b')
-            f.pts([(40, 29), (40, 30), (40, 31), (41, 29), (41, 30), (41, 31)], 'A')
+            f.path([(35, 31), (38, 30), (40, 29)], 'G')
+            f.path([(41, 29), (43, 29)], 'b')
+            f.over(['AA', 'AA', 'AA'], 44, 28)
         else:
-            f.pts([(35, 31), (36, 32), (37, 32)], 'G')
-            f.pts([(38, 32), (39, 32)], 'b')
-            f.pts([(40, 32), (40, 33), (41, 32), (41, 33), (42, 32), (42, 33)], 'A')
-            sparks = [(39, 32), (43, 31), (44, 33), (38, 33)] if i == 3 else [(44, 30), (45, 32), (38, 31)]
+            f.path([(35, 31), (36, 32), (37, 32)], 'G')
+            f.put(38, 32, 'b')
+            f.over(['AAA', 'AAA'], 38, 32)
+            f.pts([(x, 34) for x in range(37, 42)], 'Y')
+            sparks = ([(36, 30), (42, 31), (44, 33), (35, 32), (41, 29), (45, 31), (43, 34)] if i == 3
+                      else [(42, 30), (45, 32), (36, 31), (44, 34)])
             f.pts(sparks, 'Y')
-        out.append((f, 120 if pose == 'hit' else 160))
+            f.light(39, 33, 12 if i == 3 else 9, SPARK_LIGHT)
+        out.append((f, 110 if hit else 170))
     return out
 
 
+BENCH = [              # in front of the goblin, over its legs (y=35..39)
+    'ooooooooooooooo',
+    'bbbbbbbbbbbbbbb',
+    '.b...........b.',
+    '.bbbbbbbbbbbbb.',
+    '.b...........b.',
+]
+
+
 def weld_frames():
-    out = []
+    """Behind a workbench in a welding mask: one hand holds the piece, the other runs the torch."""
     spark_sets = [
-        [(43, 33), (44, 35)],
-        [(42, 33), (45, 34), (44, 32)],
-        [(44, 33), (45, 36)],
-        [(43, 32), (45, 35), (46, 33)],
+        [(-1, -2), (2, -1), (1, -3), (-2, 0)],
+        [(1, -2), (3, 0), (-2, -1), (2, -3)],
+        [(-1, -3), (3, -1), (2, -2), (-3, -1)],
+        [(2, -2), (-2, -2), (3, -1), (0, -3)],
     ]
+    out = []
     for i in range(8):
         f = Frame()
-        # goggles: dark lenses over the eyes
-        f.body(eyes='A')
-        f.pts([(33, 28)], 'a')
-        f.pts(BACK_ARM, 'G')
-        # work bench + metal plate
-        f.grid(['aaaaaaaa', 'bbbbbbbb', '.b....b.', '.b....b.', '.b....b.'], 38, 35)
-        # torch in front hand, pointing down at the plate
-        f.pts([(35, 31), (36, 32), (37, 32)], 'G')
-        f.pts([(38, 31), (39, 32), (40, 33)], 'A')
-        tip = (41 + (i // 2) % 3, 34)
-        f.put(*tip, 'C' if i % 2 == 0 else 'W')
-        f.pts([(x, 35) for x in range(39, tip[0])], 'R')
-        f.pts(spark_sets[i % 4], 'Y')
+        lit = i not in (3, 7)
+        stance(f, STAND, head_dy=1)
+        f.over(MASK, 31, 26)
+        f.pts([(29, 29), (30, 29)], 'A')                         # strap
+        if lit:
+            f.pts([(33, 29), (34, 29)], 'C')                     # visor catches the arc
+        f.over(BENCH, 29, 35)
+        # the piece on the bench, held down by the back hand; the seam glows behind the torch
+        f.over(['aaaaaaaa', 'AAAAAAAA'], 37, 33)
+        tip_x = 39 + min(5, (i * 5) // 7)
+        f.pts([(x, 33) for x in range(38, tip_x)], 'R')
+        f.path([(28, 34), (36, 34)], 'G')
+        # torch hand, nozzle angled down at the seam
+        f.path([(35, 31), (37, 30), (tip_x - 1, 30)], 'G')
+        f.pts([(tip_x, 30), (tip_x + 1, 31)], 'A')
+        if lit:
+            f.put(tip_x + 1, 32, 'C' if i % 2 == 0 else 'W')
+            f.pts([(tip_x + 1 + dx, 32 + dy) for dx, dy in spark_sets[i % 4]], 'Y')
+            f.light(tip_x + 1, 32, 12 if i % 2 == 0 else 10, ARC_LIGHT)
         out.append((f, 90))
     return out
 
 
+def sitting(f, head_dy=0, **kw):
+    """Sat on the ground, legs out (as in the sit idle)."""
+    f.body(dy=3, upto=10, head_dy=head_dy, **kw)
+    f.over(['.......bbb', 'bbbbbbbbbbb', 'bbbbbbbbbbbb'], 28, 37)
+    f.pts([(40, 37), (40, 36)], 'G')     # toes up
+
+
 def write_frames():
+    """Sat with a book on its lap, writing; taps the quill on its chin, dips it in the ink."""
     out = []
-    strokes = [0, 1, 2, 1, 0, 1, 2, 3]
-    for i, s in enumerate(strokes):
+    strokes = [0, 1, 2, 1, 'chin', 0, 1, 2, 'dip']
+    for i, st in enumerate(strokes):
         f = Frame()
-        f.body(head_dy=1)
-        f.pts(BACK_ARM, 'G')
-        # stump with an open book on it
-        f.grid(['kkkkkkk', 'KKKKKKK', '.bbbbb.', '.bobbb.', '.bbbbb.', 'bbbbbbb'], 38, 33)
-        # ink lines appear as we go
-        lines = min(i, 5)
-        f.pts([(39 + j, 33) for j in range(lines)], 'n')
-        # arm and quill
-        hx = 37 + s
-        f.pts([(35, 31), (36, 32)], 'G')
-        f.put(hx, 32, 'G')
-        f.put(hx + 1, 32, 'n')
-        f.pts([(hx + 1, 31), (hx + 2, 30), (hx + 2, 29), (hx + 3, 28)], 'W')
-        out.append((f, 180))
+        sitting(f, head_dy=0 if st == 'chin' else 1)
+        # ink pot on the ground beside it
+        f.over(['.a.', 'nnn', 'nnn'], 42, 37)
+        # book open on the lap, filling up with writing
+        f.over(['kkkKkkk', 'kkkKkkk', 'KKKKKKK'], 33, 35)
+        written = min(i + 1, 6)
+        f.pts([(33 + k, 35) for k in range(min(written, 3))], 'x')
+        f.pts([(37 + k, 35) for k in range(max(0, min(written - 3, 3)))], 'x')
+        f.pts([(33, 36)], 'G')                                    # back hand holds the book
+        if st == 'chin':
+            f.path([(35, 34), (37, 34), (38, 33)], 'G')
+            f.path([(38, 32), (39, 31), (40, 30)], 'k')
+        elif st == 'dip':
+            f.path([(35, 34), (38, 36), (41, 36)], 'G')
+            f.path([(42, 36), (43, 35), (44, 34)], 'k')
+        else:
+            hx = 36 + st
+            f.path([(35, 34), (hx, 35)], 'G')
+            f.put(hx + 1, 35, 'n')                                 # nib on the page
+            f.path([(hx + 1, 34), (hx + 2, 33), (hx + 3, 32)], 'k')
+        out.append((f, {'chin': 900, 'dip': 450}.get(st, 200)))
     return out
 
 
@@ -327,25 +519,58 @@ def pockets_frames():
     return out
 
 
-NOTE = ['.kk', '.k.', 'kk.', 'kk.']
+BUBBLES = [
+    (['PP', 'PP'], 38, 29),
+    (['.PP.', 'PqPP', 'PPPP', '.PP.'], 38, 28),
+    (['.PPPP.', 'PqPPPP', 'PqPPPP', 'PPPPPP', 'PPPPPP', '.PPPP.'], 38, 27),
+    ([
+        '..PPPP..',
+        '.PqqPPP.',
+        'PqPPPPPP',
+        'PqPPPPPP',
+        'PPPPPPPP',
+        'PPPPPPPP',
+        '.PPPPPP.',
+        '..PPPP..',
+    ], 38, 26),
+]
 
 
-def whistle_frames():
-    """Hands behind the back, whistling a tune."""
-    # Each note: (first frame, start x, start y); it drifts up and forward.
-    notes = [(0, 39, 26), (4, 39, 26)]
+def gum_frames():
+    """Hands in pockets chewing gum: blow a bubble, bigger, bigger... pop, all over its face."""
     out = []
-    for i in range(8):
+    steps = [
+        ('chew', 300), ('lips', 300), ('chew', 300), ('lips', 300),
+        (0, 260), (1, 260), (2, 320), (3, 600),
+        ('pop', 90), ('splat', 1500),
+    ]
+    for step, duration in steps:
         f = Frame()
-        f.body(twitch=i == 5)
-        f.pts([(28, 31), (27, 32), (27, 33), (28, 33)], 'G')   # arm folded behind
-        f.put(38, 30, 'G')                                     # lips pushed out
-        f.put(37, 30, 'p')
-        for first, x, y in notes:
-            age = (i - first) % 8
-            if age < 6:
-                f.grid(NOTE, x + age, y - 2 * age - 2)
-        out.append((f, 300))
+        f.body()
+        f.pts(BACK_POCKET, 'G')
+        f.pts(FRONT_POCKET, 'G')
+        if step == 'lips' or isinstance(step, int):
+            f.put(37, 30, 'p')
+        if step == 'lips':
+            f.put(38, 30, 'P')                 # gum showing between chews
+        if isinstance(step, int):
+            rows, x, y = BUBBLES[step]
+            f.over(rows, x, y)
+        elif step == 'pop':
+            f.pts([(37, 24), (41, 23), (45, 26), (46, 30), (44, 34), (40, 34), (35, 26)], 'P')
+            f.pts([(39, 25), (44, 29), (42, 32)], 'q')
+            f.over(['.PPP', 'PPPP', '.PP.'], 36, 28)
+        elif step == 'splat':
+            f.over([
+                '..P.PP..',
+                '.PPPPPPP',
+                'PPqPPPPPP',
+                '.PPPPPPPP',
+                '..PPPPPP.',
+                '...P..P..',
+                '......P..',
+            ], 33, 26)
+        out.append((f, duration))
     return out
 
 
@@ -376,7 +601,7 @@ def sit_frames():
 IDLE = [
     ('idle', idle_frames),
     ('pockets', pockets_frames),
-    ('whistle', whistle_frames),
+    ('gum', gum_frames),
     ('sit', sit_frames),
 ]
 
@@ -522,7 +747,7 @@ def scale2x(g, size):
     return h
 
 
-def remaster_tile(tile, sleeping=False):
+def remaster_tile(tile, sleeping=False, lights=()):
     """One 1x frame -> one RES x frame."""
     assert RES == 2, 'remaster_tile is written for Scale2x'
     px = tile.load()
@@ -600,6 +825,8 @@ def remaster_tile(tile, sleeping=False):
                     out[y][x - 1] = RAMPS[SKIN][3]   # lid reaches as far back as the open eye
             elif h[y][x] == PAL['p']:
                 out[y][x] = RAMPS[SKIN][3]
+            elif h[y][x] == PAL['x']:
+                out[y][x] = PAL['n'] if y % 2 else PAL['k']   # ink on the lower half of each row
 
     # Mouth under the eyes, with a fang near the front (unless whistling).
     anchors = eyes + lids
@@ -656,9 +883,35 @@ def remaster_tile(tile, sleeping=False):
             if best:
                 res[y][x] = best
 
+    # Light from sparks / the weld arc: warm the surfaces near it (in two bands,
+    # to keep it pixel-art) and hang a faint halo in the air around it. The
+    # tunic is left alone so the runtime re-tint still finds its colours.
+    tunic_tones = set(RAMPS[TUNIC])
+    halo = {}
+    for lx, ly, radius, rgb in lights:
+        cx, cy, r = (lx + 0.5) * RES, (ly + 0.5) * RES, radius * RES
+        for y in range(max(0, int(cy - r)), min(W, int(cy + r) + 1)):
+            for x in range(max(0, int(cx - r)), min(W, int(cx + r) + 1)):
+                d = ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) ** 0.5 / r
+                if d >= 1:
+                    continue
+                c = res[y][x]
+                if c is None:
+                    if y >= 40 * RES:
+                        continue            # nothing to light below the ground
+                    # a small soft core, then a dithered fringe
+                    alpha = 64 if d < 0.4 else (34 if d < 0.7 and (x + y) % 2 == 0 else 0)
+                    if alpha > halo.get((x, y), (None, 0))[1]:
+                        halo[(x, y)] = (rgb, alpha)
+                elif c not in tunic_tones and h[y][x] is not None:
+                    # surfaces only: outlines stay dark so shapes keep their edges
+                    k = 0.38 if d < 0.4 else (0.18 if d < 0.75 else 0.07)
+                    res[y][x] = tuple(int(a + (b - a) * k + 0.5) for a, b in zip(c, rgb))
+
     img = Image.new('RGBA', (W, W), (0, 0, 0, 0))
     p = img.load()
-    tunic_tones = set(RAMPS[TUNIC])
+    for (x, y), (rgb, alpha) in halo.items():
+        p[x, y] = rgb + (alpha,)
     for y in range(W):
         for x in range(W):
             c = res[y][x]
@@ -672,13 +925,14 @@ def remaster_tile(tile, sleeping=False):
     return img
 
 
-def remaster_sheet(sheet, sleeping_tiles):
+def remaster_sheet(sheet, sleeping_tiles, tile_lights):
     out = Image.new('RGBA', (sheet.width * RES, sheet.height * RES), (0, 0, 0, 0))
     for oy in range(0, sheet.height, FS):
         for ox in range(0, sheet.width, FS):
             tile = sheet.crop((ox, oy, ox + FS, oy + FS))
             if tile.getbbox():
-                out.paste(remaster_tile(tile, (ox, oy) in sleeping_tiles), (ox * RES, oy * RES))
+                remastered = remaster_tile(tile, (ox, oy) in sleeping_tiles, tile_lights.get((ox, oy), ()))
+                out.paste(remastered, (ox * RES, oy * RES))
     return out
 
 
@@ -686,7 +940,12 @@ def main():
     base = Image.open(ROOT / 'base.png').convert('RGBA')
     meta = json.loads((ROOT / 'base.json').read_text())
     base_rows = base.height // FS
-    rows = base_rows + len(WORK) + len(FULL_CLIPS) + len(IDLE)
+
+    # Every new clip as (name, [(tile or Frame, duration)]); long clips wrap onto more rows.
+    clips = [(name, fn()) for name, fn in WORK]
+    clips += [(name, full_clip_frames(tag_name)) for name, tag_name in FULL_CLIPS]
+    clips += [(name, fn()) for name, fn in IDLE]
+    rows = base_rows + sum(-(-len(made) // COLS) for _, made in clips)
     sheet = Image.new('RGBA', (COLS * FS, rows * FS), (0, 0, 0, 0))
     sheet.paste(base, (0, 0))
 
@@ -695,38 +954,28 @@ def main():
     tags = [dict(t, name='fidget') if t['name'] == 'idle' else t for t in meta['meta']['frameTags']]
     count = len(frames)
 
-    drawn = [(base_rows + r, name, fn) for r, (name, fn) in enumerate(WORK)]
-    drawn += [(base_rows + len(WORK) + len(FULL_CLIPS) + r, name, fn) for r, (name, fn) in enumerate(IDLE)]
-    for row, name, fn in drawn:
-        made = fn()
-        assert len(made) <= COLS, name
+    tile_lights = {}
+    row = base_rows
+    for name, made in clips:
         start = count + 1
-        for c, (f, duration) in enumerate(made):
-            ox, oy = c * FS, row * FS
-            for (x, y), ch in f.px.items():
-                sheet.putpixel((ox + x, oy + y), PAL[ch] + (255,))
+        for c, (art, duration) in enumerate(made):
+            ox, oy = (c % COLS) * FS, (row + c // COLS) * FS
+            if isinstance(art, Frame):
+                for (x, y), ch in art.px.items():
+                    sheet.putpixel((ox + x, oy + y), PAL[ch] + (255,))
+                tile_lights[(ox, oy)] = art.lights
+            else:
+                sheet.paste(art, (ox, oy))
             assert tunic_components(sheet, ox, oy) == 1, f'{name} frame {c}: tunic split'
             add_frame(frames, ox, oy, name, c, duration)
             count += 1
-        tags.append({'name': name, 'from': start, 'to': count, 'direction': 'forward', 'color': '#000000ff'})
-
-    for r, (name, tag_name) in enumerate(FULL_CLIPS):
-        row = base_rows + len(WORK) + r
-        made = full_clip_frames(tag_name)
-        assert len(made) <= COLS, name
-        start = count + 1
-        for c, (tile, duration) in enumerate(made):
-            ox, oy = c * FS, row * FS
-            sheet.paste(tile, (ox, oy))
-            assert tunic_components(sheet, ox, oy) == 1, f'{name} frame {c}: tunic split'
-            add_frame(frames, ox, oy, name, c, duration)
-            count += 1
+        row += -(-len(made) // COLS)
         tags.append({'name': name, 'from': start, 'to': count, 'direction': 'forward', 'color': '#000000ff'})
 
     entries = list(frames.values())
     sleep_tag = next(t for t in tags if t['name'] == 'sleeping')
     sleeping_tiles = {(e['frame']['x'], e['frame']['y']) for e in entries[sleep_tag['from'] - 1:sleep_tag['to']]}
-    remaster_sheet(sheet, sleeping_tiles).save(ROOT / 'sheet.png', optimize=True)
+    remaster_sheet(sheet, sleeping_tiles, tile_lights).save(ROOT / 'sheet.png', optimize=True)
     meta['frames'] = frames
     meta['meta']['frameTags'] = tags
     meta['meta']['size'] = {'w': sheet.width, 'h': sheet.height}   # 1x: the app's units

@@ -21,12 +21,12 @@ Scenes (`WorkspaceScene`, `ThreadScene`) never import SVG internals. They feed e
 | `sleeping` | No update for 2 hours–1 day |
 | `dead` | No update for more than 1 day |
 
-Active and thinking are the busy poses. Goblin visuals map `active`→a work clip (read, think, saw, anvil, weld, write), switching to a different job every 6–14s; `thinking` uses the bouncy `fidget` clip. `idle` goblins drift between pastimes (stand about, hands in pockets flicking a pebble, whistling, sitting), switching every 10–24s.
+Active and thinking are the busy poses. Goblin visuals map `active`→a work clip (read, think, saw, anvil, weld, write), switching to a different job every 6–14s; `thinking` uses the bouncy `fidget` clip. `idle` goblins drift between pastimes (stand about, hands in pockets flicking a pebble, blowing bubblegum, sitting), switching every 10–24s.
 
 ## Default cast
 
 - Presenter: `GoblinScoutPresenter` (Goblin Scout reduced sheet)
-- Clips: idle pastimes idle/pockets/whistle/sit, fidget (the original bouncy idle), sleeping, dead, rolling, wave (just finished work, until opened), plus work clips read/think/saw/anvil/weld/write — full original sheet kept under `src/assets/goblin-scout/full/`
+- Clips: idle pastimes idle/pockets/gum (blow a bubble, pop, splat)/sit, fidget (the original bouncy idle), sleeping, dead, rolling, wave (just finished work, until opened), plus work clips read/think/saw/anvil/weld/write — full original sheet kept under `src/assets/goblin-scout/full/`
 - Sheet source: `base.png`/`base.json` are the original reduced sheet; `python3 scripts/build-goblin-sheet.py` draws the work clips and writes `sheet.png`/`sheet.json`
 - The sheet is assembled at 1x, then remastered to 2x (Scale2x, shading, selective outline, pupils, mouth, belt). `sheet.json` stays in 1x units, so sprites are sized and positioned exactly as before and the extra pixels show as finer detail. The grey tunic is four shades (`meta.tunicRamp`), all re-tinted at runtime; sleep Zzz are baked white by the build
 - Registry default: `goblinScout`
