@@ -21,14 +21,16 @@ Scenes (`WorkspaceScene`, `ThreadScene`) never import SVG internals. They feed e
 | `sleeping` | No update for 2 hours–1 day |
 | `dead` | No update for more than 1 day |
 
-Active and thinking are the busy poses. Goblin visuals map `active`→a work clip (read, think, saw, anvil, weld, write), switching to a different job every 6–14s; `thinking` uses the bouncy `fidget` clip. `idle` goblins drift between pastimes (stand about, hands in pockets flicking a pebble, blowing bubblegum, sitting), switching every 10–24s.
+Active and thinking are the busy poses. Goblin visuals map `active`→a work clip (read, think, chop, anvil, weld, write), switching to a different job every 6–14s; `thinking` uses the bouncy `fidget` clip. `idle` goblins drift between pastimes (stand about, hands in pockets flicking a pebble, blowing bubblegum, sitting), switching every 10–24s.
 
 ## Default cast
 
 - Presenter: `GoblinScoutPresenter` (Goblin Scout reduced sheet)
-- Clips: idle pastimes idle/pockets/gum (blow a bubble, pop, splat)/sit, fidget (the original bouncy idle), sleeping, dead, rolling, wave (just finished work, until opened), plus work clips read/think/saw/anvil/weld/write — full original sheet kept under `src/assets/goblin-scout/full/`
-- Sheet source: `base.png`/`base.json` are the original reduced sheet; `python3 scripts/build-goblin-sheet.py` draws the work clips and writes `sheet.png`/`sheet.json`
-- The sheet is assembled at 1x, then remastered to 2x (Scale2x, shading, selective outline, pupils, mouth, belt). `sheet.json` stays in 1x units, so sprites are sized and positioned exactly as before and the extra pixels show as finer detail. The grey tunic is four shades (`meta.tunicRamp`), all re-tinted at runtime; sleep Zzz are baked white by the build
+- Clips: idle pastimes idle/pockets/gum (blow a bubble, pop, splat)/sit, fidget (the original bouncy idle), sleeping, dead, rolling, wave (just finished work, until opened), plus work clips read/think/chop/anvil/weld/write — full original sheet kept under `src/assets/goblin-scout/full/`
+- Sheet source: `base.png`/`base.json` are the original reduced sheet; `uv run --with pillow python scripts/build-goblin-sheet.py` draws the work and pastime clips and writes `sheet.png`/`sheet.json`
+- Drawn clips live in `scripts/goblin_sheet/clips.py`, posed on a rig (`rig.py`): `f.body(legs=...)` picks a stance (stand, wide, lunge, crouch, sit), `f.arm(side, hand, elbow=None)` draws an arm as shoulder → elbow → hand, at most 6.5px long — the build fails on a longer one, so move the prop in or step the goblin over with `body(dx=...)` (presets: `'hang'`, `'pocket'`), and props go on a layer — `back`, `back_arm`, `body`, `held`, `front_arm`, `front`, `fx` — so the far arm tucks behind the body and an anvil can stand in front of it. `f.light(...)` lights up nearby pixels (sparks, weld arc)
+- Each layer is remastered to 2x on its own (Scale2x, shading, selective outline, pupils, mouth, belt; `remaster.py`) and then stacked. `sheet.json` stays in 1x units, so sprites are sized and positioned exactly as before and the extra pixels show as finer detail. Clips longer than a row wrap onto the next. The grey tunic is four shades (`meta.tunicRamp`), all re-tinted at runtime; sleep Zzz are baked white by the build
+- Preview: `uv run --with pillow python scripts/preview-goblin.py <out dir> [clip ...] [--tunic navy]` writes a GIF per clip at real timings, a numbered frame strip per clip, and `all.png` (every clip, one per row)
 - Registry default: `goblinScout`
 - Fallback presenters: `cubePeople`, `simpleFace`
 

@@ -65,7 +65,7 @@ function clipFromTag(name: string): SpriteClip {
 const sleeping = clipFromTag('sleeping');
 
 // Jobs a goblin cycles through while 'active'. Drawn by scripts/build-goblin-sheet.py.
-export const goblinWorkClipIds = ['read', 'think', 'saw', 'anvil', 'weld', 'write'] as const;
+export const goblinWorkClipIds = ['read', 'think', 'chop', 'anvil', 'weld', 'write'] as const;
 export type GoblinWorkClipId = (typeof goblinWorkClipIds)[number];
 
 // Ways an idle goblin passes the time; it drifts between them.
@@ -101,7 +101,7 @@ export const goblinSheet = {
         wave: clipFromTag('wave'),
         read: clipFromTag('read'),
         think: clipFromTag('think'),
-        saw: clipFromTag('saw'),
+        chop: clipFromTag('chop'),
         anvil: clipFromTag('anvil'),
         weld: clipFromTag('weld'),
         write: clipFromTag('write'),
