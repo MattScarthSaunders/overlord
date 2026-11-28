@@ -481,6 +481,15 @@ export class ControllerService {
         return this.store.getSettings();
     }
 
+    /** The first-run setup version finished (or skipped), or null for none yet. */
+    onboardingVersion(): number | null {
+        return this.store.onboardingVersion();
+    }
+
+    setOnboardingVersion(version: number | null) {
+        this.store.setOnboardingVersion(version);
+    }
+
     saveSettings(settings: AppSettings): AppSettings {
         const saved = this.store.saveSettings(settings);
         this.cursorAdapter.setUserDir(saved.cursorUserDir);

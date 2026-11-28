@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type {
     AppSettings,
@@ -9,6 +8,7 @@ import type {
     Personality,
 } from '../Api.js';
 import { generatePersonality } from './generatePersonality.js';
+import { appHome } from '../Profile.js';
 
 type StoreFile = {
     personalities: Record<string, Personality>;
@@ -18,6 +18,11 @@ type StoreFile = {
     mcpTokens: McpAccessToken[];
     /** Old thread id → the new thread that continued it from its transcript. */
     continuations: Record<string, string>;
+    /**
+     * First-run setup (the overlord's greeting). Null until finished or
+     * skipped. A store from before onboarding existed counts as done.
+     */
+    onboarding: { completedVersion: number | null };
 };
 
 export class PersonalityStore {
@@ -25,7 +30,7 @@ export class PersonalityStore {
     private filePath: string;
 
     constructor(appDir?: string) {
-        const root = appDir ?? path.join(os.homedir(), '.agent-controller');
+        const root = appDir ?? appHome;
         this.filePath = path.join(root, 'store.json');
     }
 
@@ -71,6 +76,16 @@ export class PersonalityStore {
         store.settings = settings;
         this.write(store);
         return store.settings;
+    }
+
+    onboardingVersion(): number | null {
+        return this.read().onboarding.completedVersion;
+    }
+
+    setOnboardingVersion(version: number | null) {
+        const store = this.read();
+        store.onboarding = { completedVersion: version };
+        this.write(store);
     }
 
     closeThread(threadId: string) {
@@ -172,6 +187,8 @@ export class PersonalityStore {
             threadMessages: parsed.threadMessages ?? {},
             mcpTokens: Array.isArray(parsed.mcpTokens) ? parsed.mcpTokens : [],
             continuations: parsed.continuations ?? {},
+            // Written by an app from before onboarding: already set up.
+            onboarding: parsed.onboarding ?? { completedVersion: 1 },
         };
     }
 
@@ -200,6 +217,7 @@ export class PersonalityStore {
             threadMessages: {},
             mcpTokens: [],
             continuations: {},
+            onboarding: { completedVersion: null },
         };
     }
 

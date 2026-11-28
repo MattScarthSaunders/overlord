@@ -123,6 +123,15 @@
             </ul>
             <p v-else class="hint">No tokens yet — MCP stays open on localhost.</p>
             <p v-if="copyNotice" class="msg ok">{{ copyNotice }}</p>
+
+            <h3>First-run setup</h3>
+            <p class="hint">
+                The overlord's welcome: checks for Claude Code, the Cursor agent and an
+                editor, and helps set up whatever's missing.
+            </p>
+            <div class="row">
+                <button type="button" @click="emit('restartSetup')">Run setup again</button>
+            </div>
         </template>
 
         <template v-else>
@@ -323,6 +332,7 @@ import type {
 const emit = defineEmits<{
     close: [];
     saved: [];
+    restartSetup: [];
 }>();
 
 const tab = ref<'app' | 'hand' | 'overlord'>('app');

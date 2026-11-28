@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type { OverlordAccess, OverlordConfig, OverlordProvider } from '../Api.js';
+import { appHome } from '../Profile.js';
 
 type HarnessFile = {
     provider?: OverlordProvider;
@@ -29,7 +29,7 @@ export class OverlordHarness {
 
     constructor(
         private readonly mcpUrl: string,
-        root = path.join(os.homedir(), '.agent-controller'),
+        root = appHome,
     ) {
         this.dir = path.join(root, 'overlord');
         this.configPath = path.join(this.dir, 'overlord.json');

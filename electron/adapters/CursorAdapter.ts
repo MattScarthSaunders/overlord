@@ -13,6 +13,7 @@ import type {
     WorkspaceCatalogEntry,
 } from '../Api.js';
 import type { WatchTarget } from '../LiveWatcher.js';
+import { appHome } from '../Profile.js';
 import type { TerminalLaunch } from '../TerminalManager.js';
 import { openReadonlyDb, readKv, type SqliteDb } from './SqliteRead.js';
 import {
@@ -326,7 +327,7 @@ export class CursorAdapter implements AgentAdapter {
                 lines.push('');
             }
         }
-        const dir = path.join(os.homedir(), '.agent-controller', 'handoffs');
+        const dir = path.join(appHome, 'handoffs');
         fs.mkdirSync(dir, { recursive: true });
         const filePath = path.join(dir, `${threadId}.md`);
         fs.writeFileSync(filePath, lines.join('\n'));

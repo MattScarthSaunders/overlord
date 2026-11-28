@@ -5,3 +5,4 @@ dist-electron/
 *.local
 
 __pycache__/
+dist-electron-fresh/

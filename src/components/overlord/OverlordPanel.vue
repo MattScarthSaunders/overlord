@@ -8,10 +8,10 @@
                 data-fade
                 placement="inline"
                 title="The Overlord"
-                :subtitle="setupOpen ? (configured ? 'Overlord settings' : 'Raise your overlord') : null"
+                :subtitle="greeting ? 'A new master' : setupOpen ? (configured ? 'Overlord settings' : 'Raise your overlord') : null"
                 @close="emit('close')"
             >
-                <template #runes>
+                <template v-if="!greeting" #runes>
                     <RuneButton
                         v-if="busy"
                         icon="stop"
@@ -39,8 +39,16 @@
                     />
                 </template>
 
+                <OverlordGreeting
+                    v-if="greeting"
+                    @speaking="greetingSpeaking = $event"
+                    @grew="settleAtBottom"
+                    @done="onGreeted"
+                    @open-settings="emit('openSettings')"
+                />
+
                 <OverlordSetupForm
-                    v-if="setupOpen"
+                    v-else-if="setupOpen"
                     :intro="!configured"
                     @saved="onConfigured"
                 />
@@ -99,7 +107,7 @@
                     </div>
                 </template>
             </ScrollPanel>
-            <OverlordSwing class="overlord-body" :talking="speaking" :working="busy && !speaking" :idle="idle" :scale="3" />
+            <OverlordSwing class="overlord-body" :talking="speaking || greetingSpeaking" :working="busy && !speaking" :idle="idle" :scale="3" />
         </div>
     </div>
 </template>
@@ -112,9 +120,11 @@ import ScrollPanel from '../scroll/ScrollPanel.vue';
 import OverlordSwing from './OverlordSwing.vue';
 import { arriveOverlord } from './swingMotion.js';
 import { useOverlordSpeaking } from './speaking.js';
+import OverlordGreeting from './OverlordGreeting.vue';
 import OverlordSetupForm from './OverlordSetupForm.vue';
+import { inkMarkdown } from './inkMarkdown.js';
 
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; openSettings: [] }>();
 
 const examples = [
     'Show me every open thread',
@@ -130,6 +140,9 @@ const entries = ref<OverlordChatEntry[]>([]);
 const busy = ref(false);
 const configured = ref(true);
 const setupOpen = ref(false);
+/** First run: he greets the new master and sets things up, instead of chatting. */
+const greeting = ref(false);
+const greetingSpeaking = ref(false);
 const draft = ref('');
 const confirmingReset = ref(false);
 const dots = ref(1);
@@ -160,10 +173,12 @@ onMounted(async () => {
     }
     poke();
     unsubscribe = window.agentController.onOverlordEvent(onEvent);
-    const [config, history] = await Promise.all([
+    const [config, history, pending] = await Promise.all([
         window.agentController.overlordGetConfig(),
         window.agentController.overlordHistory(),
+        window.agentController.onboardingPending(),
     ]);
+    greeting.value = pending;
     configured.value = config.configured;
     setupOpen.value = !config.configured;
     entries.value = [...history.entries];
@@ -246,36 +261,20 @@ async function openHarness() {
     await window.agentController.overlordOpenHarness();
 }
 
+/**
+ * Setup over: off to the camp. Next time he's summoned it's his usual
+ * conversation (or his settings, if setup was skipped before he was raised).
+ */
+function onGreeted() {
+    greetingSpeaking.value = false;
+    emit('close');
+}
+
 async function onConfigured(config: OverlordConfig) {
     configured.value = config.configured;
     setupOpen.value = false;
     await nextTick();
     inputEl.value?.focus();
-}
-
-/** Markdown links, then bare web addresses (not ending in trailing punctuation). */
-const linkPattern = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'*_`])/g;
-
-/** Escape, then allow links, **bold**, `code` and line breaks. */
-function inkMarkdown(text: string): string {
-    const escape = (value: string) => value
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;');
-    const styled = (value: string) => escape(value)
-        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-        .replace(/`([^`]+)`/g, '<code>$1</code>');
-    let html = '';
-    let last = 0;
-    for (const match of text.matchAll(linkPattern)) {
-        const [whole, label, labelledUrl, bareUrl] = match;
-        const url = labelledUrl ?? bareUrl!;
-        html += styled(text.slice(last, match.index));
-        html += `<a class="ink-link" href="${escape(url)}" title="${escape(url)}">${styled(label ?? url)}</a>`;
-        last = match.index + whole.length;
-    }
-    return html + styled(text.slice(last));
 }
 
 /** Links in his replies open in the user's browser, never in the app. */

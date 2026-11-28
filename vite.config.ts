@@ -9,6 +9,12 @@ const handAliases = {
     '@hand/brand': path.resolve(__dirname, 'hand/packages/brand/src/index.ts'),
 };
 
+// `npm run dev:fresh` (see electron/Profile.ts): its own build output and dep
+// cache, so it can run alongside a normal dev run without rebuilding (and so
+// restarting) that one's Electron.
+const fresh = process.env.AGENT_CONTROLLER_PROFILE === 'fresh';
+const electronOut = fresh ? 'dist-electron-fresh' : 'dist-electron';
+
 const electronExternal = [
     'electron',
     '@cursor/sdk',
@@ -22,17 +28,22 @@ const electronExternal = [
 ];
 
 export default defineConfig({
+    cacheDir: fresh ? 'node_modules/.vite-fresh' : 'node_modules/.vite',
     plugins: [
         vue(),
         electron({
             main: {
                 entry: 'electron/Main.ts',
+                // A fresh run starts its own build (a normal one starts the app's main).
+                onstart: fresh
+                    ? ({ startup }) => startup([`${electronOut}/Main.js`, '--no-sandbox'])
+                    : undefined,
                 vite: {
                     resolve: {
                         alias: handAliases,
                     },
                     build: {
-                        outDir: 'dist-electron',
+                        outDir: electronOut,
                         rollupOptions: {
                             external: electronExternal,
                             output: {
@@ -53,7 +64,7 @@ export default defineConfig({
                 input: 'electron/Preload.ts',
                 vite: {
                     build: {
-                        outDir: 'dist-electron',
+                        outDir: electronOut,
                     },
                 },
             },

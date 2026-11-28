@@ -95,6 +95,24 @@ export type WorkspaceHoverSummary = {
     threads: HoverThreadLine[];
 };
 
+/** What first-run setup found on this machine. */
+export type SetupCheck = {
+    claude: { installed: boolean; loggedIn: boolean };
+    cursor: { installed: boolean; loggedIn: boolean };
+    editors: { cursor: boolean; vscode: boolean };
+    /** Workspaces already known from Claude and Cursor history. */
+    workspaces: number;
+};
+
+/** A fix first-run setup can start: an installer or login in Terminal, or a download page. */
+export type SetupAction =
+    | 'install-claude'
+    | 'login-claude'
+    | 'install-cursor'
+    | 'login-cursor'
+    | 'download-cursor'
+    | 'download-vscode';
+
 export type BrowserOption = {
     id: string;
     label: string;
@@ -416,4 +434,12 @@ export type AgentControllerApi = {
     getUsageLimits: () => Promise<ProviderUsage[]>;
     setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
     openLoginItemsSettings: () => Promise<void>;
+    /** Whether the overlord's first-run greeting still needs to happen. */
+    onboardingPending: () => Promise<boolean>;
+    checkSetup: () => Promise<SetupCheck>;
+    runSetupAction: (action: SetupAction) => Promise<void>;
+    /** First-run setup finished or skipped. */
+    finishOnboarding: () => Promise<void>;
+    /** Show the greeting again (Settings). */
+    restartOnboarding: () => Promise<void>;
 };

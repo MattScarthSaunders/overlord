@@ -104,6 +104,11 @@ const api: AgentControllerApi = {
     getUsageLimits: () => ipcRenderer.invoke('getUsageLimits'),
     setOpenAtLogin: (enabled) => ipcRenderer.invoke('setOpenAtLogin', enabled),
     openLoginItemsSettings: () => ipcRenderer.invoke('openLoginItemsSettings'),
+    onboardingPending: () => ipcRenderer.invoke('onboardingPending'),
+    checkSetup: () => ipcRenderer.invoke('checkSetup'),
+    runSetupAction: (action) => ipcRenderer.invoke('runSetupAction', action),
+    finishOnboarding: () => ipcRenderer.invoke('finishOnboarding'),
+    restartOnboarding: () => ipcRenderer.invoke('restartOnboarding'),
 };
 
 contextBridge.exposeInMainWorld('agentController', api);

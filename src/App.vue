@@ -56,6 +56,7 @@
                     v-if="settingsOpen"
                     @close="settingsOpen = false"
                     @saved="onSettingsSaved"
+                    @restart-setup="restartSetup"
                 />
             </Transition>
             <Transition :css="false" @leave="onSummonerLeave">
@@ -67,7 +68,7 @@
                 />
             </Transition>
             <Transition :css="false" @leave="onOverlordLeave">
-                <OverlordPanel v-if="overlordOpen" @close="overlordOpen = false" />
+                <OverlordPanel v-if="overlordOpen" @close="overlordOpen = false" @open-settings="openSettingsFromOverlord" />
             </Transition>
         </div>
         <BottomBar>
@@ -359,37 +360,33 @@ onMounted(async () => {
     }));
     unsubscribers.push(window.agentController.onOverlordEvent(onOverlordEvent));
     reportUi();
-    const [config, history] = await Promise.all([
-        window.agentController.overlordGetConfig(),
+    const [history, onboarding] = await Promise.all([
         window.agentController.overlordHistory(),
+        window.agentController.onboardingPending(),
     ]);
     overlordBusy.value = history.busy;
-    // First launch: introduce the overlord so its provider can be chosen.
-    if (!config.configured && !readFlag('overlord.introduced')) {
-        writeFlag('overlord.introduced');
+    // First launch: the overlord greets the new master and sets things up.
+    if (onboarding) {
         overlordOpen.value = true;
     }
 });
+
+function openSettingsFromOverlord() {
+    overlordOpen.value = false;
+    settingsOpen.value = true;
+}
+
+/** Settings' "Run setup again": the overlord greets you as if for the first time. */
+async function restartSetup() {
+    await window.agentController.restartOnboarding();
+    settingsOpen.value = false;
+    overlordOpen.value = true;
+}
 
 onBeforeUnmount(() => {
     unsubscribers.forEach((unsubscribe) => unsubscribe());
 });
 
-function readFlag(key: string): boolean {
-    try {
-        return localStorage.getItem(key) === '1';
-    } catch {
-        return false;
-    }
-}
-
-function writeFlag(key: string) {
-    try {
-        localStorage.setItem(key, '1');
-    } catch {
-        // Without storage the introduction just shows again next time.
-    }
-}
 </script>
 
 <style scoped>
