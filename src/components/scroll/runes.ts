@@ -36,7 +36,7 @@ export const runeInks: Record<string, string> = {
 };
 
 /** Runes whose glow is turned down (their colours carry them). */
-export const softGlowRunes: ReadonlySet<string> = new Set(['scroll', 'globe', 'campfire', 'gift']);
+export const softGlowRunes: ReadonlySet<string> = new Set(['scroll', 'globe', 'campfire', 'gift', 'trophy']);
 
 export const runeGlyphs = {
     gift: [
@@ -49,6 +49,17 @@ export const runeGlyphs = {
         '.pppYYppp.',
         '.pppYYppp.',
         '.PPPYYPPP.',
+    ],
+    trophy: [
+        'YYYYYYYYYY',
+        'Y.YyyyYY.Y',
+        'Y.YyYYYY.Y',
+        '.YYYYYYfY.',
+        '..YYYYff..',
+        '...YYff...',
+        '....YY....',
+        '...dddd...',
+        '..DDDDDD..',
     ],
     close: [
         '#......#',

@@ -9,14 +9,24 @@
 
 <script setup lang="ts">
 import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { claimed, currentLevel, hasUnlocked } from '../../progress/level.js';
-import { overlordArt as art, ropeColors, swayKey, type SwayState } from './overlordArt.js';
+import { claimed, currentLevel, disabled, hasUnlocked } from '../../progress/level.js';
+import {
+    overlordArt as art,
+    goldRopeColors,
+    overlordItems,
+    ropeColors,
+    swayKey,
+    type OverlordDress,
+    type OverlordItem,
+    type SwayState,
+} from './overlordArt.js';
 
 /**
  * The overlord: a chubby, friendly little goblin in a torn brown tunic,
  * sitting on a rope swing, holding on to the ropes. His finery comes with
- * XP levels (electron/progress/Unlocks.ts): a cushion for the seat, then a
- * scarf, a cape and at last a crown. Shaded pixel art at a much finer grain than
+ * XP levels (electron/progress/Unlocks.ts): a cushion for the seat, a scarf, a
+ * pet bat on the rope, a cape, golden ropes, a crown and a
+ * sceptre. As a `statue` he's carved in stone, ropes cut. Shaded pixel art at a much finer grain than
  * the scouts in the forest. While `talking` his mouth chatters and his head
  * bobs; otherwise he blinks (happy closed eyes) now and then. While
  * `working` he lets go of the ropes and writes in a big book on his lap,
@@ -28,15 +38,18 @@ const props = withDefaults(defineProps<{
     working?: boolean;
     scale?: number;
     /** Dress him in exactly these (a reward's preview), instead of what's been unlocked. */
-    dress?: Partial<Record<'cushion' | 'scarf' | 'cape' | 'crown', boolean>> | null;
+    dress?: OverlordDress | null;
     /** Hold still: drawn once, no blinking or kicking. */
     still?: boolean;
+    /** Carved in stone (the camp's statue): grey, still, the ropes cut off above his hands. */
+    statue?: boolean;
 }>(), {
     talking: false,
     working: false,
     scale: 3,
     dress: null,
     still: false,
+    statue: false,
 });
 
 const canvasEl = ref<HTMLCanvasElement | null>(null);
@@ -73,6 +86,9 @@ const c = {
     spot: '#1d1d1d',
     scarf: ['#1d3a73', '#2d5aa8', '#4b7fcc'],
     tunic: ['#4f331d', '#74502f', '#946c44'],
+    batWing: '#8a68b0',
+    batFur: '#55407a',
+    batEye: '#f2cf6b',
 };
 
 // His cloak: far too big, hanging from his shoulders down behind him and the
@@ -408,14 +424,96 @@ function drawBulb(t: number, now: number) {
     }
 }
 
+/** This frame's rope: plain, or golden once he has the golden ropes. */
+let ropeInk = ropeColors;
+
 /** A twisted rope from the top of the art down to `bottom`. */
 function rope(left: number, bottom: number, top = 0) {
     for (let y = top; y <= bottom; y += 1) {
-        plot(left, y, ropeColors.outline);
-        plot(left + 1, y, y % 3 === 2 ? ropeColors.dark : ropeColors.light);
-        plot(left + 2, y, y % 3 === 0 ? ropeColors.dark : ropeColors.light);
-        plot(left + 3, y, ropeColors.outline);
+        plot(left, y, ropeInk.outline);
+        plot(left + 1, y, y % 3 === 2 ? ropeInk.dark : ropeInk.light);
+        plot(left + 2, y, y % 3 === 0 ? ropeInk.dark : ropeInk.light);
+        plot(left + 3, y, ropeInk.outline);
     }
+}
+
+/** Little pixel pictures: one palette colour per letter, '.' left alone. */
+function sprite(rows: string[], x: number, y: number, inks: Record<string, string>) {
+    rows.forEach((row, dy) => {
+        [...row].forEach((cell, dx) => {
+            const ink = inks[cell];
+            if (ink) {
+                plot(x + dx, y + dy, ink);
+            }
+        });
+    });
+}
+
+// His bat, hanging upside down by its feet: wings folded, or flapping open.
+const batFolded = [
+    '.....o.o.....',
+    '.....oBo.....',
+    '....oBBBo....',
+    '...oBBBBBo...',
+    '..oBBBbBBBo..',
+    '.oBBBbbbBBBo.',
+    '.oBBBbbbBBBo.',
+    '.oBBBbbbBBBo.',
+    '..oBBbbbBBo..',
+    '...oobbboo...',
+    '...obYbYbo...',
+    '...obbfbbo...',
+    '...obo.obo...',
+    '....o...o....',
+];
+const batOpen = [
+    '.........o.o.........',
+    '.........oBo.........',
+    'ooo.....oBBBo.....ooo',
+    'oBBoo..oBBBBBo..ooBBo',
+    'oBBBBooBBBbBBBooBBBBo',
+    '.oBBBBBBBbbbBBBBBBBo.',
+    '.oBBBBBBBbbbBBBBBBBo.',
+    '..oBBoBBBbbbBBBoBBo..',
+    '..oBo.oBBbbbBBo.oBo..',
+    '...o...oobbboo...o...',
+    '.......obYbYbo.......',
+    '.......obbfbbo.......',
+    '.......obo.obo.......',
+    '........o...o........',
+];
+const batInks = (c2: typeof c) => ({ o: c2.outline, B: c2.batWing, b: c2.batFur, Y: c2.batEye, f: c2.fang });
+
+/** The sceptre from the hand (hx, hy) out to the orb at (tx, ty). */
+function sceptre(hx: number, hy: number, tx: number, ty: number, h = 0) {
+    const len = Math.hypot(tx - hx, ty - hy);
+    const ux = (tx - hx) / len;
+    const uy = (ty - hy) / len;
+    // A short stub below the hand, the shaft up to the orb.
+    part(capsule(hx - ux * 4, hy - uy * 4, tx - ux * 2, ty - uy * 2, 1), (x, y) => ((x + y) % 4 === 0 ? c.gold[2]! : c.gold[1]!), true, h);
+    part(ellipse(tx + 0.5, ty + 0.5, 2.6, 2.6), cel(tx, ty, 2.6, 2.6, [c.ruby[0]!, c.ruby[0]!, c.ruby[1]!]), true, h);
+    plot(Math.round(tx - 1), Math.round(ty - 1) + h, c.shine);
+    // A little gold cross on top.
+    const cx = Math.round(tx + ux * 3.5);
+    const cy = Math.round(ty + uy * 3.5);
+    for (const [dx, dy] of [[0, 0], [0, -1], [-1, 0], [1, 0], [0, 1]] as const) {
+        plot(cx + dx, cy + dy + h, c.gold[2]!);
+    }
+}
+
+/** A tassel hanging from a rope's knot. */
+function tassel(x: number, top: number) {
+    part(polygon([[x - 1, top], [x + 2, top], [x + 3, top + 6], [x - 2, top + 6]]), (px, py) => (
+        py < top + 1.5 ? c.velvet[1]! : px % 2 === 0 ? c.gold[1]! : c.gold[2]!
+    ));
+}
+
+// Stone for the statue: every colour by how light it is.
+const stone = ['#3f403c', '#5c5d57', '#7b7c74', '#9b9b91', '#bdbcb0'];
+function toStone(color: string): string {
+    const n = parseInt(color.slice(1), 16);
+    const lum = (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
+    return color === c.outline ? '#262622' : stone[Math.min(stone.length - 1, Math.floor(lum * stone.length * 1.1))]!;
 }
 
 function draw(mouth: number, blinking: boolean, bob: number, kick: [number, number] = [0, 0], work: Work | null = null) {
@@ -423,14 +521,15 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     const h = bob; // head offset while talking
     const [leftRope, rightRope] = art.ropes;
     const dress = props.dress;
-    const wearing = dress
-        ? { cushion: Boolean(dress.cushion), scarf: Boolean(dress.scarf), cape: Boolean(dress.cape), crown: Boolean(dress.crown) }
-        : {
-            cushion: hasUnlocked('cushion'),
-            scarf: hasUnlocked('scarf'),
-            cape: hasUnlocked('cape'),
-            crown: hasUnlocked('crown'),
-        };
+    const wearing = Object.fromEntries(overlordItems.map((item) => [
+        item, dress ? Boolean(dress[item]) : hasUnlocked(item),
+    ])) as Record<OverlordItem, boolean>;
+    ropeInk = wearing.ropes ? goldRopeColors : ropeColors;
+    // A statue's ropes are cut off just above his hands.
+    const ropeTop = props.statue ? 38 : 0;
+    const talking = mouth > 0;
+    // Talking, he points with his sceptre (his right hand off the rope).
+    const pointing = wearing.sceptre && talking && !work;
 
     // The cloak hangs behind everything: him, the ropes and the seat.
     if (wearing.cape) {
@@ -451,11 +550,15 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     for (const [x, y] of [[20, 63], [21, 63], [22, 63], [45, 62], [46, 62], [58, 63], [59, 63]] as const) {
         plot(x, y, c.wood[1]!); // grain
     }
-    rope(leftRope, 66);
-    rope(rightRope, 66);
+    rope(leftRope, 66, ropeTop);
+    rope(rightRope, 66, ropeTop);
     for (const ropeX of [leftRope, rightRope]) {
-        part(ellipse(ropeX + 2, 67.5, 2.6, 1.8), lit(ropeX + 1.5, 67, 2.6, 1.8, [ropeColors.dark, ropeColors.dark, ropeColors.light, ropeColors.light]));
+        part(ellipse(ropeX + 2, 67.5, 2.6, 1.8), lit(ropeX + 1.5, 67, 2.6, 1.8, [ropeInk.dark, ropeInk.dark, ropeInk.light, ropeInk.light]));
+        if (wearing.ropes) {
+            tassel(ropeX + 1.5, 69);
+        }
     }
+
     // A plump purple cushion with gold tassels.
     if (wearing.cushion) {
         const cushion = union(
@@ -521,8 +624,10 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
         // Holding the ropes: the ropes pass in front of his hands, and his
         // fingers curl round them.
         arm(30, 47, leftRope - 0.5, 45);
-        arm(50, 47, rightRope + 4.5, 45);
-        for (const ropeX of [leftRope, rightRope]) {
+        if (!pointing) {
+            arm(50, 47, rightRope + 4.5, 45);
+        }
+        for (const ropeX of pointing ? [leftRope] : [leftRope, rightRope]) {
             rope(ropeX, 50, 40);
             for (const x of [ropeX + 1, ropeX + 2]) {
                 plot(x, 44, c.outline);
@@ -574,8 +679,9 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
 
     // Eyes: big round googly whites, the pupils wandering about with not a
     // thought behind them (the one under the crown droops down and out, the
-    // other gazes up and away). Writing, both look down at the page. Blinking
-    // closes them into happy arches.
+    // other gazes up and away; with no crown, both gaze up, away from each
+    // other). Writing, both look down at the page. Blinking closes them into
+    // happy arches.
     const eyeShape = [
         '..######..',
         '.########.',
@@ -592,7 +698,7 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     const pupil = ['.##.', '####', '####', '.##.'];
     const writing = work?.phase === 'write';
     for (const [left, pupilCol, pupilRow] of [
-        [23, writing ? 3 : 1, writing ? 5 : 5],
+        [23, writing ? 3 : 1, writing ? 5 : wearing.crown ? 5 : 1],
         [47, writing ? 3 : 5, writing ? 5 : 1],
     ] as const) {
         const top = 21 + h;
@@ -679,6 +785,24 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     if (wearing.crown) {
         drawCrown(h);
     }
+    // The sceptre: held up by the right rope, or pointed while he talks.
+    if (wearing.sceptre && !work) {
+        if (pointing) {
+            const up = mouth >= 2 ? -2 : 0;
+            arm(50, 47, 57, 41);
+            sceptre(57.5, 41, 70, 25 + up);
+        } else {
+            sceptre(rightRope + 5.5, 46, rightRope + 6.5, 30);
+            // His fingers over the shaft, the rope behind.
+            plot(rightRope + 5, 45, c.skin[1]!);
+            plot(rightRope + 6, 45, c.skin[1]!);
+        }
+    }
+    // His pet bat, hanging off the top of the right rope: it flaps when he talks.
+    if (wearing.pet && !props.statue) {
+        const bat = mouth >= 2 ? batOpen : batFolded;
+        sprite(bat, rightRope + 2 - Math.floor(bat[0]!.length / 2), 0, batInks(c));
+    }
     if (work?.phase === 'idea') {
         drawBulb(work.t, work.now);
     }
@@ -740,7 +864,7 @@ function render() {
         for (let x = 0; x < art.width; x += 1) {
             const color = pixels[y]![x];
             if (color) {
-                ctx.fillStyle = color;
+                ctx.fillStyle = props.statue ? toStone(color) : color;
                 ctx.fillRect(x, y, 1, 1);
             }
         }
@@ -763,6 +887,7 @@ function frameKey(now: number, mouth: number, blinking: boolean, bob: number, ki
         mouth, blinking, bob, Math.round(kick[0] * 16), Math.round(kick[1] * 16), Math.round(cloakLag * 4),
         currentLevel.value,
         claimed.value.length,
+        disabled.value.join('|'),
     ];
     if (work) {
         parts.push(
@@ -792,7 +917,7 @@ function tick() {
     if (!onScreen) {
         return;
     }
-    if (props.still) {
+    if (props.still || props.statue) {
         // Once, at rest; again only if something about him changes.
         drawIfChanged(now, 0, false, 0, [0, 0]);
         return;

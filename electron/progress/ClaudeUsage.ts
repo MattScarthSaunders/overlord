@@ -138,6 +138,15 @@ function parseLine(line: string, recent: string[], since: number): UsageRecord |
             recent.shift();
         }
     }
+    const { dollars, unknownModel, tokens } = messageCost(message as PricedMessage);
+    return { at, model: message.model, tokens, dollars, unknownModel };
+}
+
+type PricedMessage = { model: string; usage: NonNullable<NonNullable<TranscriptLine['message']>['usage']> };
+
+/** What one assistant message cost at list price (fast mode counts double). */
+export function messageCost(message: PricedMessage): { dollars: number; unknownModel: boolean; tokens: ReturnType<typeof noTokens> } {
+    const usage = message.usage;
     const tokens = noTokens();
     tokens.input = usage.input_tokens ?? 0;
     tokens.output = usage.output_tokens ?? 0;
@@ -152,7 +161,7 @@ function parseLine(line: string, recent: string[], since: number): UsageRecord |
     const known = claudeModelRates(message.model);
     // Fast mode is billed at twice the price.
     const dollars = tokenCost(tokens, known ?? fallbackRates, usage.speed === 'fast' ? 2 : 1);
-    return { at, model: message.model, tokens, dollars, unknownModel: !known };
+    return { dollars, unknownModel: !known, tokens };
 }
 
 function listTranscripts(root: string): Array<{ path: string; size: number }> {

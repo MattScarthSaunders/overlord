@@ -6,3 +6,6 @@ dist-electron/
 
 __pycache__/
 dist-electron-fresh/
+
+# Dev settings (docs/dev-config.md)
+dev.json

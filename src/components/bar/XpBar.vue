@@ -23,7 +23,10 @@
             <div v-if="tipShown && status" class="xp-tip" role="tooltip">
                 <HangingBanner :width="340" pole="top" :cloth="xpCloth">
                     <strong class="tip-name">Level {{ level }}</strong>
-                    <p v-if="locked" class="tip-line">
+                    <p v-if="status.forcedLevel !== null" class="tip-line">
+                        Set in dev.json. XP still counts, but the level stays here.
+                    </p>
+                    <p v-else-if="locked" class="tip-line">
                         Level 1 comes when a goblin finishes its first task.
                         <template v-if="status.xp">{{ number(status.xp) }} XP is already waiting.</template>
                     </p>
@@ -83,7 +86,8 @@ let levelTimer = 0;
 const level = computed(() => status.value?.level ?? 0);
 const locked = computed(() => level.value === 0);
 // Nothing to show while neither tracker is on and nothing's been earned.
-const shown = computed(() => Boolean(status.value && (status.value.tracking || status.value.xp > 0)));
+const shown = computed(() => Boolean(status.value
+    && (status.value.tracking || status.value.xp > 0 || status.value.forcedLevel !== null)));
 const fillPercent = computed(() => {
     const current = status.value;
     if (!current || locked.value) {

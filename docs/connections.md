@@ -23,7 +23,7 @@ Code: `electron/connections/`
 | Announce it on the network | on | Bonjour/mDNS. Off: devices need the address. |
 | New devices | Ask me each time | Or *don't accept new ones*: unknown devices are turned away without asking. Paired ones still connect. |
 
-Saving restarts a running server. Fresh mode (`npm run dev:fresh`) always
+Saving restarts a running server. Fresh mode (`"fresh": true` in `dev.json`) always
 uses port 7821 and doesn't announce itself.
 
 The overlord answers one request at a time, whether it comes from the app or

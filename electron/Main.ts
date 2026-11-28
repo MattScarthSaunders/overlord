@@ -3,6 +3,7 @@ import { appHome, profile } from './Profile.js';
 import { app, BrowserWindow, dialog, ipcMain, screen, shell, type OpenDialogOptions } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type {
     AgentProvider,
@@ -29,6 +30,8 @@ import { OverlordBridge } from './connections/OverlordBridge.js';
 import { TerminalManager } from './TerminalManager.js';
 import { usageLimits } from './usage/UsageLimits.js';
 import { Progress } from './progress/Progress.js';
+import { devConfig } from './DevConfig.js';
+import { HallOfFame } from './progress/HallOfFame.js';
 import { speechBetween } from './progress/Unlocks.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -73,6 +76,16 @@ const connections = new ConnectionServer(
     (event) => mainWindow?.webContents.send('connectionsEvent', event),
 );
 // The XP bar: tokens burned, as levels.
+const hallOfFame = new HallOfFame(
+    path.join(appHome, 'hall-of-fame.json'),
+    () => {
+        const settings = service.getSettings();
+        return settings.claudeEnabled
+            ? path.join(settings.claudeConfigDir || path.join(os.homedir(), '.claude'), 'projects')
+            : null;
+    },
+    () => [overlordHarness.dir],
+);
 const progress = new Progress(
     appHome,
     () => service.getSettings(),
@@ -85,6 +98,7 @@ const progress = new Progress(
             setTimeout(() => overlord.announce(speech), 1800);
         }
     },
+    devConfig.level ?? null,
 );
 let overlordUi: OverlordUiState = {
     view: 'workspaces',
@@ -536,6 +550,9 @@ function registerIpc() {
     ipcMain.handle('progressStatus', () => progress.status());
     ipcMain.handle('progressTaskFinished', () => progress.taskFinished());
     ipcMain.handle('progressClaim', (_event, id: string) => progress.claim(String(id ?? '')));
+    ipcMain.handle('progressSetEnabled', (_event, id: string, enabled: boolean) => progress.setEnabled(String(id ?? ''), enabled === true));
+    ipcMain.handle('hallOfFame', () => hallOfFame.get());
+    ipcMain.handle('devConfig', () => devConfig);
     ipcMain.handle('getOpenAtLogin', () => {
         return app.getLoginItemSettings().openAtLogin;
     });

@@ -4,7 +4,7 @@
  *
  * - normal (default): the app's data where it has always been
  *   (~/.agent-controller, Electron's user data, ~/.hand).
- * - fresh (AGENT_CONTROLLER_PROFILE=fresh, `npm run dev:fresh`): as a
+ * - fresh (`"fresh": true` in dev.json, which sets AGENT_CONTROLLER_PROFILE=fresh): as a
  *   first-time user would have it. All of its data lives in one folder,
  *   ~/.agent-controller-fresh, which is wiped at the start of every fresh run,
  *   so trying the first-run experience again and again leaves one copy behind,

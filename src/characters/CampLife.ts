@@ -294,6 +294,7 @@ export class CampLife {
         walker.speed = speed;
         walker.creep = undefined;
         this.stage.setFlag(walker.id, 'is-huddled', false);
+        this.stage.setFlag(walker.id, 'is-by-fire', false);
         this.wake();
     }
 
@@ -383,6 +384,9 @@ export class CampLife {
         this.stage.signal(walker.id, { motion, facing: walker.facing });
         this.stage.setFlag(walker.id, 'is-moving', Boolean(motion));
         this.stage.setFlag(walker.id, 'is-huddled', walker.mode === 'huddled' || (walker.mode === 'moving' && walker.goal === 'huddle'));
+        // Sat at the fire (not on the way): pastimes that need the fire, like
+        // toasting marshmallows, can happen.
+        this.stage.setFlag(walker.id, 'is-by-fire', walker.mode === 'huddled');
     }
 
     /** Where this goblin sits round the fire. */

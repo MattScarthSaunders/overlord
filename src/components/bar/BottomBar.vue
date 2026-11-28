@@ -27,23 +27,25 @@
             </div>
         </Transition>
         <!--
-            The runes: this view's own on the left (#view), and those that are
-            always there on the right (the default slot). The middle is a fixed
-            width, so the right-hand runes stay put whatever the view has.
+            The runes: this view's own on the left (#view), then a divider, and
+            those that are always there (the default slot). The whole group is
+            kept centred: with no view runes the permanent ones sit in the
+            middle, and as view runes come in they slide right to make room.
         -->
         <div
             ref="middleEl"
             class="bar-middle"
-            :style="{ width: `${middleKeepPx}px` }"
             @pointerover="showHint"
             @pointerout="hideHint"
             @focusin="showHint"
             @focusout="hideHint"
         >
-            <div class="bar-view">
-                <slot name="view" />
+            <div class="bar-view" :style="{ width: `${viewWidth ? viewWidth + dividerSpan : 0}px` }">
+                <div ref="viewEl" class="bar-view-runes">
+                    <slot name="view" />
+                </div>
+                <span class="bar-divider" :class="{ 'is-shown': viewWidth > 0 }" aria-hidden="true" />
             </div>
-            <span class="bar-divider" aria-hidden="true" />
             <div class="bar-always">
                 <slot />
             </div>
@@ -74,10 +76,16 @@ import { drawStoneWall } from './stoneWall.js';
 const barEl = ref<HTMLElement | null>(null);
 const wallEl = ref<HTMLCanvasElement | null>(null);
 const middleEl = ref<HTMLElement | null>(null);
-// The runes' stretch, in css px: room for the most view runes (three, inside a
-// workspace) and the four that are always there, either side of the divider.
-// Room for this view's runes and the five that are always there.
-const middleKeepPx = 432;
+// The wall keeps a fixed stretch clear round the middle, wide enough for the
+// most runes the bar ever has (this view's, the five that are always there,
+// and the hall of fame's once claimed: a 42px stone and a 9px gap each).
+const middleKeepPx = 483;
+// Between the view's runes and the permanent ones: the divider and a gap either side.
+const dividerSpan = 27;
+const viewEl = ref<HTMLElement | null>(null);
+/** How wide this view's runes are (0 with none); the group re-centres on it. */
+const viewWidth = ref(0);
+let viewObserver: ResizeObserver | null = null;
 let wallObserver: ResizeObserver | null = null;
 let wallFrame = 0;
 // The wall's canvas reaches this far above the bar, for the humps of wall
@@ -215,7 +223,17 @@ onMounted(() => {
     window.addEventListener('agent-controller:usage-settings', load);
 });
 
+onMounted(() => {
+    if (viewEl.value) {
+        viewObserver = new ResizeObserver(() => {
+            viewWidth.value = viewEl.value?.offsetWidth ?? 0;
+        });
+        viewObserver.observe(viewEl.value);
+    }
+});
+
 onBeforeUnmount(() => {
+    viewObserver?.disconnect();
     window.clearInterval(timer);
     window.clearTimeout(hideTimer);
     wallObserver?.disconnect();
@@ -338,15 +356,22 @@ onBeforeUnmount(() => {
     transform: translate(-50%, -50%);
     display: flex;
     align-items: center;
-    gap: 9px;
 }
 
 /* This view's runes, up against the divider. */
 .bar-view {
-    flex: 1;
-    min-width: 0;
+    flex: none;
     display: flex;
+    align-items: center;
     justify-content: flex-end;
+    /* Grows and shrinks as view runes come and go: the group slides to stay centred. */
+    transition: width 0.28s ease;
+}
+
+.bar-view-runes {
+    flex: none;
+    display: flex;
+    align-items: center;
 }
 
 .bar-always {
@@ -356,9 +381,16 @@ onBeforeUnmount(() => {
 }
 
 .bar-divider {
+    flex: none;
     width: 3px;
     height: 30px;
-    margin: 0 3px;
+    margin: 0 12px;
     background: rgba(190, 210, 180, 0.22);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.bar-divider.is-shown {
+    opacity: 1;
 }
 </style>

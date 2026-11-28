@@ -84,7 +84,7 @@
                 />
             </Transition>
             <Transition :css="false" @leave="onOverlordLeave">
-                <OverlordPanel v-if="overlordOpen" :rewards="overlordRewards" @close="closeOverlord" @open-settings="openSettingsFromOverlord" />
+                <OverlordPanel v-if="overlordOpen" :rewards="overlordRewards" :hall="overlordHall" @close="closeOverlord" @open-settings="openSettingsFromOverlord" />
             </Transition>
         </div>
         <BottomBar>
@@ -144,6 +144,14 @@
                 :disabled="!hasApi"
                 @click="openRewards"
             />
+            <!-- The hall of fame, once it's claimed (level 25). -->
+            <RuneButton
+                v-if="hasUnlocked('hallOfFame')"
+                icon="trophy"
+                label="The hall of fame"
+                :disabled="!hasApi"
+                @click="openHall"
+            />
             <RuneButton icon="cog" label="Settings" :disabled="!hasApi" @click="settingsOpen = true" />
         </BottomBar>
     </div>
@@ -160,7 +168,7 @@ import CreatePanel from './components/CreatePanel.vue';
 import { speechBetween } from '../electron/progress/Unlocks.js';
 import OverlordPanel from './components/overlord/OverlordPanel.vue';
 import RewardsGift from './components/rewards/RewardsGift.vue';
-import { rewardsReady } from './progress/level.js';
+import { hasUnlocked, rewardsReady } from './progress/level.js';
 import OverlordSummoner from './components/overlord/OverlordSummoner.vue';
 import { departOverlord, raiseSwing } from './components/overlord/swingMotion.js';
 import { summonerHiddenAt } from './components/overlord/overlordArt.js';
@@ -198,6 +206,14 @@ function openRewards() {
     overlordOpen.value = true;
 }
 
+/** Asks for the overlord's panel to show the hall of fame (the trophy rune). */
+const overlordHall = ref(0);
+
+function openHall() {
+    overlordHall.value += 1;
+    overlordOpen.value = true;
+}
+
 function closeOverlord() {
     overlordOpen.value = false;
 }
@@ -206,6 +222,7 @@ function closeOverlord() {
 watch(overlordOpen, (open) => {
     if (!open) {
         overlordRewards.value = 0;
+        overlordHall.value = 0;
     }
 });
 const overlordBusy = ref(false);

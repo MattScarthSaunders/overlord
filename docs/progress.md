@@ -63,9 +63,14 @@ walking about) are never locked.
 | 8 | Welding (work) |
 | 9 | Sleeping bags for sleeping goblins (`scripts/build-sleeping-bag.py`) |
 | 10 | The overlord's cushion |
-| 25 | His scarf |
+| 16 | Marshmallows on sticks (idle); now and then one catches fire and gets blown out. Only by a fire: round the campfires in the workspaces view, or once a goblin has gone and sat at the fire in a thread view, never standing in the row |
+| 25 | His scarf, and the hall of fame (below) |
+| 40 | A pet bat hanging off the top of his right rope; it flaps when he talks |
 | 50 | His cape |
+| 60 | Golden ropes with tassels (the swing's CSS ropes turn gold too) |
 | 75 | His crown |
+| 90 | A sceptre, held up by the rope; he points with it while he talks |
+| 100 | A stone statue of him, in all his finery, just behind the fire on the open threads page, plus a closing speech |
 
 Rewards have to be claimed. Once a level brings one, a gift box turns up
 under the top-left banner ("Claim rewards"); it opens the overlord's scroll on
@@ -76,7 +81,34 @@ the camp until it's claimed. Claiming one, he says something about it (the
 bubble gum gets his relieved speech); his own rewards say, in his words, why
 he deserves them. Claims are kept in `progress.json`.
 
-The level 1 speech is written into his chat as he comes down (not his model
+Once claimed, a reward can be switched off (and back on) with its checkbox on
+the rewards page: it's stamped "Off" and the camp carries on as if it were
+never claimed (the overlord's crown comes off, the goblins stop that
+animation, the statue goes). Switched-off rewards are kept in `progress.json`
+too (`disabled`).
+
+### The hall of fame (`HallOfFame.ts`)
+
+Once claimed, a trophy rune in the bottom bar (also on the overlord's scroll,
+and "Visit the hall" on its reward) shows five awards, each to one thread's goblin with its stats:
+
+| Title | For |
+|---|---|
+| Old Ironbottom | Longest-running: first message to the last prompt or reply, either way |
+| The Golden Gullet | Most expensive: its tokens at list price, subagents included (Claude only; Cursor keeps no token counts on disk) |
+| Speedy Blinkwick | Shortest thread that got at least one reply |
+| Chatterfangs the Gabbler | Most back-and-forths (the human spoke, the agent answered) |
+| The Spider | Most workspaces touched (folders agents were started in), then most directories (working folders, and folders of every file read, written or searched) |
+
+It reads every transcript on disk: Claude Code's (only while Claude is on in
+Settings) and the Cursor CLI's (`~/.cursor/projects/*/agent-transcripts`,
+with times and titles from `~/.cursor/chats/*/*/meta.json`; Cursor chats
+without that record are left out of the awards that need times). The
+overlord's own threads don't count. Per-thread numbers are kept in
+`hall-of-fame.json` and only read again when a thread's files change; the
+awards are worked out again at most every five minutes.
+
+The level 1 and level 100 speeches are written into his chat as he comes down (not his model
 session; he's told about it with your next request). The level-up banner over
 the bottom bar says when there's something to claim. The renderer follows the
 level and claims in `src/progress/level.ts`.

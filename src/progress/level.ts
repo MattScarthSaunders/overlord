@@ -9,12 +9,20 @@ import { goblinClipUnlocks, isUnlocked, readyToClaim, type UnlockId } from '../.
  */
 export const currentLevel = ref(0);
 export const claimed = ref<string[]>([]);
+/** Claimed rewards switched off on the rewards page. */
+export const disabled = ref<string[]>([]);
 /** Rewards whose level is reached but that haven't been claimed. */
 export const rewardsReady = computed(() => readyToClaim(currentLevel.value, claimed.value));
 
 function take(status: ProgressStatus) {
     currentLevel.value = status.level;
     claimed.value = status.claimed ?? [];
+    disabled.value = status.disabled ?? [];
+}
+
+/** Switch a claimed reward off, or back on. */
+export async function setRewardEnabled(id: UnlockId, enabled: boolean) {
+    take(await window.agentController.progressSetEnabled(id, enabled));
 }
 
 /** Claim a reward (it's in use from then on). */
@@ -36,8 +44,9 @@ export function trackLevel() {
     void window.agentController.progressStatus().then(take);
 }
 
+/** Unlocked, claimed, and not switched off. */
 export function hasUnlocked(id: UnlockId): boolean {
-    return isUnlocked(id, currentLevel.value, claimed.value);
+    return isUnlocked(id, currentLevel.value, claimed.value) && !disabled.value.includes(id);
 }
 
 /** Whether a goblin may play this animation yet. */

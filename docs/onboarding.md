@@ -1,6 +1,6 @@
 # Onboarding: audit and design
 
-Status: sections 1–2 built (the overlord's greeting); section 3 still open. Test with `npm run dev:fresh` (see `docs/app-data.md`).
+Status: sections 1–2 built (the overlord's greeting); section 3 still open. Test in fresh mode: `"fresh": true` in `dev.json` (see `docs/dev-config.md`).
 
 ## 1. Audit: what a first-time user meets today
 

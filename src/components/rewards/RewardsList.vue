@@ -35,12 +35,17 @@
                 </div>
                 <RewardPreview :unlock="null" :claimed="false" />
             </li>
-            <li v-for="unlock in unlocks" :key="unlock.id" class="reward" :class="`is-${stateOf(unlock)}`">
+            <li
+                v-for="unlock in unlocks"
+                :key="unlock.id"
+                class="reward"
+                :class="[`is-${stateOf(unlock)}`, { 'is-off': disabled.includes(unlock.id) }]"
+            >
                 <div class="reward-text">
                     <div class="reward-head">
                         <span class="reward-level">Level {{ unlock.level }}</span>
                         <strong>{{ unlock.name }}</strong>
-                        <span class="reward-for">{{ unlock.for === 'overlord' ? 'for the overlord' : 'for the goblins' }}</span>
+                        <span class="reward-for">{{ `for the ${unlock.for === 'goblins' ? 'goblins' : unlock.for}` }}</span>
                     </div>
                     <span class="hint" :class="{ 'is-plea': unlock.for === 'overlord' }">{{ unlock.about }}</span>
                     <button
@@ -53,8 +58,31 @@
                         Claim
                     </button>
                     <span v-else-if="stateOf(unlock) === 'locked'" class="pill locked">{{ unlock.level - currentLevel }} to go</span>
+                    <div v-else class="reward-actions">
+                        <!-- Claimed: switch it off (and back on) whenever. -->
+                        <label class="toggle">
+                            <input
+                                type="checkbox"
+                                :checked="!disabled.includes(unlock.id)"
+                                :disabled="switching"
+                                @change="toggle(unlock, ($event.target as HTMLInputElement).checked)"
+                            />
+                            {{ disabled.includes(unlock.id) ? 'Off' : 'On' }}
+                        </label>
+                        <button
+                            v-if="unlock.id === 'hallOfFame' && !disabled.includes(unlock.id)"
+                            type="button"
+                            @click="emit('hall')"
+                        >
+                            Visit the hall
+                        </button>
+                    </div>
                 </div>
-                <RewardPreview :unlock="unlock" :claimed="stateOf(unlock) === 'claimed'" />
+                <RewardPreview
+                    :unlock="unlock"
+                    :claimed="stateOf(unlock) === 'claimed'"
+                    :off="stateOf(unlock) === 'claimed' && disabled.includes(unlock.id)"
+                />
             </li>
         </ul>
     </div>
@@ -63,12 +91,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { unlocks, type Unlock } from '../../../electron/progress/Unlocks.js';
-import { claimed, claimReward, currentLevel, rewardsReady } from '../../progress/level.js';
+import { claimed, claimReward, currentLevel, disabled, rewardsReady, setRewardEnabled } from '../../progress/level.js';
 import { inkMarkdown } from '../overlord/inkMarkdown.js';
 import RewardPreview from './RewardPreview.vue';
 
 // `said`: he's started saying something (shown above the list).
-const emit = defineEmits<{ speaking: [speaking: boolean]; said: [] }>();
+// `hall`: off to the hall of fame (once it's claimed).
+const emit = defineEmits<{ speaking: [speaking: boolean]; said: []; hall: [] }>();
 
 const claiming = ref(false);
 /** What he's saying about the last thing claimed, written out as he says it. */
@@ -91,6 +120,18 @@ async function claim(unlock: Unlock) {
         say(unlock.said);
     } finally {
         claiming.value = false;
+    }
+}
+
+const switching = ref(false);
+
+/** Switch a claimed reward off or on (the camp and the overlord follow at once). */
+async function toggle(unlock: Unlock, on: boolean) {
+    switching.value = true;
+    try {
+        await setRewardEnabled(unlock.id, on);
+    } finally {
+        switching.value = false;
     }
 }
 
@@ -209,6 +250,24 @@ onBeforeUnmount(stopSaying);
     flex: 1;
     color: #7a5634;
     font-size: 0.95rem;
+}
+
+.reward-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.reward-actions .toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+/* Switched off: dimmed like one still to come. */
+.reward.is-off .reward-text > :not(.reward-actions) {
+    opacity: 0.6;
 }
 
 .pill.locked {

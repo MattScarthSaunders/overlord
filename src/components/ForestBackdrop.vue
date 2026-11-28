@@ -21,6 +21,13 @@
             class="forest-layer is-ground"
             :style="layerStyle(layer1, 1)"
         />
+        <!-- The overlord's statue (level 100): on the open threads page, just behind the fire. -->
+        <div v-if="statueShown && hasUnlocked('statue')" class="camp-statue" :style="statueStyle">
+            <OverlordGoblin :scale="statueScale" :dress="statueDress" statue />
+            <div class="statue-plinth">
+                <span class="statue-plaque">Our Overlord</span>
+            </div>
+        </div>
         <template v-if="fireMode">
             <!-- Thread view: we've walked up to the workspace's campfire. -->
             <div class="fire-vignette" />
@@ -54,8 +61,12 @@ import {
     fireParallax,
     fireSheetFootRows,
     onBackdropFire,
+    onBackdropStatue,
 } from '../forest/backdropFire.js';
 import { onParallaxScroll } from '../forest/parallaxScroll.js';
+import { hasUnlocked } from '../progress/level.js';
+import OverlordGoblin from './overlord/OverlordGoblin.vue';
+import { statueDress } from './overlord/overlordArt.js';
 
 // Art rows from the stones up to the middle of a roaring fire (where the light comes from).
 const fireLightRows = 52;
@@ -67,6 +78,8 @@ const fireMode = ref<CampfireClipId | null>(null);
 const fireScale = ref(3);
 let unsubscribeScroll: (() => void) | null = null;
 let unsubscribeFire: (() => void) | null = null;
+let unsubscribeStatue: (() => void) | null = null;
+const statueShown = ref(false);
 let resizeObserver: ResizeObserver | null = null;
 let raf = 0;
 let lastTs = 0;
@@ -80,6 +93,9 @@ onMounted(() => {
     });
     unsubscribeFire = onBackdropFire((next) => {
         fireMode.value = next;
+    });
+    unsubscribeStatue = onBackdropStatue((shown) => {
+        statueShown.value = shown;
     });
     if (rootEl.value) {
         resizeObserver = new ResizeObserver(() => {
@@ -95,6 +111,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     unsubscribeScroll?.();
     unsubscribeFire?.();
+    unsubscribeStatue?.();
     resizeObserver?.disconnect();
     cancelAnimationFrame(raf);
 });
@@ -146,6 +163,17 @@ const fireStyle = computed(() => ({
     transform: `translateX(-50%) scale(${fireScale.value})`,
 }));
 
+// Well back behind the fire, at the far side of the clearing (the fire only
+// reaches the foot of its plinth), and a size bigger than the fire, so it
+// reads as a big statue further off rather than something in the flames.
+// Both follow the fire's scale, so they keep together as the window resizes.
+const statueScale = computed(() => fireScale.value + 1);
+const statueStyle = computed(() => ({
+    left: fireLeft.value,
+    bottom: `${fireBaseFromBottomPx + 34 * fireScale.value}px`,
+    '--statue-scale': statueScale.value,
+}));
+
 const lightStyle = computed(() => ({
     '--fire-x': fireLeft.value,
     '--fire-y': `calc(100% - ${fireBaseFromBottomPx + fireLightRows * fireScale.value}px)`,
@@ -166,6 +194,57 @@ function layerStyle(src: string, factor: number) {
     z-index: 0;
     pointer-events: none;
     overflow: hidden;
+}
+
+.camp-statue {
+    position: absolute;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* A touch dimmer than the fire's ring: it's further off. */
+    filter: brightness(0.88) drop-shadow(0 4px 0 rgba(0, 0, 0, 0.35));
+}
+
+/* Its shadow on the ground, so it stands rather than floats. */
+.camp-statue::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: calc(-6px * var(--statue-scale));
+    width: calc(90px * var(--statue-scale));
+    height: calc(10px * var(--statue-scale));
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0));
+    z-index: -1;
+}
+
+/* A plain stone block with a brass plaque, sized with the statue. */
+.statue-plinth {
+    width: calc(64px * var(--statue-scale));
+    height: calc(16px * var(--statue-scale));
+    margin-top: -2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid #262622;
+    background:
+        linear-gradient(#9b9b91 0 3px, transparent 3px),
+        repeating-linear-gradient(90deg, #7b7c74 0 30px, #5c5d57 30px 33px);
+    box-shadow: inset 0 -4px 0 #5c5d57;
+}
+
+.statue-plaque {
+    padding: 0 6px;
+    border: 2px solid #5a3a10;
+    background: #c48f2e;
+    color: #3a2410;
+    font-family: "VT323", "SF Mono", Menlo, monospace;
+    font-size: calc(0.45rem * var(--statue-scale));
+    line-height: 1.1;
+    text-transform: uppercase;
+    letter-spacing: 1px;
 }
 
 .forest-layer {

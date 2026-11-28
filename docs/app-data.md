@@ -2,7 +2,7 @@
 
 ## Where the app keeps things
 
-| What | Normal (`npm run dev`) | Fresh (`npm run dev:fresh`) |
+| What | Normal (`npm run dev`) | Fresh (`"fresh": true` in `dev.json`) |
 |---|---|---|
 | Settings, goblin personalities, closed threads, MCP tokens (`store.json`) | `~/.agent-controller/` | `~/.agent-controller-fresh/` |
 | The overlord: setup, instructions, chat | `~/.agent-controller/overlord/` | `~/.agent-controller-fresh/overlord/` |
@@ -22,12 +22,14 @@ and `~/.agent-controller/focus-request.json`, which that extension reads.
 
 ## Fresh mode
 
-`npm run dev:fresh` runs the app as a first-time user would have it:
+`npm run dev` with `"fresh": true` in `dev.json` (see `docs/dev-config.md`)
+runs the app as a first-time user would have it:
 
 - `~/.agent-controller-fresh` is deleted and recreated at the start of every
   fresh run, so there is only ever one fresh copy, however often you run it.
-- It can run alongside a normal `npm run dev` (other MCP and Vite ports, its
-  own build output), and doesn't touch the normal data.
+- It can run alongside a normal dev run (other MCP and Vite ports, its own
+  build output), and doesn't touch the normal data. `dev.json` is read when
+  `npm run dev` starts, so start one, change `fresh`, and start the other.
 - The window title says "(fresh)".
 - The local server doesn't start at launch in a new setup; if you turn it on in
   both at once, they'd want the same ports (7801-7803).

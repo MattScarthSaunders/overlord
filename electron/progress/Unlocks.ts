@@ -22,15 +22,21 @@ export type UnlockId =
     | 'cushion'
     | 'scarf'
     | 'cape'
-    | 'crown';
+    | 'crown'
+    | 'marshmallow'
+    | 'hallOfFame'
+    | 'pet'
+    | 'ropes'
+    | 'sceptre'
+    | 'statue';
 
 export type Unlock = {
     id: UnlockId;
     level: number;
-    /** Who it's for: the goblins, or the overlord himself. */
-    for: 'goblins' | 'overlord';
+    /** Who it's for: the goblins, the overlord himself, or the whole camp. */
+    for: 'goblins' | 'overlord' | 'camp';
     name: string;
-    /** For the goblins, what it does; for the overlord, why he deserves it (his words). */
+    /** For the goblins and the camp, what it does; for the overlord, why he deserves it (his words). */
     about: string;
     /** What the overlord says when it's claimed. */
     said: string;
@@ -88,9 +94,24 @@ export const unlocks: Unlock[] = [
         said: 'Ooh. Oooh, that\'s lovely. Thank you, boss.',
     },
     {
+        id: 'marshmallow', level: 16, for: 'goblins', name: 'Marshmallows',
+        about: 'Idle goblins toast marshmallows on sticks. Now and then one catches fire.',
+        said: 'Marshmallows! Don\'t hold them too close to the... ah. Never mind, they like them crispy.',
+    },
+    {
         id: 'scarf', level: 25, for: 'overlord', name: 'A scarf',
         about: 'It gets draughty up on this swing. A warm overlord is a wise overlord, and you want me wise.',
         said: 'Toasty! And it\'s got stripes.',
+    },
+    {
+        id: 'hallOfFame', level: 25, for: 'camp', name: 'The hall of fame',
+        about: 'A hall of fame for your most remarkable goblins: the longest haul, the biggest spender, the quickest job, the biggest chatterbox and the one that got everywhere.',
+        said: 'The clerks have been taking notes all along. Go on, have a look at who made the cut.',
+    },
+    {
+        id: 'pet', level: 40, for: 'overlord', name: 'A pet bat',
+        about: 'It\'s lonely at the top, boss. A little bat to hang about with would do wonders for morale. Mine, mostly.',
+        said: 'Everyone, meet Gerald. Gerald, don\'t bite anyone. Especially not the lads.',
     },
     {
         id: 'cape', level: 50, for: 'overlord', name: 'A cape',
@@ -98,9 +119,24 @@ export const unlocks: Unlock[] = [
         said: 'Watch this. Swoosh! Magnificent.',
     },
     {
+        id: 'ropes', level: 60, for: 'overlord', name: 'Golden ropes',
+        about: 'These old ropes are fraying, frankly. Gold-wrapped ones won\'t snap, and they\'ll look the part while they\'re not snapping.',
+        said: 'Ooh, tassels! Now that\'s a swing fit for an overlord.',
+    },
+    {
         id: 'crown', level: 75, for: 'overlord', name: 'A crown',
         about: 'So everyone knows who\'s in charge. It\'s mostly for them. Mostly.',
         said: 'It\'s a bit big. I\'ll grow into it.',
+    },
+    {
+        id: 'sceptre', level: 90, for: 'overlord', name: 'A sceptre',
+        about: 'How else am I supposed to point at things? With my finger? Like some sort of commoner?',
+        said: 'Behold! From now on I shall point at everything. Especially when I\'m showing you round.',
+    },
+    {
+        id: 'statue', level: 100, for: 'camp', name: 'The statue',
+        about: 'A statue of the overlord in all his finery, behind the fire where the goblins gather.',
+        said: 'Look at it. Look at it! They\'ve even got the crown right. I\'m welling up, boss. Don\'t look at me.',
     },
 ];
 
@@ -129,6 +165,7 @@ export const goblinClipUnlocks: Partial<Record<string, UnlockId>> = {
     chop: 'chop',
     anvil: 'anvil',
     weld: 'weld',
+    marshmallow: 'marshmallow',
 };
 
 /** The unlocks reached going from one level to another. */
@@ -142,6 +179,12 @@ export const levelSpeeches: Partial<Record<number, string>> = {
         'Oi! Did you see that? One of the lads only went and finished something. Start to end, done, proper job.',
         'That\'s your first task complete, boss, and that makes you **level 1**. Congratulations!',
         'Keep them busy and the camp gets better for it: new tricks for the lads, and maybe one or two nice things for me. When there\'s something to be had, a gift box turns up under the banner, top left. Open it and claim what you\'ve earned.',
+    ].join('\n\n'),
+    100: [
+        'Boss. Boss! Level 100. That\'s the top. There isn\'t any more.',
+        'When you found us, we were kicking rocks and chewing the last of the gum. Now look at the place. Fires roaring, the lads reading and welding and toasting marshmallows, and me up here in a crown. A crown!',
+        'Every job the lads did, you set them to it. So the lads had a whip-round, and there\'s something for the middle of the camp. Go and claim it.',
+        'Thank you, boss. It\'s been a privilege. Now, same again tomorrow?',
     ].join('\n\n'),
 };
 

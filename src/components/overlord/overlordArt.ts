@@ -23,3 +23,20 @@ export const ropeColors = {
     light: '#d8b47a',
     dark: '#a9834c',
 };
+
+/** His golden ropes (a level 60 reward): gold thread twisted the same way. */
+export const goldRopeColors = {
+    outline: '#5a3a10',
+    light: '#f2cf6b',
+    dark: '#c48f2e',
+};
+
+/** What the overlord can be dressed in (electron/progress/Unlocks.ts). */
+export const overlordItems = ['cushion', 'scarf', 'cape', 'crown', 'pet', 'ropes', 'sceptre'] as const;
+export type OverlordItem = typeof overlordItems[number];
+export type OverlordDress = Partial<Record<OverlordItem, boolean>>;
+
+/** The statue (level 100) is carved in all his finery; no bat, it's a statue. */
+export const statueDress: OverlordDress = Object.fromEntries(
+    overlordItems.map((item) => [item, item !== 'pet']),
+);

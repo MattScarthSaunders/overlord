@@ -518,6 +518,46 @@ def whistle_frames():
     return out
 
 
+# A marshmallow's flames, flickering between two shapes.
+MALLOW_FLAMES = [['.Y.', 'YRY', '.R.'], ['Y.Y', '.YR', '.R.']]
+
+
+def marshmallow_frames():
+    """Toasting a marshmallow on a stick held out in front, turning it golden.
+    Now and then it catches fire: a quick puff to blow it out, a wisp of smoke,
+    and it's charred. A fresh one goes on."""
+    hand = (39, 33)
+    steps = [   # (marshmallow, flame, puff, stick wiggle, duration)
+        ('k', None, False, 0, 450), ('k', None, False, 1, 450),
+        ('k', None, False, 0, 450), ('k', None, False, 1, 450),
+        ('m', None, False, 0, 450), ('m', None, False, 1, 380),
+        ('m', 0, False, 0, 130), ('R', 1, False, 0, 130),
+        ('R', 0, False, 0, 130), ('R', 1, False, 0, 130),
+        ('R', 0, True, 0, 160), ('A', None, True, 0, 220),
+        ('A', 'smoke', False, 0, 500), ('A', None, False, 0, 900),
+    ]
+    out = []
+    for mallow, flame, puff, wiggle, duration in steps:
+        f = Frame(duration)
+        f.body()
+        f.arm('back', 'hang')
+        tip = (46, 28 + wiggle)
+        f.path([hand, tip], 'b', 'held')                       # the stick
+        f.arm('front', hand)
+        x, y = tip
+        f.pts([(x + dx, y + dy) for dx in (0, 1, 2) for dy in (-2, -1, 0)], mallow, 'front')
+        if puff:
+            f.put(37, 30, 'p', 'body')                         # blowing it out
+            f.pts([(40, 29), (42, 28)], 'v', 'fx')
+        if flame == 'smoke':
+            f.pts([(x + 1, y - 4), (x + 2, y - 6), (x + 1, y - 8)], 'v', 'fx')
+        elif flame is not None:
+            f.sprite(MALLOW_FLAMES[flame], x + (flame % 2), y - 5, 'fx')
+            f.light(x + 1, y - 3, 6 if flame == 0 else 5, SPARK_LIGHT)
+        out.append(f)
+    return out
+
+
 def sit_frames():
     """Sat on the ground, legs out, tapping its toes."""
     poses = [
@@ -574,6 +614,7 @@ IDLE = [
     ('pockets', pockets_frames),
     ('whistle', whistle_frames),
     ('gum', gum_frames),
+    ('marshmallow', marshmallow_frames),
     ('sit', sit_frames),
     ('dance', dance_frames),
 ]

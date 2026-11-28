@@ -88,8 +88,15 @@ function workDuration() {
 const PASTIME_MIN_MS = 10000;
 const PASTIME_MAX_MS = 24000;
 
-function pickPastime(previous: GoblinIdleClipId | null): GoblinIdleClipId {
-    return pickUnlocked(goblinIdleClipIds, previous);
+// Pastimes that need the fire: only for a goblin sat at it (CampLife's
+// `is-by-fire`), never one standing in the row.
+const firePastimes: ReadonlySet<GoblinIdleClipId> = new Set(['marshmallow']);
+
+function pickPastime(previous: GoblinIdleClipId | null, byFire: boolean): GoblinIdleClipId {
+    return pickUnlocked(
+        byFire ? goblinIdleClipIds : goblinIdleClipIds.filter((id) => !firePastimes.has(id)),
+        previous,
+    );
 }
 
 function pastimeDuration() {
@@ -146,7 +153,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let lastTs = 0;
     let work: GoblinWorkClipId = pickWork(null);
     let workLeft = workDuration();
-    let pastime: GoblinIdleClipId = pickPastime(null);
+    let pastime: GoblinIdleClipId = pickPastime(null, false);
     let pastimeLeft = pastimeDuration();
     let motion: 'walk' | 'run' | null = null;
     let facing: 1 | -1 = 1;
@@ -219,8 +226,10 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         }
         if (activity === 'idle' && !motion && !needsWave) {
             pastimeLeft -= delta;
-            if (pastimeLeft <= 0) {
-                pastime = pickPastime(pastime);
+            const byFire = Boolean(root?.closest('.is-by-fire'));
+            // Left the fire (called back to the row): put the marshmallow away.
+            if (pastimeLeft <= 0 || (firePastimes.has(pastime) && !byFire)) {
+                pastime = pickPastime(pastime, byFire);
                 pastimeLeft = pastimeDuration();
                 syncClip();
                 return;

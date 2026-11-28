@@ -5,12 +5,13 @@
     -->
     <div class="reward-preview" :class="{ 'is-claimed': claimed }" aria-hidden="true">
         <div v-if="dress" class="preview-overlord" :style="overlordStyle">
-            <OverlordGoblin :scale="overlordScale" :dress="dress" :still="claimed" />
+            <OverlordGoblin :scale="overlordScale" :dress="dress" :still="claimed" :statue="unlock?.id === 'statue'" />
         </div>
+        <canvas v-else-if="unlock?.id === 'hallOfFame'" ref="trophyEl" class="preview-trophy" :width="16" :height="16" />
         <div v-else ref="spriteEl" class="preview-goblin">
             <span v-if="withBag" class="preview-bag" :style="bagStyle" />
         </div>
-        <span v-if="claimed" class="preview-stamp">Claimed</span>
+        <span v-if="claimed" class="preview-stamp" :class="{ 'is-off': off }">{{ off ? 'Off' : 'Claimed' }}</span>
     </div>
 </template>
 
@@ -21,11 +22,14 @@ import bagUrl from '../../assets/goblin-scout/sleeping-bag.png';
 import { goblinSheet, type GoblinClipId } from '../../assets/goblin-scout/GoblinSheet.js';
 import { loadGoblinTunics, pickGoblinTunic } from '../../assets/goblin-scout/GoblinTunics.js';
 import OverlordGoblin from '../overlord/OverlordGoblin.vue';
+import { statueDress, type OverlordDress } from '../overlord/overlordArt.js';
 
 const props = defineProps<{
     /** The reward; null for the basics the goblins start with. */
     unlock: Unlock | null;
     claimed: boolean;
+    /** Claimed but switched off: stamped "Off" instead. */
+    off?: boolean;
 }>();
 
 // What each goblin reward shows (the basics: kicking rocks about).
@@ -38,6 +42,7 @@ const clips: Record<string, GoblinClipId> = {
     anvil: 'anvil',
     weld: 'weld',
     sleepingBag: 'sleeping',
+    marshmallow: 'marshmallow',
 };
 
 // The window's size (px), and where each clip draws in its 64px frame (every
@@ -54,6 +59,7 @@ const extents: Partial<Record<GoblinClipId, [number, number, number, number]>> =
     anvil: [24.5, 20.5, 42, 40.5],
     weld: [23.5, 24.5, 39.5, 40.5],
     sleeping: [17.5, 23.5, 46.5, 40.5],
+    marshmallow: [25.5, 18.5, 50.5, 40.5],
 };
 const frameSize = 64;
 
@@ -64,12 +70,20 @@ const overlordFocus: Record<string, [number, number]> = {
     scarf: [40, 44],
     cape: [40, 64],
     cushion: [40, 54],
+    pet: [60, 18],
+    ropes: [40, 58],
+    sceptre: [60, 36],
+    statue: [40, 32],
 };
 
 const spriteEl = ref<HTMLElement | null>(null);
-const dress = computed(() => (props.unlock?.for === 'overlord'
-    ? { [props.unlock.id]: true } as Partial<Record<'cushion' | 'scarf' | 'cape' | 'crown', boolean>>
-    : null));
+const trophyEl = ref<HTMLCanvasElement | null>(null);
+const dress = computed<OverlordDress | null>(() => {
+    if (props.unlock?.id === 'statue') {
+        return statueDress;
+    }
+    return props.unlock?.for === 'overlord' ? { [props.unlock.id]: true } : null;
+});
 const clipId = computed<GoblinClipId>(() => clips[props.unlock?.id ?? ''] ?? 'pockets');
 const withBag = computed(() => props.unlock?.id === 'sleepingBag');
 
@@ -135,7 +149,43 @@ function sync() {
     }
 }
 
+// A little gold cup for the hall of fame.
+const trophy = [
+    '................',
+    '..oooooooooooo..',
+    'oooYYYYYYYYyyooo',
+    'oYooYYYYYYYyyoYo',
+    'oYooYYYYYYYyyoYo',
+    'oYo.oYYYYYyyo.Yo',
+    '.oYooYYYYYyyooo.',
+    '..oooYYYYyyoo...',
+    '.....ooYyyoo....',
+    '......oYyo......',
+    '......oYyo......',
+    '.....ooYyoo.....',
+    '....oYYYYyyo....',
+    '...ooooooooooo..',
+    '...owwwwwwwwwo..',
+    '...ooooooooooo..',
+];
+const trophyInks: Record<string, string> = { o: '#1d1a14', Y: '#f2cf6b', y: '#c48f2e', w: '#7a5030' };
+
+function drawTrophy() {
+    const ctx = trophyEl.value?.getContext('2d');
+    if (!ctx) {
+        return;
+    }
+    trophy.forEach((row, y) => [...row].forEach((cell, x) => {
+        const ink = trophyInks[cell];
+        if (ink) {
+            ctx.fillStyle = ink;
+            ctx.fillRect(x, y, 1, 1);
+        }
+    }));
+}
+
 onMounted(() => {
+    drawTrophy();
     const el = spriteEl.value;
     if (!el) {
         return;
@@ -194,6 +244,25 @@ onBeforeUnmount(() => {
     position: absolute;
 }
 
+.preview-trophy {
+    width: 64px;
+    height: 64px;
+    image-rendering: pixelated;
+    /* A slow gleam. */
+    animation: trophy-gleam 2.4s steps(1, end) infinite;
+}
+
+@keyframes trophy-gleam {
+    0%, 70%, 100% { filter: none; }
+    75% { filter: brightness(1.25) drop-shadow(0 0 4px rgba(242, 207, 107, 0.8)); }
+}
+
+.reward-preview.is-claimed .preview-trophy {
+    animation: none;
+    filter: grayscale(1) brightness(0.8);
+    opacity: 0.6;
+}
+
 /* Claimed: greyed out and still, with the stamp over the top. */
 .reward-preview.is-claimed .preview-goblin,
 .reward-preview.is-claimed .preview-overlord {
@@ -203,6 +272,11 @@ onBeforeUnmount(() => {
 
 .reward-preview.is-claimed {
     background: #3a3a36;
+}
+
+.preview-stamp.is-off {
+    border-color: #7a2a1e;
+    color: #7a2a1e;
 }
 
 .preview-stamp {

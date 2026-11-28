@@ -35,6 +35,32 @@ export function setBackdropFire(next: CampfireClipId | null) {
     }
 }
 
+/**
+ * The overlord's statue (level 100) stands behind the fire on the open
+ * threads page only: that scene turns this on while it's showing.
+ */
+type StatueListener = (shown: boolean) => void;
+const statueListeners = new Set<StatueListener>();
+let statueShown = false;
+
+export function setBackdropStatue(shown: boolean) {
+    if (shown === statueShown) {
+        return;
+    }
+    statueShown = shown;
+    for (const listener of statueListeners) {
+        listener(shown);
+    }
+}
+
+export function onBackdropStatue(listener: StatueListener) {
+    statueListeners.add(listener);
+    listener(statueShown);
+    return () => {
+        statueListeners.delete(listener);
+    };
+}
+
 export function onBackdropFire(listener: Listener) {
     listeners.add(listener);
     listener(mode);

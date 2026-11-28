@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { AgentProvider, AppSettings, ProgressEvent, ProgressProvider, ProgressStatus } from '../Api.js';
 import { emptyClaudeScan, scanClaudeUsage, type ClaudeScanState, type UsageRecord } from './ClaudeUsage.js';
 import { emptyCursorScan, readCursorUsage, type CursorScanState } from './CursorUsage.js';
-import { maxLevel, progressFor } from './Levels.js';
+import { levelCost, maxLevel, progressFor } from './Levels.js';
 import { unlocks } from './Unlocks.js';
 import { noTokens, xpFor, type TokenCounts } from './Pricing.js';
 
@@ -17,6 +17,13 @@ type ProgressFile = {
     xp: number;
     /** Rewards claimed (Unlocks.ts ids). Missing in files from before rewards. */
     claimed?: string[];
+    /**
+     * Rewards claimed while dev.json forced the level: kept apart, so trying
+     * rewards out at a pretend level leaves the real claims as they were.
+     */
+    devClaimed?: string[];
+    /** Claimed rewards switched off on the rewards page (still claimed; on again any time). */
+    disabled?: string[];
     providers: Record<AgentProvider, ProviderTotals>;
     /** XP by local day (YYYY-MM-DD), the last 90 days. */
     days: Record<string, number>;
@@ -34,7 +41,8 @@ const keepDays = 90;
  * first time the app runs with it, not from old transcripts. Level 1 comes
  * from the first finished task. See docs/progress.md.
  *
- * Kept in progress.json in the app's folder.
+ * Kept in progress.json in the app's folder. In dev, dev.json can force the
+ * level (`forcedLevel`): XP still counts, but the level stays put.
  */
 export class Progress {
     private state: ProgressFile;
@@ -49,6 +57,7 @@ export class Progress {
         home: string,
         private readonly settings: () => AppSettings,
         private readonly notify: (event: ProgressEvent) => void,
+        private readonly forcedLevel: number | null = null,
     ) {
         this.file = path.join(home, 'progress.json');
         this.state = this.load();
@@ -93,17 +102,36 @@ export class Progress {
     /** Claim a reward whose level has been reached; anything else is ignored. */
     claim(id: string): ProgressStatus {
         const unlock = unlocks.find((candidate) => candidate.id === id);
-        const claimed = this.state.claimed ?? [];
+        const claimed = this.claimed();
         if (unlock && this.level() >= unlock.level && !claimed.includes(id)) {
-            this.state.claimed = [...claimed, id];
+            if (this.forcedLevel !== null) {
+                this.state.devClaimed = [...claimed, id];
+            } else {
+                this.state.claimed = [...claimed, id];
+            }
             this.save();
             this.notify({ type: 'changed', status: this.status() });
         }
         return this.status();
     }
 
+    /** Switch a claimed reward off or back on. */
+    setEnabled(id: string, enabled: boolean): ProgressStatus {
+        const disabled = (this.state.disabled ?? []).filter((other) => other !== id);
+        if (!enabled && unlocks.some((unlock) => unlock.id === id)) {
+            disabled.push(id);
+        }
+        this.state.disabled = disabled;
+        this.save();
+        this.notify({ type: 'changed', status: this.status() });
+        return this.status();
+    }
+
     status(): ProgressStatus {
-        const { level, intoLevel, levelSize } = progressFor(this.state.xp, this.state.firstTaskAt !== null);
+        const forced = this.forcedLevel;
+        const { level, intoLevel, levelSize } = forced !== null
+            ? { level: forced, intoLevel: 0, levelSize: forced < maxLevel ? levelCost(forced + 1) : 0 }
+            : progressFor(this.state.xp, this.state.firstTaskAt !== null);
         const settings = this.settings();
         const countingClaude = settings.usageClaude && settings.claudeEnabled;
         const provider = (name: AgentProvider, counting: boolean, note: string | null): ProgressProvider => {
@@ -131,7 +159,9 @@ export class Progress {
             todayXp: Math.round(this.state.days[dayOf(Date.now())] ?? 0),
             startedAt: this.state.startedAt,
             firstTaskAt: this.state.firstTaskAt,
-            claimed: [...(this.state.claimed ?? [])],
+            claimed: [...this.claimed()],
+            disabled: [...(this.state.disabled ?? [])],
+            forcedLevel: forced,
             tracking: settings.usageClaude || settings.usageCursor,
             providers: [
                 provider(
@@ -219,7 +249,11 @@ export class Progress {
     }
 
     private level(): number {
-        return progressFor(this.state.xp, this.state.firstTaskAt !== null).level;
+        return this.forcedLevel ?? progressFor(this.state.xp, this.state.firstTaskAt !== null).level;
+    }
+
+    private claimed(): string[] {
+        return (this.forcedLevel !== null ? this.state.devClaimed : this.state.claimed) ?? [];
     }
 
     private announce(levelBefore: number) {

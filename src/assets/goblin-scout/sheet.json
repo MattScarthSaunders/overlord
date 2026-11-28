@@ -3129,10 +3129,304 @@
    },
    "duration": 1500
   },
-  "goblin_scout #sit 0.aseprite": {
+  "goblin_scout #marshmallow 0.aseprite": {
    "frame": {
     "x": 0,
     "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 450
+  },
+  "goblin_scout #marshmallow 1.aseprite": {
+   "frame": {
+    "x": 64,
+    "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 450
+  },
+  "goblin_scout #marshmallow 2.aseprite": {
+   "frame": {
+    "x": 128,
+    "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 450
+  },
+  "goblin_scout #marshmallow 3.aseprite": {
+   "frame": {
+    "x": 192,
+    "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 450
+  },
+  "goblin_scout #marshmallow 4.aseprite": {
+   "frame": {
+    "x": 256,
+    "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 450
+  },
+  "goblin_scout #marshmallow 5.aseprite": {
+   "frame": {
+    "x": 320,
+    "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 380
+  },
+  "goblin_scout #marshmallow 6.aseprite": {
+   "frame": {
+    "x": 384,
+    "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 130
+  },
+  "goblin_scout #marshmallow 7.aseprite": {
+   "frame": {
+    "x": 448,
+    "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 130
+  },
+  "goblin_scout #marshmallow 8.aseprite": {
+   "frame": {
+    "x": 512,
+    "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 130
+  },
+  "goblin_scout #marshmallow 9.aseprite": {
+   "frame": {
+    "x": 576,
+    "y": 1216,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 130
+  },
+  "goblin_scout #marshmallow 10.aseprite": {
+   "frame": {
+    "x": 0,
+    "y": 1280,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 160
+  },
+  "goblin_scout #marshmallow 11.aseprite": {
+   "frame": {
+    "x": 64,
+    "y": 1280,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 220
+  },
+  "goblin_scout #marshmallow 12.aseprite": {
+   "frame": {
+    "x": 128,
+    "y": 1280,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 500
+  },
+  "goblin_scout #marshmallow 13.aseprite": {
+   "frame": {
+    "x": 192,
+    "y": 1280,
+    "w": 64,
+    "h": 64
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 64,
+    "h": 64
+   },
+   "sourceSize": {
+    "w": 64,
+    "h": 64
+   },
+   "duration": 900
+  },
+  "goblin_scout #sit 0.aseprite": {
+   "frame": {
+    "x": 0,
+    "y": 1344,
     "w": 64,
     "h": 64
    },
@@ -3153,7 +3447,7 @@
   "goblin_scout #sit 1.aseprite": {
    "frame": {
     "x": 64,
-    "y": 1216,
+    "y": 1344,
     "w": 64,
     "h": 64
    },
@@ -3174,7 +3468,7 @@
   "goblin_scout #sit 2.aseprite": {
    "frame": {
     "x": 128,
-    "y": 1216,
+    "y": 1344,
     "w": 64,
     "h": 64
    },
@@ -3195,7 +3489,7 @@
   "goblin_scout #sit 3.aseprite": {
    "frame": {
     "x": 192,
-    "y": 1216,
+    "y": 1344,
     "w": 64,
     "h": 64
    },
@@ -3216,7 +3510,7 @@
   "goblin_scout #sit 4.aseprite": {
    "frame": {
     "x": 256,
-    "y": 1216,
+    "y": 1344,
     "w": 64,
     "h": 64
    },
@@ -3237,7 +3531,7 @@
   "goblin_scout #sit 5.aseprite": {
    "frame": {
     "x": 320,
-    "y": 1216,
+    "y": 1344,
     "w": 64,
     "h": 64
    },
@@ -3258,7 +3552,7 @@
   "goblin_scout #sit 6.aseprite": {
    "frame": {
     "x": 384,
-    "y": 1216,
+    "y": 1344,
     "w": 64,
     "h": 64
    },
@@ -3279,7 +3573,7 @@
   "goblin_scout #sit 7.aseprite": {
    "frame": {
     "x": 448,
-    "y": 1216,
+    "y": 1344,
     "w": 64,
     "h": 64
    },
@@ -3300,7 +3594,7 @@
   "goblin_scout #dance 0.aseprite": {
    "frame": {
     "x": 0,
-    "y": 1280,
+    "y": 1408,
     "w": 64,
     "h": 64
    },
@@ -3321,7 +3615,7 @@
   "goblin_scout #dance 1.aseprite": {
    "frame": {
     "x": 64,
-    "y": 1280,
+    "y": 1408,
     "w": 64,
     "h": 64
    },
@@ -3342,7 +3636,7 @@
   "goblin_scout #dance 2.aseprite": {
    "frame": {
     "x": 128,
-    "y": 1280,
+    "y": 1408,
     "w": 64,
     "h": 64
    },
@@ -3363,7 +3657,7 @@
   "goblin_scout #dance 3.aseprite": {
    "frame": {
     "x": 192,
-    "y": 1280,
+    "y": 1408,
     "w": 64,
     "h": 64
    },
@@ -3384,7 +3678,7 @@
   "goblin_scout #dance 4.aseprite": {
    "frame": {
     "x": 256,
-    "y": 1280,
+    "y": 1408,
     "w": 64,
     "h": 64
    },
@@ -3405,7 +3699,7 @@
   "goblin_scout #dance 5.aseprite": {
    "frame": {
     "x": 320,
-    "y": 1280,
+    "y": 1408,
     "w": 64,
     "h": 64
    },
@@ -3426,7 +3720,7 @@
   "goblin_scout #dance 6.aseprite": {
    "frame": {
     "x": 384,
-    "y": 1280,
+    "y": 1408,
     "w": 64,
     "h": 64
    },
@@ -3447,7 +3741,7 @@
   "goblin_scout #dance 7.aseprite": {
    "frame": {
     "x": 448,
-    "y": 1280,
+    "y": 1408,
     "w": 64,
     "h": 64
    },
@@ -3473,7 +3767,7 @@
   "format": "RGBA8888",
   "size": {
    "w": 640,
-   "h": 1344
+   "h": 1472
   },
   "scale": "1",
   "frameTags": [
@@ -3597,16 +3891,23 @@
     "color": "#000000ff"
    },
    {
-    "name": "sit",
+    "name": "marshmallow",
     "from": 150,
-    "to": 157,
+    "to": 163,
+    "direction": "forward",
+    "color": "#000000ff"
+   },
+   {
+    "name": "sit",
+    "from": 164,
+    "to": 171,
     "direction": "forward",
     "color": "#000000ff"
    },
    {
     "name": "dance",
-    "from": 158,
-    "to": 165,
+    "from": 172,
+    "to": 179,
     "direction": "forward",
     "color": "#000000ff"
    }

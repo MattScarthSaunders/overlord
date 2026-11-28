@@ -11,7 +11,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import OverlordGoblin from './OverlordGoblin.vue';
-import { overlordArt as art, ropeColors, swayKey, type SwayState } from './overlordArt.js';
+import { hasUnlocked } from '../../progress/level.js';
+import { overlordArt as art, goldRopeColors, ropeColors, swayKey, type SwayState } from './overlordArt.js';
 
 /**
  * The overlord on his rope swing. The ropes run up past the top of the window,
@@ -49,14 +50,15 @@ const frameStyle = computed(() => ({
 /** CSS rope continuing the painted one up to the pivot (same twist pattern). */
 function ropeStyle(left: number) {
     const s = props.scale;
+    const ink = hasUnlocked('ropes') ? goldRopeColors : ropeColors;
     return {
         left: `${left * s}px`,
         width: `${art.ropeWidth * s}px`,
-        borderLeft: `${s}px solid ${ropeColors.outline}`,
-        borderRight: `${s}px solid ${ropeColors.outline}`,
+        borderLeft: `${s}px solid ${ink.outline}`,
+        borderRight: `${s}px solid ${ink.outline}`,
         backgroundImage: [
-            `linear-gradient(${ropeColors.light} 0 ${2 * s}px, ${ropeColors.dark} ${2 * s}px ${3 * s}px)`,
-            `linear-gradient(${ropeColors.dark} 0 ${s}px, ${ropeColors.light} ${s}px ${3 * s}px)`,
+            `linear-gradient(${ink.light} 0 ${2 * s}px, ${ink.dark} ${2 * s}px ${3 * s}px)`,
+            `linear-gradient(${ink.dark} 0 ${s}px, ${ink.light} ${s}px ${3 * s}px)`,
         ].join(', '),
         backgroundSize: `${s}px ${3 * s}px, ${s}px ${3 * s}px`,
     };

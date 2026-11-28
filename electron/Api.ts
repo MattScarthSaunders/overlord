@@ -1,3 +1,7 @@
+import type { DevConfig } from './DevConfig.js';
+import type { HallOfFameResult } from './progress/HallOfFame.js';
+
+
 export type ThreadActivity = 'idle' | 'thinking' | 'active' | 'sleeping' | 'dead';
 
 export type ThreadCounts = {
@@ -298,6 +302,10 @@ export type ProgressStatus = {
     firstTaskAt: number | null;
     /** Rewards claimed so far (ids from electron/progress/Unlocks.ts). */
     claimed: string[];
+    /** Claimed rewards the user has switched off (not drawn until switched back on). */
+    disabled: string[];
+    /** The level set in dev.json (dev only), in place of the XP's; null normally. */
+    forcedLevel: number | null;
     /** Either usage tracker (the orbs in Settings) is on, so XP is being earned. */
     tracking: boolean;
     providers: ProgressProvider[];
@@ -530,6 +538,12 @@ export type AgentControllerApi = {
     progressTaskFinished: () => Promise<void>;
     /** Claim a reward whose level has been reached. */
     progressClaim: (id: string) => Promise<ProgressStatus>;
+    /** Switch a claimed reward off, or back on. */
+    progressSetEnabled: (id: string, enabled: boolean) => Promise<ProgressStatus>;
+    /** The hall of fame's awards (read from every transcript; a level 25 reward). */
+    hallOfFame: () => Promise<HallOfFameResult>;
+    /** dev.json's settings in `npm run dev` (docs/dev-config.md); empty otherwise. */
+    devConfig: () => Promise<DevConfig>;
     onProgressEvent: (listener: (event: ProgressEvent) => void) => () => void;
     setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
     openLoginItemsSettings: () => Promise<void>;

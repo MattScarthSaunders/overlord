@@ -44,7 +44,7 @@ import LoadingThrobber from '../components/LoadingThrobber.vue';
 import ThreadTerminal from '../components/ThreadTerminal.vue';
 import { rollAway } from '../components/scroll/scrollMotion.js';
 import { useLiveRefresh } from '../composables/useLiveRefresh.js';
-import { setBackdropFire } from '../forest/backdropFire.js';
+import { setBackdropFire, setBackdropStatue } from '../forest/backdropFire.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
 import { useDragScroll } from '../composables/useDragScroll.js';
 
@@ -72,6 +72,7 @@ let stage: CharacterStage | null = null;
 const live = useLiveRefresh(() => refresh(false));
 
 onMounted(async () => {
+    setBackdropStatue(true);
     try {
         await new Promise<void>((resolve) => {
             requestAnimationFrame(() => resolve());
@@ -100,6 +101,7 @@ onBeforeUnmount(() => {
     live.stop();
     setParallaxScroll(0);
     setBackdropFire(null);
+    setBackdropStatue(false);
     stage?.destroy();
 });
 

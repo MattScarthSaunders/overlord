@@ -8,7 +8,7 @@
                 data-fade
                 placement="inline"
                 title="The Overlord"
-                :subtitle="greeting ? 'A new master' : rewardsOpen ? 'Rewards' : setupOpen ? (configured ? 'Overlord settings' : 'Raise your overlord') : null"
+                :subtitle="greeting ? 'A new master' : rewardsOpen ? 'Rewards' : hallOpen ? 'The hall of fame' : setupOpen ? (configured ? 'Overlord settings' : 'Raise your overlord') : null"
                 @close="emit('close')"
             >
                 <template v-if="!greeting" #runes>
@@ -25,10 +25,16 @@
                         @click="toggleRewards"
                     />
                     <RuneButton
+                        v-if="hasUnlocked('hallOfFame')"
+                        icon="trophy"
+                        :label="hallOpen ? 'Back to the conversation' : 'The hall of fame'"
+                        @click="toggleHall"
+                    />
+                    <RuneButton
                         v-if="configured"
                         icon="cog"
                         :label="setupOpen ? 'Back to the conversation' : 'Overlord settings'"
-                        @click="setupOpen = !setupOpen; rewardsOpen = false"
+                        @click="setupOpen = !setupOpen; rewardsOpen = false; hallOpen = false"
                     />
                     <RuneButton
                         icon="folder"
@@ -53,7 +59,14 @@
                     @open-settings="emit('openSettings')"
                 />
 
-                <RewardsList v-else-if="rewardsOpen" @speaking="rewardsSpeaking = $event" @said="scrollRef?.scrollToTop()" />
+                <RewardsList
+                    v-else-if="rewardsOpen"
+                    @speaking="rewardsSpeaking = $event"
+                    @said="scrollRef?.scrollToTop()"
+                    @hall="toggleHall"
+                />
+
+                <HallOfFameList v-else-if="hallOpen" />
 
                 <OverlordSetupForm
                     v-else-if="setupOpen"
@@ -123,7 +136,8 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { rewardsReady } from '../../progress/level.js';
+import { hasUnlocked, rewardsReady } from '../../progress/level.js';
+import HallOfFameList from '../rewards/HallOfFameList.vue';
 import RewardsList from '../rewards/RewardsList.vue';
 import type { OverlordChatEntry, OverlordConfig, OverlordEvent } from '../../../electron/Api.js';
 import RuneButton from '../scroll/RuneButton.vue';
@@ -138,7 +152,9 @@ import { inkMarkdown } from './inkMarkdown.js';
 const props = withDefaults(defineProps<{
     /** Asks to show the rewards (the gift box, the gift rune): opens on them, and each new ask goes back to them. */
     rewards?: number;
-}>(), { rewards: 0 });
+    /** Asks to show the hall of fame (the trophy rune in the bottom bar), the same way. */
+    hall?: number;
+}>(), { rewards: 0, hall: 0 });
 const emit = defineEmits<{ close: []; openSettings: [] }>();
 
 const examples = [
@@ -160,15 +176,36 @@ const greeting = ref(false);
 const greetingSpeaking = ref(false);
 const rewardsOpen = ref(props.rewards > 0);
 const rewardsSpeaking = ref(false);
+const hallOpen = ref(props.hall > 0);
+
+function toggleHall() {
+    hallOpen.value = !hallOpen.value;
+    rewardsOpen.value = false;
+    setupOpen.value = false;
+    rewardsSpeaking.value = false;
+    void settleAtBottom();
+}
+
+watch(() => props.hall, (hall) => {
+    if (hall > 0) {
+        hallOpen.value = true;
+        rewardsOpen.value = false;
+        setupOpen.value = false;
+        void settleAtBottom();
+    }
+});
+
 watch(() => props.rewards, (rewards) => {
     if (rewards > 0) {
         rewardsOpen.value = true;
+        hallOpen.value = false;
         void settleAtBottom();
     }
 });
 
 function toggleRewards() {
     rewardsOpen.value = !rewardsOpen.value;
+    hallOpen.value = false;
     setupOpen.value = false;
     rewardsSpeaking.value = false;
     void settleAtBottom();
@@ -246,7 +283,7 @@ async function onEvent(event: OverlordEvent) {
     } else if (event.type === 'reset') {
         entries.value = [];
     }
-    if (follow && !rewardsOpen.value) {
+    if (follow && !rewardsOpen.value && !hallOpen.value) {
         await settleAtBottom();
     }
 }
@@ -254,7 +291,7 @@ async function onEvent(event: OverlordEvent) {
 /** To the newest message; on the rewards, to the top of the list instead. */
 async function settleAtBottom() {
     await nextTick();
-    if (rewardsOpen.value) {
+    if (rewardsOpen.value || hallOpen.value) {
         scrollRef.value?.scrollToTop();
     } else {
         scrollRef.value?.scrollToBottom();
