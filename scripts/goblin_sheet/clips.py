@@ -503,6 +503,32 @@ def sit_frames():
     return out
 
 
+# ------------------------------------------------------------------- dance
+def dance_frames():
+    """Round the fire (the loading screen): hopping foot to foot, both arms
+    flung about any old how. The app moves it round in a circle."""
+    # The near hand stays out to the side and below the eyes: thrown up any
+    # higher, the arm would cross its face.
+    steps = [   # (legs, hop up, head nod, far hand, near hand, near elbow)
+        ('hop_back', 0, 0, (25, 27), (40, 29), None),
+        ('hop_back', -2, 0, (26, 26), (40, 28), None),
+        ('stand', 0, 1, (25, 30), (40, 30), (38, 32)),
+        ('hop_front', -1, 0, (25, 28), (40, 27), None),
+        ('hop_front', 0, 0, (26, 26), (41, 29), None),
+        ('hop_front', -2, 0, (25, 29), (40, 28), None),
+        ('stand', 0, 1, (26, 26), (40, 31), None),
+        ('hop_back', -1, 0, (24, 29), (40, 27), None),
+    ]
+    out = []
+    for i, (legs, up, nod, far, near, elbow) in enumerate(steps):
+        f = Frame(120)
+        f.body(legs=legs, dy=up, head_dy=nod, blink=i == 5)
+        f.arm('back', (far[0], far[1] + up))
+        f.arm('front', (near[0], near[1] + up), elbow=elbow and (elbow[0], elbow[1] + up))
+        out.append(f)
+    return out
+
+
 WORK = [
     ('read', read_frames),
     ('think', think_frames),
@@ -517,4 +543,5 @@ IDLE = [
     ('pockets', pockets_frames),
     ('gum', gum_frames),
     ('sit', sit_frames),
+    ('dance', dance_frames),
 ]

@@ -47,6 +47,20 @@ SIT = [             # on the ground, legs out front, toes up
     'bbbbbbbbbbb',
     'bbbbbbbbbbbb',
 ]
+HOP_BACK = [        # on the front foot, back foot kicked up behind
+    '.bbbbbbbbb',
+    '.bbbbbbbbbb',
+    'bbbb....bbb',
+    'GG.......GG',
+    '..........G',
+]
+HOP_FRONT = [       # on the back foot, front foot kicked up in front
+    '.bbbbbbbbb',
+    '.bbbbbbbbbb',
+    '.bbbb....bbb',
+    '..GG......GG',
+    '..G.........',
+]
 SIT_TAP = [         # ... toes tapping
     '',
     '.......bbb..GG',
@@ -60,6 +74,8 @@ LEGS = {
     'crouch': (CROUCH, BODY_X, 37),
     'sit': (SIT, 28, 36),
     'sit_tap': (SIT_TAP, 28, 36),
+    'hop_back': (HOP_BACK, BODY_X, 35),
+    'hop_front': (HOP_FRONT, BODY_X, 35),
 }
 SINK = {'crouch': 2, 'sit': 3, 'sit_tap': 3}
 
@@ -130,10 +146,10 @@ class Frame:
         self.lights.append((x, y, radius, rgb))
 
     # ---- the goblin ----------------------------------------------------
-    def body(self, legs='stand', head_dy=0, head_dx=0, blink=False, twitch=False, eyes=None, dx=0):
+    def body(self, legs='stand', head_dy=0, head_dx=0, blink=False, twitch=False, eyes=None, dx=0, dy=0):
         """Head and tunic over a leg stance. head_dy/head_dx nod or lean the head;
-        dx steps the whole goblin (and its shoulders) sideways."""
-        self.sink = SINK.get(legs, 0)
+        dx/dy move the whole goblin (and its shoulders): a step, or a hop off the ground."""
+        self.sink = SINK.get(legs, 0) + dy
         self.dx = dx
         for ry, row in enumerate(BODY[:10]):
             head = ry < 6
@@ -148,7 +164,7 @@ class Frame:
                 y = BODY_Y + ry + self.sink + (head_dy if head else 0)
                 self.put(x, y, c, 'body')
         grid, lx, ly = LEGS[legs]
-        self.sprite(grid, lx + dx, ly, 'body')
+        self.sprite(grid, lx + dx, ly + dy, 'body')
         if twitch:
             # back ear flicks out
             hx, hy = BODY_X + dx + head_dx, BODY_Y + head_dy + self.sink

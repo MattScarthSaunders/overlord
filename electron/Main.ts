@@ -184,7 +184,8 @@ function createWindow() {
         maximizable: true,
         fullscreenable: true,
         title: 'Agent Controller',
-        backgroundColor: '#050806',
+        // Black, like the loading screen the page opens on.
+        backgroundColor: '#000000',
         webPreferences: {
             preload: path.join(__dirname, 'Preload.mjs'),
             contextIsolation: true,

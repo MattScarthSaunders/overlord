@@ -65,3 +65,11 @@ Opening a campfire walks up to it: the forest backdrop (`ForestBackdrop.vue`) dr
 - Drawn at a whole-number scale picked from the window height (2–4×, `backdropFireScale`), set back from the goblins' feet
 - Centred behind the goblin row and set back from their feet, with a parallax factor of 0.85 so it drifts a little as the row scrolls
 - The forest dims a little; roaring and small fires throw a flickering warm light across it; smoking and charcoal leave it dark and cold
+
+## Loading screen
+
+`src/loading/` — goblins dancing round a roaring fire on black, from the page's first paint until the workspace view has loaded.
+
+- `index.html` holds its styles inline (so the window is black from the start) and loads `boot.ts` before the app; `main.ts` mounts the app a frame later so the dance paints first
+- `LoadingScreen.ts` is plain DOM (no Vue): the large fire sheet at 2×, five goblins on the `dance` clip at 4× in different tunics, circling an ellipse round the stone ring — facing the way they're going, smaller and dimmer at the back, in front of the fire across the front
+- `WorkspaceScene` emits `ready` after its first load (or failure); `App.vue` calls `dismissLoadingScreen()`, which fades it out. It also gives up after 30s

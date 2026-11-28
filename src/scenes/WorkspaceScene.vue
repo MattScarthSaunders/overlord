@@ -51,6 +51,8 @@ import { useDragScroll } from '../composables/useDragScroll.js';
 
 const emit = defineEmits<{
     openWorkspace: [entity: CharacterEntity];
+    /** The first load is done (or failed): there's a scene to show. */
+    ready: [];
 }>();
 
 const scrollEl = ref<HTMLElement | null>(null);
@@ -136,7 +138,11 @@ onMounted(async () => {
     for (const type of ['pointermove', 'pointerover', 'pointerout'] as const) {
         window.addEventListener(type, trackPointer, true);
     }
-    await refresh();
+    try {
+        await refresh();
+    } finally {
+        emit('ready');
+    }
     live.start();
 });
 

@@ -20,6 +20,7 @@
                         v-if="view === 'workspaces'"
                         ref="workspaceScene"
                         @open-workspace="openWorkspace"
+                        @ready="dismissLoadingScreen"
                     />
                     <OpenThreadsScene
                         v-else-if="view === 'open'"
@@ -113,6 +114,7 @@ import { forestGroundRatio } from './forest/ForestGround.js';
 import OpenThreadsScene from './scenes/OpenThreadsScene.vue';
 import ThreadScene from './scenes/ThreadScene.vue';
 import WorkspaceScene from './scenes/WorkspaceScene.vue';
+import { dismissLoadingScreen } from './loading/LoadingScreen.js';
 
 const hasApi = typeof window !== 'undefined' && Boolean(window.agentController);
 const view = ref<'workspaces' | 'threads' | 'open'>('workspaces');
@@ -289,6 +291,7 @@ watch([view, activeWorkspace, terminalThreadId, settingsOpen, overlordOpen], rep
 
 onMounted(async () => {
     if (!hasApi) {
+        dismissLoadingScreen();
         return;
     }
     unsubscribers.push(window.agentController.onOverlordCommand((command) => {

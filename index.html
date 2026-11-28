@@ -4,9 +4,75 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Agent Controller</title>
+        <!-- Inline so the loading screen is black and in place from the very first paint. -->
+        <style>
+            html,
+            body {
+                margin: 0;
+                background: #000;
+            }
+
+            .loading-screen {
+                position: fixed;
+                inset: 0;
+                z-index: 10000;
+                overflow: hidden;
+                background: #000;
+                transition: opacity 450ms ease;
+            }
+
+            .loading-screen.is-leaving {
+                opacity: 0;
+                pointer-events: none;
+            }
+
+            .loading-stage {
+                position: absolute;
+                left: 50%;
+                top: 56%;
+                width: 0;
+                height: 0;
+            }
+
+            .loading-sprite {
+                position: absolute;
+                left: 0;
+                top: 0;
+                background-repeat: no-repeat;
+                image-rendering: pixelated;
+                image-rendering: crisp-edges;
+            }
+
+            .loading-glow {
+                position: absolute;
+                left: -340px;
+                top: -300px;
+                width: 680px;
+                height: 440px;
+                /* closest-side: fades out before the box's edges, so no seams */
+                background: radial-gradient(
+                    closest-side,
+                    rgba(255, 150, 64, 0.26),
+                    rgba(232, 96, 40, 0.08) 55%,
+                    rgba(0, 0, 0, 0) 100%
+                );
+                animation: loading-flicker 1.1s ease-in-out infinite alternate;
+            }
+
+            @keyframes loading-flicker {
+                from {
+                    opacity: 0.8;
+                }
+                to {
+                    opacity: 1;
+                }
+            }
+        </style>
     </head>
     <body>
+        <div id="loading-screen"></div>
         <div id="app"></div>
+        <script type="module" src="/src/loading/boot.ts"></script>
         <script type="module" src="/src/main.ts"></script>
     </body>
 </html>
