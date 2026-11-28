@@ -105,8 +105,6 @@ export const goblinSheet = {
         anvil: clipFromTag('anvil'),
         weld: clipFromTag('weld'),
         write: clipFromTag('write'),
-        // Round the fire on the loading screen.
-        dance: clipFromTag('dance'),
         // Getting about the camp (thread view).
         walk: clipFromTag('walk'),
         run: clipFromTag('run'),

@@ -150,8 +150,16 @@ export class ClaudeAdapter implements AgentAdapter {
             return [];
         }
         const threads: ThreadRecord[] = [];
-        for (const filePath of this.sessionFiles(entry.projectDir)) {
+        const files = this.sessionFiles(entry.projectDir);
+        const threadIds = new Set(files.map((filePath) => path.basename(filePath, '.jsonl')));
+        for (const filePath of files) {
             const threadId = path.basename(filePath, '.jsonl');
+            // Sent to the background (or otherwise carried on) as another session,
+            // which has the whole conversation: that one is the thread now.
+            const successor = this.continuedIn(filePath);
+            if (successor && successor !== threadId && threadIds.has(successor)) {
+                continue;
+            }
             const updatedAt = fs.statSync(filePath).mtimeMs;
             const activity = this.threadActivity(filePath, threadId, updatedAt);
             threads.push({
@@ -288,7 +296,12 @@ export class ClaudeAdapter implements AgentAdapter {
                     pid?: number;
                     sessionId?: string;
                     status?: string;
+                    /** Handed off to a background job (another session): no longer running this one. */
+                    parkedJobId?: string;
                 };
+                if (record.parkedJobId) {
+                    continue;
+                }
                 if (record.sessionId === threadId && record.pid && isPidAlive(record.pid)) {
                     records.push({ pid: record.pid, status: record.status });
                 }
@@ -765,6 +778,28 @@ export class ClaudeAdapter implements AgentAdapter {
         } catch {
             return null;
         }
+    }
+
+    /**
+     * The session this one carried on in, if it was handed off: Claude Code ends a
+     * session it sends to the background (or forks to continue) with a
+     * `continued-in` record naming the new session.
+     */
+    private continuedIn(sessionPath: string): string | null {
+        for (const line of this.readTailLines(sessionPath, 16 * 1024)) {
+            if (!line.includes('"continued-in"')) {
+                continue;
+            }
+            try {
+                const record = JSON.parse(line) as { type?: string; continuedInSessionId?: string };
+                if (record.type === 'continued-in' && record.continuedInSessionId) {
+                    return record.continuedInSessionId;
+                }
+            } catch {
+                continue;
+            }
+        }
+        return null;
     }
 
     private readTailLines(filePath: string, maxBytes: number): string[] {

@@ -186,15 +186,25 @@ function createWindow() {
         title: 'Agent Controller',
         // Black, like the loading screen the page opens on.
         backgroundColor: '#000000',
+        // Shown once the page has painted (the loading screen), so it never opens blank.
+        show: false,
         webPreferences: {
             preload: path.join(__dirname, 'Preload.mjs'),
             contextIsolation: true,
             nodeIntegration: false,
         },
     });
-    if (saved?.fullScreen) {
-        mainWindow.setFullScreen(true);
-    }
+    const reveal = () => {
+        if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+            mainWindow.show();
+            if (saved?.fullScreen) {
+                mainWindow.setFullScreen(true);
+            }
+        }
+    };
+    mainWindow.once('ready-to-show', reveal);
+    // If the page is slow to paint (or fails), show the window anyway.
+    setTimeout(reveal, 3000);
     // Zoom applies per page load, and follows every resize (full screen too).
     mainWindow.webContents.on('did-finish-load', fitZoom);
     mainWindow.on('resize', fitZoom);
@@ -508,6 +518,8 @@ app.whenReady().then(async () => {
         // Refresh the wiring (the port or token may have changed).
         overlordHarness.install();
     }
+    // The window first: its loading screen covers the rest of start-up.
+    createWindow();
     syncLiveWatcher();
     watchResyncTimer = setInterval(syncLiveWatcher, watchResyncMs);
     await mcpServer.start();
@@ -517,7 +529,6 @@ app.whenReady().then(async () => {
             console.warn('[hand] start on launch failed', result.error);
         }
     }
-    createWindow();
     // A screen rearranged or rescaled: refit the zoom.
     screen.on('display-metrics-changed', fitZoom);
     app.on('activate', () => {

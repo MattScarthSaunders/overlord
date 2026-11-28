@@ -4,75 +4,31 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Agent Controller</title>
-        <!-- Inline so the loading screen is black and in place from the very first paint. -->
         <style>
             html,
             body {
                 margin: 0;
                 background: #000;
             }
-
-            .loading-screen {
-                position: fixed;
-                inset: 0;
-                z-index: 10000;
-                overflow: hidden;
-                background: #000;
-                transition: opacity 450ms ease;
-            }
-
-            .loading-screen.is-leaving {
-                opacity: 0;
-                pointer-events: none;
-            }
-
-            .loading-stage {
-                position: absolute;
-                left: 50%;
-                top: 56%;
-                width: 0;
-                height: 0;
-            }
-
-            .loading-sprite {
-                position: absolute;
-                left: 0;
-                top: 0;
-                background-repeat: no-repeat;
-                image-rendering: pixelated;
-                image-rendering: crisp-edges;
-            }
-
-            .loading-glow {
-                position: absolute;
-                left: -340px;
-                top: -300px;
-                width: 680px;
-                height: 440px;
-                /* closest-side: fades out before the box's edges, so no seams */
-                background: radial-gradient(
-                    closest-side,
-                    rgba(255, 150, 64, 0.26),
-                    rgba(232, 96, 40, 0.08) 55%,
-                    rgba(0, 0, 0, 0) 100%
-                );
-                animation: loading-flicker 1.1s ease-in-out infinite alternate;
-            }
-
-            @keyframes loading-flicker {
-                from {
-                    opacity: 0.8;
-                }
-                to {
-                    opacity: 1;
-                }
-            }
         </style>
+        <!-- The loading screen is plain HTML + CSS so it's up the moment the page
+             arrives, before any of the app's code has loaded. Built by
+             scripts/build-loading-screen.py; the app fades it out when it's ready. -->
+        <link rel="stylesheet" href="/loading/loading.css" />
     </head>
     <body>
-        <div id="loading-screen"></div>
+        <div id="loading-screen" class="loading-screen" role="status" aria-label="Loading">
+            <div class="ls-stage">
+                <div class="ls-glow"></div>
+                <div class="ls-fire"></div>
+                <div class="ls-dancer ls-d0"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+                <div class="ls-dancer ls-d1"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+                <div class="ls-dancer ls-d2"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+                <div class="ls-dancer ls-d3"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+                <div class="ls-dancer ls-d4"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+            </div>
+        </div>
         <div id="app"></div>
-        <script type="module" src="/src/loading/boot.ts"></script>
         <script type="module" src="/src/main.ts"></script>
     </body>
 </html>
