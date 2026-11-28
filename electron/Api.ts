@@ -270,6 +270,41 @@ export type TerminalExitEvent = {
 
 export type AgentProvider = 'cursor' | 'claude';
 
+/** One provider's share of the XP (see docs/progress.md). */
+export type ProgressProvider = {
+    provider: AgentProvider;
+    xp: number;
+    /** What its tokens cost at list API prices (what the XP is). */
+    dollars: number;
+    tokens: { input: number; output: number; cacheWrite: number; cacheRead: number };
+    /** Whether its usage is being counted right now. */
+    counting: boolean;
+    /** Why not, or a problem reading it. */
+    note: string | null;
+};
+
+/** The XP bar: level 0-100 from the tokens burned since it started. */
+export type ProgressStatus = {
+    level: number;
+    maxLevel: number;
+    /** XP into the current level, and what the level takes (0 at the top). */
+    intoLevel: number;
+    levelSize: number;
+    xp: number;
+    todayXp: number;
+    /** When XP started counting (ms). */
+    startedAt: number;
+    /** When a thread first finished a task: level 1. */
+    firstTaskAt: number | null;
+    /** Either usage tracker (the orbs in Settings) is on, so XP is being earned. */
+    tracking: boolean;
+    providers: ProgressProvider[];
+};
+
+export type ProgressEvent =
+    | { type: 'changed'; status: ProgressStatus }
+    | { type: 'level-up'; level: number; status: ProgressStatus };
+
 /** One usage limit: how much of it is used, and when it starts afresh. */
 export type UsageMeter = {
     /** e.g. "Session", "Weekly", "Monthly". */
@@ -487,6 +522,10 @@ export type AgentControllerApi = {
     getOpenAtLogin: () => Promise<boolean>;
     /** Claude's and Cursor's usage limits, for the orbs in the bottom bar. */
     getUsageLimits: () => Promise<ProviderUsage[]>;
+    progressStatus: () => Promise<ProgressStatus>;
+    /** A thread finished a task (it went from working to idle). */
+    progressTaskFinished: () => Promise<void>;
+    onProgressEvent: (listener: (event: ProgressEvent) => void) => () => void;
     setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
     openLoginItemsSettings: () => Promise<void>;
     connectionsStatus: () => Promise<ConnectionsStatus>;

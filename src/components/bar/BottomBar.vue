@@ -48,6 +48,7 @@
                 <slot />
             </div>
         </div>
+        <XpBar @level-up="announceLevel" />
         <UsageOrb
             class="orb-right"
             name="Cursor"
@@ -64,6 +65,7 @@ import { appRevealed } from '../../loading/LoadingScreen.js';
 import { onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import type { AgentProvider, ProviderUsage } from '../../../electron/Api.js';
 import UsageOrb from './UsageOrb.vue';
+import XpBar from './XpBar.vue';
 import TitleBanner from '../scroll/TitleBanner.vue';
 import { scrollPixelScale } from '../scroll/scrollArt.js';
 import { drawStoneWall } from './stoneWall.js';
@@ -130,6 +132,16 @@ function showHint(event: Event) {
     window.clearTimeout(hideTimer);
     hint.value = label;
     hintShown.value = true;
+}
+
+/** A level gained: say so on the banner for a moment. */
+function announceLevel(level: number) {
+    window.clearTimeout(hideTimer);
+    hint.value = `Level ${level}!`;
+    hintShown.value = true;
+    hideTimer = window.setTimeout(() => {
+        hintShown.value = false;
+    }, 2600);
 }
 
 /** Left it: hide the banner, unless the next rune is straight after. */

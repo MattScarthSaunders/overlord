@@ -19,6 +19,7 @@ export function noteThreadActivity(
     lastActivity.set(threadId, activity);
     if (previous === 'active' && activity === 'idle') {
         pending.add(threadId);
+        reportTaskFinished();
     }
     if (activity !== 'idle') {
         pending.delete(threadId);
@@ -44,4 +45,15 @@ export function workspaceNeedsWave(workspaceId: string) {
         }
     }
     return false;
+}
+
+let taskReported = false;
+
+/** A thread finished a task: the first one ever is level 1 (the app only needs telling once a run). */
+function reportTaskFinished() {
+    if (taskReported || typeof window === 'undefined' || !window.agentController) {
+        return;
+    }
+    taskReported = true;
+    void window.agentController.progressTaskFinished();
 }

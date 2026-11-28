@@ -272,6 +272,38 @@ type CursorPeriodUsage = {
     };
 };
 
+/**
+ * POST to Cursor's dashboard service with the CLI's login (the same one the
+ * orb uses; only once the user has turned the Cursor orb on). Null when
+ * there's no usable login.
+ */
+export async function cursorDashboard(method: string, body: unknown): Promise<Response | null> {
+    if (process.platform !== 'darwin') {
+        return null;
+    }
+    if (!cursorLogin || (cursorLogin.expiresAt !== null && cursorLogin.expiresAt <= Date.now())) {
+        const fresh = await keychainItem('cursor-access-token').catch(() => null);
+        cursorLogin = fresh ? { token: fresh, expiresAt: jwtExpiry(fresh) } : null;
+    }
+    if (!cursorLogin || (cursorLogin.expiresAt !== null && cursorLogin.expiresAt <= Date.now())) {
+        return null;
+    }
+    const response = await fetch(`${cursorBackend}/aiserver.v1.DashboardService/${method}`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${cursorLogin.token}`,
+            'Content-Type': 'application/json',
+            'Connect-Protocol-Version': '1',
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(requestTimeoutMs),
+    });
+    if (response.status === 401 || response.status === 403) {
+        cursorLogin = null;
+    }
+    return response;
+}
+
 async function cursorUsage(): Promise<ProviderUsage> {
     if (process.platform !== 'darwin') {
         return unavailable('cursor', 'Cursor usage is only read on macOS for now', false);

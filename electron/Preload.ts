@@ -6,6 +6,7 @@ import type {
     ConnectionsEvent,
     OverlordCommand,
     OverlordEvent,
+    ProgressEvent,
     TerminalDataEvent,
     TerminalExitEvent,
 } from './Api.js';
@@ -103,6 +104,9 @@ const api: AgentControllerApi = {
     handOpenPath: (which) => ipcRenderer.invoke('handOpenPath', which),
     getOpenAtLogin: () => ipcRenderer.invoke('getOpenAtLogin'),
     getUsageLimits: () => ipcRenderer.invoke('getUsageLimits'),
+    progressStatus: () => ipcRenderer.invoke('progressStatus'),
+    progressTaskFinished: () => ipcRenderer.invoke('progressTaskFinished'),
+    onProgressEvent: (listener) => subscribe<ProgressEvent>('progressEvent', listener),
     setOpenAtLogin: (enabled) => ipcRenderer.invoke('setOpenAtLogin', enabled),
     openLoginItemsSettings: () => ipcRenderer.invoke('openLoginItemsSettings'),
     connectionsStatus: () => ipcRenderer.invoke('connectionsStatus'),

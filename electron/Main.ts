@@ -1,5 +1,5 @@
 // First: which set of app data this run uses (normal, or fresh for first-run testing).
-import { profile } from './Profile.js';
+import { appHome, profile } from './Profile.js';
 import { app, BrowserWindow, dialog, ipcMain, screen, shell, type OpenDialogOptions } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -28,6 +28,7 @@ import { ConnectionServer } from './connections/ConnectionServer.js';
 import { OverlordBridge } from './connections/OverlordBridge.js';
 import { TerminalManager } from './TerminalManager.js';
 import { usageLimits } from './usage/UsageLimits.js';
+import { Progress } from './progress/Progress.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mcpPort = Number(process.env.AGENT_CONTROLLER_MCP_PORT ?? 7810);
@@ -69,6 +70,12 @@ const connections = new ConnectionServer(
     service.connectionsStore(),
     bridge,
     (event) => mainWindow?.webContents.send('connectionsEvent', event),
+);
+// The XP bar: tokens burned, as levels.
+const progress = new Progress(
+    appHome,
+    () => service.getSettings(),
+    (event) => mainWindow?.webContents.send('progressEvent', event),
 );
 let overlordUi: OverlordUiState = {
     view: 'workspaces',
@@ -411,6 +418,7 @@ function registerIpc() {
     ipcMain.handle('saveSettings', (_event, settings: AppSettings) => {
         const saved = service.saveSettings(settings);
         syncLiveWatcher();
+        progress.refresh();
         return saved;
     });
     ipcMain.handle('listBrowsers', () => service.listBrowsers());
@@ -516,6 +524,8 @@ function registerIpc() {
         return shell.openPath(handServer.home);
     });
     ipcMain.handle('getUsageLimits', () => usageLimits(service.getSettings()));
+    ipcMain.handle('progressStatus', () => progress.status());
+    ipcMain.handle('progressTaskFinished', () => progress.taskFinished());
     ipcMain.handle('getOpenAtLogin', () => {
         return app.getLoginItemSettings().openAtLogin;
     });
@@ -579,6 +589,7 @@ app.whenReady().then(async () => {
     syncLiveWatcher();
     watchResyncTimer = setInterval(syncLiveWatcher, watchResyncMs);
     await mcpServer.start();
+    progress.start();
     if (service.connectionsStore().connections().enabled) {
         await connections.start().catch((caught: unknown) => {
             console.warn('[connections] start on launch failed:', caught instanceof Error ? caught.message : caught);
@@ -606,6 +617,7 @@ app.on('before-quit', () => {
     liveWatcher.stop();
     terminals.closeAll();
     overlord.stop();
+    progress.stop();
     void mcpServer.stop();
     void connections.stop();
     void handServer.stop();
