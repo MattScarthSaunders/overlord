@@ -42,11 +42,17 @@ export class OverlordAgent {
         this.push('action', text);
     }
 
-    async send(text: string): Promise<void> {
-        const prompt = text.trim();
-        if (!prompt) {
+    /**
+     * One request. `via`: the connected device it came from (shown with it in
+     * the chat); `context`: a note for him alone, e.g. that the reply will be
+     * spoken aloud.
+     */
+    async send(text: string, from: { via?: string; context?: string } = {}): Promise<void> {
+        const said = text.trim();
+        if (!said) {
             return;
         }
+        const prompt = from.context ? `${from.context}\n\n${said}` : said;
         if (this.busy) {
             throw new Error('The overlord is still busy with your last request.');
         }
@@ -55,7 +61,7 @@ export class OverlordAgent {
             throw new Error('Choose a provider for the overlord first.');
         }
         this.harness.install();
-        this.push('user', prompt);
+        this.push('user', said, from.via);
         this.speaking = null;
         this.stopped = false;
         this.emit({ type: 'busy', busy: true });
@@ -110,6 +116,7 @@ export class OverlordAgent {
         let stderr = '';
         let reportedError = false;
         let saidSomething = false;
+        let sessionMissing = false;
         child.stdout.setEncoding('utf8');
         child.stdout.on('data', (chunk: string) => {
             buffered += chunk;
@@ -131,6 +138,7 @@ export class OverlordAgent {
                     ? this.onClaudeEvent(event)
                     : this.onCursorEvent(event);
                 saidSomething ||= outcome === 'text';
+                sessionMissing ||= outcome === 'no-session';
                 if (outcome === 'error') {
                     reportedError = true;
                 }
@@ -149,6 +157,12 @@ export class OverlordAgent {
                 if (this.stopped) {
                     this.push('error', 'Stopped.');
                     resolve(true);
+                    return;
+                }
+                if (sessionMissing && !isRetry) {
+                    // Resumed a session that was never saved (e.g. its first
+                    // run was stopped before it got going): start fresh.
+                    resolve(false);
                     return;
                 }
                 if (code === 0 || reportedError || saidSomething) {
@@ -239,7 +253,7 @@ export class OverlordAgent {
         };
     }
 
-    private onClaudeEvent(event: Record<string, unknown>): 'text' | 'error' | null {
+    private onClaudeEvent(event: Record<string, unknown>): 'text' | 'error' | 'no-session' | null {
         const type = event.type;
         if (type === 'system' && event.subtype === 'init' && typeof event.session_id === 'string') {
             this.harness.setSessionId(event.session_id);
@@ -265,6 +279,10 @@ export class OverlordAgent {
             return null;
         }
         if (type === 'result' && event.is_error) {
+            if (event.subtype === 'error_during_execution' && event.num_turns === 0 && this.harness.sessionId()) {
+                // "No conversation found with session ID": the resumed session doesn't exist.
+                return 'no-session';
+            }
             const message = typeof event.result === 'string' && event.result
                 ? event.result
                 : String(event.subtype ?? 'error');
@@ -336,8 +354,8 @@ export class OverlordAgent {
         this.emit({ type: 'append', id: this.speaking.id, text });
     }
 
-    private push(role: OverlordChatEntry['role'], text: string): OverlordChatEntry {
-        const entry: OverlordChatEntry = { id: randomUUID(), role, text, at: Date.now() };
+    private push(role: OverlordChatEntry['role'], text: string, via?: string): OverlordChatEntry {
+        const entry: OverlordChatEntry = { id: randomUUID(), role, text, at: Date.now(), ...(via ? { via } : {}) };
         this.entries.push(entry);
         if (this.entries.length > maxEntries) {
             this.entries.splice(0, this.entries.length - maxEntries);

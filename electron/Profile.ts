@@ -37,6 +37,9 @@ if (profile === 'fresh') {
     // server's home, inside it too.
     app.setPath('userData', path.join(appHome, 'electron'));
     process.env.HAND_HOME ??= path.join(appHome, 'hand');
-    // Clear of a normal run's MCP server (7810).
+    // Clear of a normal run's MCP server (7810) and connection server (7801),
+    // and not announced on the network, so devices stay with the normal app.
     process.env.AGENT_CONTROLLER_MCP_PORT ??= '7820';
+    process.env.AGENT_CONTROLLER_CONNECT_PORT ??= '7821';
+    process.env.AGENT_CONTROLLER_MDNS ??= '0';
 }

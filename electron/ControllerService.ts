@@ -26,6 +26,7 @@ import type { WatchTarget } from './LiveWatcher.js';
 import type { TerminalLaunch } from './TerminalManager.js';
 import { nameFromSeed } from './personality/names.js';
 import { PersonalityStore } from './personality/PersonalityStore.js';
+import type { ConnectionsStore } from './connections/ConnectionServer.js';
 
 export class ControllerService {
 
@@ -479,6 +480,11 @@ export class ControllerService {
 
     getSettings(): AppSettings {
         return this.store.getSettings();
+    }
+
+    /** The connection server's devices and settings (it reads and writes them itself). */
+    connectionsStore(): ConnectionsStore {
+        return this.store;
     }
 
     /** The first-run setup version finished (or skipped), or null for none yet. */

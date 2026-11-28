@@ -52,6 +52,14 @@
                 />
             </Transition>
             <Transition :css="false" @leave="rollAway">
+                <PairRequestPanel
+                    v-if="pairRequest"
+                    :key="pairRequest.id"
+                    :request="pairRequest"
+                    @close="pairRequest = null"
+                />
+            </Transition>
+            <Transition :css="false" @leave="rollAway">
                 <SettingsPanel
                     v-if="settingsOpen"
                     @close="settingsOpen = false"
@@ -142,6 +150,8 @@ import PennantBanner from './components/scroll/PennantBanner.vue';
 import RuneButton from './components/scroll/RuneButton.vue';
 import { rollAway } from './components/scroll/scrollMotion.js';
 import SettingsPanel from './components/SettingsPanel.vue';
+import PairRequestPanel from './components/PairRequestPanel.vue';
+import type { PairRequest } from '../electron/Api.js';
 import { forestGroundRatio } from './forest/ForestGround.js';
 import OpenThreadsScene from './scenes/OpenThreadsScene.vue';
 import ThreadScene from './scenes/ThreadScene.vue';
@@ -152,6 +162,8 @@ const hasApi = typeof window !== 'undefined' && Boolean(window.agentController);
 // Every open thread is the most useful view, so the app opens on it.
 const view = ref<'workspaces' | 'threads' | 'open'>('open');
 const settingsOpen = ref(false);
+/** A device asking to connect to the overlord (from the connection server). */
+const pairRequest = ref<PairRequest | null>(null);
 const createOpen = ref(false);
 // A thread to open in the terminal panel as soon as its workspace view mounts.
 const initialThreadId = ref<string | null>(null);
@@ -359,6 +371,18 @@ onMounted(async () => {
         void onOverlordCommand(command);
     }));
     unsubscribers.push(window.agentController.onOverlordEvent(onOverlordEvent));
+    unsubscribers.push(window.agentController.onConnectionsEvent((event) => {
+        if (event.type === 'pair-request') {
+            pairRequest.value = event.request;
+        } else if (pairRequest.value) {
+            // Decided elsewhere (Settings, or it timed out): drop the prompt.
+            void window.agentController.connectionsStatus().then((status) => {
+                if (!status.pending.some((request) => request.id === pairRequest.value?.id)) {
+                    pairRequest.value = null;
+                }
+            });
+        }
+    }));
     reportUi();
     const [history, onboarding] = await Promise.all([
         window.agentController.overlordHistory(),

@@ -135,7 +135,7 @@
                 <h4>Everything else</h4>
                 <p class="hint">
                     Where your Claude and Cursor history lives, access tokens for other
-                    MCP clients, and the Igor local server are all in Settings.
+                    MCP clients, and connecting other devices (a phone, a desk gadget, a script) are all in Settings.
                 </p>
                 <div class="row">
                     <button type="button" @click="emit('openSettings')">Open Settings</button>
@@ -314,13 +314,12 @@ onMounted(async () => {
     await speech(async () => {
         await say('Ah. **At last.** A new master!');
         await say(
-            'I\'ve been dangling here for ages, waiting for someone to come along and take charge '
-            + 'of all this chaos. Goblins everywhere, threads in a tangle, and nobody in charge. '
-            + 'It\'s a disgrace. A disgrace, I tell you.',
+            'You have no idea how bored we\'ve all been. Nothing to do, nobody to boss us about. '
+            + 'We\'re kicking rocks and chewing gum, and we\'re almost out of gum!',
         );
         await say(
-            'Never mind. I\'ve already sent the goblins sniffing round your machine to see if '
-            + 'we\'ve got everything we need to get started.',
+            'Never mind. I\'ve already sent the boys to go and have a poke around your machine to '
+            + 'see if we\'ve got everything we need to get started.',
         );
     });
 });
@@ -468,7 +467,7 @@ async function raise() {
             stage.value = 'raised';
             await say(
                 'I am **raised**! Splendid. The camp is yours now, master. Well, ours. Mostly mine. '
-                + 'Pull my rope whenever you want something done, and I\'ll get the goblins on it.',
+                + 'Pull my rope whenever you want something done, and I\'ll get the lads on it.',
             );
             await say(
                 'That\'s all we need. There are a few optional extras, if you\'re the fussy sort.',

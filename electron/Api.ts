@@ -95,6 +95,59 @@ export type WorkspaceHoverSummary = {
     threads: HoverThreadLine[];
 };
 
+/** A device paired with the connection server (the overlord's bridge). */
+export type ConnectionDevice = {
+    id: string;
+    name: string;
+    kind: string;
+    online: boolean;
+    createdAt: number;
+    lastSeenAt: number | null;
+};
+
+/** A device asking to connect; it shows `code` if it has a screen. */
+export type PairRequest = {
+    id: string;
+    name: string;
+    kind: string;
+    code: string;
+    address: string;
+    at: number;
+};
+
+/** How devices find the connection server, and which it lets in. */
+export type ConnectionsSettings = {
+    /** Announced on the network as <name>.local. */
+    name: string;
+    port: number;
+    /** Devices on this network, or only programs on this computer. */
+    reach: 'network' | 'local';
+    /** Announce it on the network (Bonjour), so devices can find it by name. */
+    announce: boolean;
+    /** A new device asking to connect: ask the user, or turn it away. */
+    newDevices: 'ask' | 'closed';
+};
+
+export type ConnectionsStatus = {
+    enabled: boolean;
+    running: boolean;
+    settings: ConnectionsSettings;
+    /** Settings this run can't change (set for development, e.g. fresh mode's port). */
+    fixed: Array<keyof ConnectionsSettings>;
+    /** Why it isn't running, when it should be (e.g. the port is taken). */
+    error: string | null;
+    /** Where devices connect (by name first, then by address). */
+    addresses: { connect: string[]; http: string[] };
+    /** Speech is set up (a key is saved). */
+    voice: boolean;
+    devices: ConnectionDevice[];
+    pending: PairRequest[];
+};
+
+export type ConnectionsEvent =
+    | { type: 'pair-request'; request: PairRequest }
+    | { type: 'changed' };
+
 /** What first-run setup found on this machine. */
 export type SetupCheck = {
     claude: { installed: boolean; loggedIn: boolean };
@@ -282,6 +335,8 @@ export type OverlordChatEntry = {
     role: 'user' | 'overlord' | 'action' | 'error';
     text: string;
     at: number;
+    /** A user message sent from a connected device (its name). */
+    via?: string;
 };
 
 export type OverlordEvent =
@@ -434,6 +489,19 @@ export type AgentControllerApi = {
     getUsageLimits: () => Promise<ProviderUsage[]>;
     setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
     openLoginItemsSettings: () => Promise<void>;
+    connectionsStatus: () => Promise<ConnectionsStatus>;
+    /** Turn the connection server on or off (and remember it for next launch). */
+    connectionsSetEnabled: (enabled: boolean) => Promise<ConnectionsStatus>;
+    /** OpenAI key for device speech; null clears it. */
+    connectionsSetVoiceKey: (key: string | null) => Promise<ConnectionsStatus>;
+    /** Change how devices find it and which it lets in (restarts it if running). */
+    connectionsConfigure: (settings: Partial<ConnectionsSettings>) => Promise<ConnectionsStatus>;
+    connectionsApprove: (requestId: string) => Promise<void>;
+    connectionsDeny: (requestId: string) => Promise<void>;
+    /** A key for a script or integration. The key is only ever returned here. */
+    connectionsCreateKey: (name: string) => Promise<{ device: ConnectionDevice; key: string }>;
+    connectionsRemoveDevice: (deviceId: string) => Promise<void>;
+    onConnectionsEvent: (listener: (event: ConnectionsEvent) => void) => () => void;
     /** Whether the overlord's first-run greeting still needs to happen. */
     onboardingPending: () => Promise<boolean>;
     checkSetup: () => Promise<SetupCheck>;

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+    ConnectionsSettings,
     AppSettings,
     ChatMessage,
     McpAccessToken,
@@ -23,6 +24,39 @@ type StoreFile = {
      * skipped. A store from before onboarding existed counts as done.
      */
     onboarding: { completedVersion: number | null };
+    /** The connection server: devices that bridge to the overlord. */
+    connections: ConnectionsFile;
+};
+
+export type PairedDevice = {
+    id: string;
+    name: string;
+    /** What it is, as the device said (e.g. "puck", "phone", "script"). */
+    kind: string;
+    /** sha256 of its key, hex. The key itself is only ever on the device. */
+    keyHash: string | null;
+    /** Its firmware id, for devices on the original device protocol (known by it, not a key). */
+    firmwareId: string | null;
+    createdAt: number;
+    lastSeenAt: number | null;
+};
+
+export type ConnectionsFile = ConnectionsSettings & {
+    /** Start the server when the app starts. */
+    enabled: boolean;
+    /** OpenAI key for speech (voice in and out). */
+    voiceApiKey: string | null;
+    devices: PairedDevice[];
+    /** An earlier setup's devices and speech key have been carried over (once). */
+    migrated: boolean;
+};
+
+export const defaultConnectionsSettings: ConnectionsSettings = {
+    name: 'agent-controller',
+    port: 7801,
+    reach: 'network',
+    announce: true,
+    newDevices: 'ask',
 };
 
 export class PersonalityStore {
@@ -76,6 +110,17 @@ export class PersonalityStore {
         store.settings = settings;
         this.write(store);
         return store.settings;
+    }
+
+    connections(): ConnectionsFile {
+        return this.read().connections;
+    }
+
+    updateConnections(change: (connections: ConnectionsFile) => void): ConnectionsFile {
+        const store = this.read();
+        change(store.connections);
+        this.write(store);
+        return store.connections;
     }
 
     onboardingVersion(): number | null {
@@ -189,6 +234,15 @@ export class PersonalityStore {
             continuations: parsed.continuations ?? {},
             // Written by an app from before onboarding: already set up.
             onboarding: parsed.onboarding ?? { completedVersion: 1 },
+            connections: {
+                ...defaultConnectionsSettings,
+                ...parsed.connections,
+                // Before this existed, "start the local server at launch" meant the same.
+                enabled: parsed.connections?.enabled ?? parsed.settings?.handStartOnLaunch === true,
+                voiceApiKey: parsed.connections?.voiceApiKey ?? null,
+                devices: parsed.connections?.devices ?? [],
+                migrated: parsed.connections?.migrated ?? false,
+            },
         };
     }
 
@@ -218,6 +272,13 @@ export class PersonalityStore {
             mcpTokens: [],
             continuations: {},
             onboarding: { completedVersion: null },
+            connections: {
+                ...defaultConnectionsSettings,
+                enabled: false,
+                voiceApiKey: null,
+                devices: [],
+                migrated: false,
+            },
         };
     }
 

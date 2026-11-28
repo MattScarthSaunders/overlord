@@ -76,6 +76,7 @@
                             <!-- eslint-disable-next-line vue/no-v-html -- text is escaped first -->
                             <span v-if="entry.role === 'overlord'" v-html="inkMarkdown(entry.text)" />
                             <span v-else>{{ entry.text }}</span>
+                            <span v-if="entry.via" class="via">via {{ entry.via }}</span>
                         </li>
                         <li v-if="busy && !speaking" class="entry is-thinking">
                             Thinking{{ '.'.repeat(dots) }}
@@ -369,6 +370,14 @@ function openLink(event: MouseEvent) {
 
 .entry > span:not(.mark) {
     white-space: pre-wrap;
+}
+
+.entry .via {
+    display: block;
+    margin-top: 3px;
+    font-size: 1rem;
+    color: #7a5a36;
+    text-align: right;
 }
 
 .entry.is-user {

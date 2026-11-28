@@ -11,11 +11,11 @@
         </template>
 
         <nav class="tabs">
-            <button type="button" :class="{ 'is-primary': tab === 'app' }" @click="openAppTab">
+            <button type="button" :class="{ 'is-primary': tab === 'app' }" @click="tab = 'app'">
                 App
             </button>
-            <button type="button" :class="{ 'is-primary': tab === 'hand' }" @click="openHandTab">
-                Local server
+            <button type="button" :class="{ 'is-primary': tab === 'connections' }" @click="tab = 'connections'">
+                Connections
             </button>
             <button type="button" :class="{ 'is-primary': tab === 'overlord' }" @click="tab = 'overlord'">
                 Overlord
@@ -68,6 +68,14 @@
                 Claude sessions are read from ~/.claude/projects (or CLAUDE_CONFIG_DIR).
                 Save with the gold rune beside the scroll.
             </p>
+
+            <label class="toggle">
+                <input v-model="openAtLogin" type="checkbox" @change="saveOpenAtLogin" />
+                Open Agent Controller at login
+            </label>
+            <div class="row">
+                <button type="button" @click="openLoginItems">Open Login Items in System Settings</button>
+            </div>
 
             <h3>Usage orbs</h3>
             <p class="hint">
@@ -134,186 +142,7 @@
             </div>
         </template>
 
-        <template v-else>
-            <div class="row between">
-                <h3 class="grow">Igor local server</h3>
-                <span class="pill" :class="handStatus?.running ? 'ok' : 'down'">
-                    {{ handStatus?.running ? 'Running' : 'Stopped' }}
-                </span>
-            </div>
-            <label class="toggle">
-                <input v-model="openAtLogin" type="checkbox" @change="saveOpenAtLogin" />
-                Open Agent Controller at login
-            </label>
-            <label class="toggle">
-                <input v-model="handStartOnLaunch" type="checkbox" @change="saveHandLaunch" />
-                Start local server when app launches
-            </label>
-            <div class="row">
-                <button type="button" @click="openLoginItems">Open Login Items in System Settings</button>
-            </div>
-            <p class="hint">
-                {{
-                    handStatus?.running
-                        ? `Listening for pucks at ${handStatus.deviceGateway}`
-                        : 'Server is stopped. Start it to accept puck connections.'
-                }}
-            </p>
-
-            <section v-if="handStatus?.needsOpenAi" class="card">
-                <h4>Add your OpenAI key</h4>
-                <p class="hint">Needed for speech and chat on the puck. Stored in ~/.hand/.env.</p>
-                <input v-model="firstOpenAi" type="password" autocomplete="off" placeholder="sk-…" />
-                <div class="row">
-                    <button type="button" class="is-primary" :disabled="handBusy" @click="saveFirstKey">
-                        Save and continue
-                    </button>
-                </div>
-                <p class="msg" :class="firstMsgKind">{{ firstMsg }}</p>
-            </section>
-
-            <section class="card">
-                <div class="row between">
-                    <h4 class="grow">Server</h4>
-                    <RuneButton icon="play" size="small" label="Start server" :disabled="handBusy" @click="startHand" />
-                    <RuneButton icon="stop" size="small" label="Stop server" :disabled="handBusy" @click="stopHand" />
-                    <RuneButton
-                        icon="restart"
-                        size="small"
-                        tone="gold"
-                        label="Restart server"
-                        :disabled="handBusy"
-                        @click="restartHand"
-                    />
-                </div>
-                <dl v-if="handStatus" class="facts">
-                    <dt>Gateway</dt>
-                    <dd>{{ handStatus.gateway }}</dd>
-                    <dt>Puck URL</dt>
-                    <dd>{{ handStatus.deviceGateway }}</dd>
-                    <dt>LAN</dt>
-                    <dd>{{ handStatus.lanIps.length ? handStatus.lanIps.join(', ') : '—' }}</dd>
-                    <dt>Home</dt>
-                    <dd>{{ handStatus.home }}</dd>
-                </dl>
-                <div class="row wrap">
-                    <button type="button" @click="openHandPath('log')">Open logs</button>
-                    <button type="button" @click="openHandPath('env')">Open .env</button>
-                    <button type="button" @click="openHandPath('home')">Open ~/.hand</button>
-                </div>
-                <p class="msg" :class="serverMsgKind">{{ serverMsg }}</p>
-            </section>
-
-            <section class="card">
-                <h4>Your Igor account</h4>
-                <p class="hint">Who you are, which puck is yours, and connected accounts.</p>
-                <div class="row end">
-                    <label class="grow">
-                        Person
-                        <select
-                            :value="handStatus?.selectedPersonId ?? ''"
-                            :disabled="handBusy"
-                            @change="onPersonChange"
-                        >
-                            <option v-if="!(handStatus?.people?.length)" value="">No people yet</option>
-                            <option
-                                v-for="person in handStatus?.people ?? []"
-                                :key="person.id"
-                                :value="person.id"
-                            >
-                                {{ person.name }} · {{ person.email }}
-                            </option>
-                        </select>
-                    </label>
-                    <RuneButton
-                        icon="plus"
-                        size="small"
-                        label="Add a person"
-                        :disabled="handBusy"
-                        @click="showOnboard = true"
-                    />
-                </div>
-                <div v-if="showOnboard" class="onboard">
-                    <label>
-                        Name
-                        <input v-model="newName" autocomplete="name" />
-                    </label>
-                    <label>
-                        Email
-                        <input v-model="newEmail" type="email" autocomplete="email" />
-                    </label>
-                    <div class="row">
-                        <RuneButton
-                            icon="check"
-                            size="small"
-                            tone="gold"
-                            label="Create person"
-                            :disabled="handBusy"
-                            @click="createPerson"
-                        />
-                        <RuneButton icon="close" size="small" label="Cancel" @click="showOnboard = false" />
-                    </div>
-                </div>
-                <p class="hint">{{ vaultStatusText }}</p>
-                <p class="msg" :class="vaultMsgKind">{{ vaultMsg }}</p>
-
-                <h4>Devices</h4>
-                <p v-if="!(handStatus?.devices?.length)" class="hint">
-                    {{
-                        handStatus?.running
-                            ? 'No devices registered yet. Point a puck at the local gateway.'
-                            : 'Start the server to see devices.'
-                    }}
-                </p>
-                <div v-for="device in handStatus?.devices ?? []" :key="device.id" class="device">
-                    <div class="grow">
-                        <span>{{ device.id }}</span>
-                        <p class="hint">{{ deviceLabel(device) }}{{ device.online ? ' · online' : '' }}</p>
-                    </div>
-                    <button
-                        v-if="!device.person_id && handStatus?.selectedPersonId"
-                        type="button"
-                        :disabled="handBusy"
-                        @click="bindDevice(device.id)"
-                    >
-                        Bind to selected person
-                    </button>
-                    <span v-else-if="device.person_id === handStatus?.selectedPersonId" class="pill ok">Yours</span>
-                    <span v-else class="pill down">{{ device.online ? 'Online' : 'Offline' }}</span>
-                </div>
-                <p class="msg" :class="deviceMsgKind">{{ deviceMsg }}</p>
-            </section>
-
-            <section class="card">
-                <h4>Server configuration</h4>
-                <p class="hint">
-                    Machine settings in <code>~/.hand/.env</code>. Leave secret fields blank to keep the
-                    current value. Restart after saving.
-                </p>
-                <label v-for="field in handStatus?.fields ?? []" :key="field.key">
-                    {{ field.label }}{{ field.required ? ' *' : '' }}{{ field.secret && field.configured ? ' · saved' : '' }}
-                    <input
-                        v-model="envDraft[field.key]"
-                        :type="field.secret ? 'password' : 'text'"
-                        :placeholder="envPlaceholder(field)"
-                        autocomplete="off"
-                        spellcheck="false"
-                    />
-                </label>
-                <div class="row">
-                    <RuneButton
-                        icon="save"
-                        size="small"
-                        tone="gold"
-                        label="Save configuration"
-                        :disabled="handBusy"
-                        @click="saveEnv(false)"
-                    />
-                    <button type="button" :disabled="handBusy" @click="saveEnv(true)">Save and restart</button>
-                </div>
-                <p class="msg" :class="configMsgKind">{{ configMsg }}</p>
-            </section>
-        </template>
+        <ConnectionsTab v-else />
     </ScrollPanel>
 </template>
 
@@ -321,13 +150,9 @@
 import RuneButton from './scroll/RuneButton.vue';
 import ScrollPanel from './scroll/ScrollPanel.vue';
 import OverlordSetupForm from './overlord/OverlordSetupForm.vue';
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import type {
-    BrowserOption,
-    HandEnvField,
-    HandServerStatus,
-    McpAccessToken,
-} from '../../electron/Api';
+import ConnectionsTab from './ConnectionsTab.vue';
+import { onMounted, reactive, ref } from 'vue';
+import type { BrowserOption, McpAccessToken } from '../../electron/Api';
 
 const emit = defineEmits<{
     close: [];
@@ -335,7 +160,7 @@ const emit = defineEmits<{
     restartSetup: [];
 }>();
 
-const tab = ref<'app' | 'hand' | 'overlord'>('app');
+const tab = ref<'app' | 'connections' | 'overlord'>('app');
 const cursorUserDir = ref('');
 const cursorApiKey = ref('');
 const claudeEnabled = ref(true);
@@ -351,48 +176,6 @@ const browsers = ref<BrowserOption[]>([]);
 const tokenLabel = ref('');
 const mcpTokens = ref<McpAccessToken[]>([]);
 const copyNotice = ref('');
-const handStatus = ref<HandServerStatus | null>(null);
-const handBusy = ref(false);
-const firstOpenAi = ref('');
-const firstMsg = ref('');
-const firstMsgKind = ref('');
-const serverMsg = ref('');
-const serverMsgKind = ref('');
-const vaultMsg = ref('');
-const vaultMsgKind = ref('');
-const deviceMsg = ref('');
-const deviceMsgKind = ref('');
-const configMsg = ref('');
-const configMsgKind = ref('');
-const showOnboard = ref(false);
-const newName = ref('');
-const newEmail = ref('');
-const envDraft = reactive<Record<string, string>>({});
-let pollTimer: number | null = null;
-
-const vaultStatusText = computed(() => {
-    const status = handStatus.value;
-    if (!status?.selectedPersonId || !status.vault) {
-        return status?.people?.length
-            ? 'Select a person.'
-            : 'Create a person to connect accounts.';
-    }
-    const vault = status.vault as {
-        connected?: { google?: boolean; slack_user?: boolean };
-    };
-    const connected = vault.connected ?? {};
-    const puckPerson = status.devices.find((d) => d.online && d.person_id)?.person_id;
-    const puckNote = puckPerson && puckPerson !== status.selectedPersonId
-        ? 'Warning: the online puck is bound to a different person — tokens here won\'t apply to it.'
-        : puckPerson
-            ? 'Editing the person bound to the online puck.'
-            : '';
-    return [
-        connected.google ? 'Calendar connected' : 'Calendar not connected',
-        connected.slack_user ? 'Slack user connected' : 'Slack user not connected',
-        puckNote,
-    ].filter(Boolean).join(' · ');
-});
 
 onMounted(async () => {
     const settings = await window.agentController.getSettings();
@@ -407,10 +190,6 @@ onMounted(async () => {
     openAtLogin.value = await window.agentController.getOpenAtLogin();
     browsers.value = await window.agentController.listBrowsers();
     mcpTokens.value = await window.agentController.listMcpTokens();
-});
-
-onUnmounted(() => {
-    stopPolling();
 });
 
 async function save() {
@@ -452,14 +231,6 @@ async function saveUsage() {
     }
 }
 
-async function saveHandLaunch() {
-    const settings = await window.agentController.getSettings();
-    await window.agentController.saveSettings({
-        ...settings,
-        handStartOnLaunch: handStartOnLaunch.value,
-    });
-}
-
 async function saveOpenAtLogin() {
     openAtLogin.value = await window.agentController.setOpenAtLogin(openAtLogin.value);
 }
@@ -492,220 +263,7 @@ async function copyToken(token: string) {
     }, 1500);
 }
 
-function openAppTab() {
-    tab.value = 'app';
-    stopPolling();
-}
 
-async function openHandTab() {
-    tab.value = 'hand';
-    await refreshHand();
-    startPolling();
-}
-
-function startPolling() {
-    stopPolling();
-    pollTimer = window.setInterval(() => {
-        void refreshHand();
-    }, 2000);
-}
-
-function stopPolling() {
-    if (pollTimer != null) {
-        window.clearInterval(pollTimer);
-        pollTimer = null;
-    }
-}
-
-async function refreshHand() {
-    const status = await window.agentController.handGetStatus();
-    handStatus.value = status;
-    handStartOnLaunch.value = status.startOnLaunch;
-    openAtLogin.value = await window.agentController.getOpenAtLogin();
-    for (const field of status.fields) {
-        if (!(field.key in envDraft) || !field.secret) {
-            envDraft[field.key] = field.secret ? '' : field.value;
-        }
-    }
-}
-
-async function withHandMsg(
-    setMsg: (text: string) => void,
-    setKind: (kind: string) => void,
-    fn: () => Promise<{ ok?: boolean; error?: string; message?: string } | void>,
-) {
-    setMsg('');
-    setKind('');
-    handBusy.value = true;
-    try {
-        const result = await fn();
-        if (result && (result.ok === false || result.error)) {
-            setMsg(result.error || 'Something went wrong');
-            setKind('error');
-        } else {
-            setMsg(result?.message || 'Done');
-            setKind('ok');
-        }
-    } catch (err) {
-        setMsg(err instanceof Error ? err.message : String(err));
-        setKind('error');
-    } finally {
-        handBusy.value = false;
-        await refreshHand();
-    }
-}
-
-async function saveFirstKey() {
-    const key = firstOpenAi.value.trim();
-    if (!key) {
-        firstMsg.value = 'Paste an OpenAI API key to continue.';
-        firstMsgKind.value = 'error';
-        return;
-    }
-    await withHandMsg(
-        (text) => { firstMsg.value = text; },
-        (kind) => { firstMsgKind.value = kind; },
-        async () => {
-            await window.agentController.handSaveEnv({ OPENAI_API_KEY: key });
-            const restarted = await window.agentController.handRestart();
-            if (!restarted.ok) {
-                return restarted;
-            }
-            firstOpenAi.value = '';
-            return { ok: true, message: 'Key saved. Server restarted.' };
-        },
-    );
-}
-
-async function startHand() {
-    await withHandMsg(
-        (text) => { serverMsg.value = text; },
-        (kind) => { serverMsgKind.value = kind; },
-        async () => {
-            const result = await window.agentController.handStart();
-            if (!result.ok) {
-                return result;
-            }
-            return {
-                ok: true,
-                message: result.already ? 'Already running.' : 'Server started.',
-            };
-        },
-    );
-}
-
-async function stopHand() {
-    await withHandMsg(
-        (text) => { serverMsg.value = text; },
-        (kind) => { serverMsgKind.value = kind; },
-        async () => {
-            await window.agentController.handStop();
-            return { ok: true, message: 'Server stopped.' };
-        },
-    );
-}
-
-async function restartHand() {
-    await withHandMsg(
-        (text) => { serverMsg.value = text; },
-        (kind) => { serverMsgKind.value = kind; },
-        async () => {
-            const result = await window.agentController.handRestart();
-            if (!result.ok) {
-                return result;
-            }
-            return { ok: true, message: 'Server restarted.' };
-        },
-    );
-}
-
-async function onPersonChange(event: Event) {
-    const value = (event.target as HTMLSelectElement).value;
-    await window.agentController.handSelectPerson(value);
-    await refreshHand();
-}
-
-async function createPerson() {
-    await withHandMsg(
-        (text) => { vaultMsg.value = text; },
-        (kind) => { vaultMsgKind.value = kind; },
-        async () => {
-            if (!newName.value.trim() || !newEmail.value.trim()) {
-                return { ok: false, error: 'Name and email required.' };
-            }
-            const name = newName.value.trim();
-            await window.agentController.handOnboardPerson({
-                name,
-                email: newEmail.value.trim(),
-                role_group: 'engineering',
-            });
-            showOnboard.value = false;
-            newName.value = '';
-            newEmail.value = '';
-            return { ok: true, message: `Created ${name}.` };
-        },
-    );
-}
-
-async function bindDevice(deviceId: string) {
-    await withHandMsg(
-        (text) => { deviceMsg.value = text; },
-        (kind) => { deviceMsgKind.value = kind; },
-        async () => {
-            if (!handStatus.value?.selectedPersonId) {
-                return { ok: false, error: 'Select a person first.' };
-            }
-            await window.agentController.handBindDevice(
-                deviceId,
-                handStatus.value.selectedPersonId,
-            );
-            return { ok: true, message: `Bound ${deviceId}.` };
-        },
-    );
-}
-
-async function saveEnv(restart: boolean) {
-    await withHandMsg(
-        (text) => { configMsg.value = text; },
-        (kind) => { configMsgKind.value = kind; },
-        async () => {
-            await window.agentController.handSaveEnv({ ...envDraft });
-            if (!restart) {
-                return { ok: true, message: 'Saved. Restart to apply.' };
-            }
-            const result = await window.agentController.handRestart();
-            if (!result.ok) {
-                return result;
-            }
-            return { ok: true, message: 'Saved and restarted.' };
-        },
-    );
-}
-
-function openHandPath(which: 'env' | 'log' | 'home') {
-    void window.agentController.handOpenPath(which);
-}
-
-function envPlaceholder(field: HandEnvField): string {
-    if (field.secret && field.configured) {
-        return 'Saved — leave blank to keep';
-    }
-    if (field.secret) {
-        return 'Paste to set';
-    }
-    return field.placeholder || '';
-}
-
-function deviceLabel(device: { person_id?: string }): string {
-    const personId = handStatus.value?.selectedPersonId;
-    if (!device.person_id) {
-        return 'unbound';
-    }
-    if (personId && device.person_id === personId) {
-        return 'Bound to this person';
-    }
-    return `bound to ${device.person_id}`;
-}
 </script>
 
 <style scoped>

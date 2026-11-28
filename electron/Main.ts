@@ -12,6 +12,7 @@ import type {
     OverlordProvider,
     OverlordUiState,
     SetupAction,
+    ConnectionsSettings,
     StartThreadResult,
     TerminalOpenResult,
 } from './Api.js';
@@ -23,6 +24,8 @@ import { OverlordAgent } from './overlord/OverlordAgent.js';
 import { OverlordHarness } from './overlord/OverlordHarness.js';
 import { OverlordTools, overlordToolDefs } from './overlord/OverlordTools.js';
 import { checkSetup, onboardingVersion, runSetupAction } from './Onboarding.js';
+import { ConnectionServer } from './connections/ConnectionServer.js';
+import { OverlordBridge } from './connections/OverlordBridge.js';
 import { TerminalManager } from './TerminalManager.js';
 import { usageLimits } from './usage/UsageLimits.js';
 
@@ -50,11 +53,22 @@ const overlordHarness = new OverlordHarness(`http://127.0.0.1:${mcpPort}/overlor
 service.hideFolder(overlordHarness.dir);
 const overlord = new OverlordAgent(
     overlordHarness,
-    (event) => mainWindow?.webContents.send('overlordEvent', event),
+    (event) => {
+        mainWindow?.webContents.send('overlordEvent', event);
+        bridge.onOverlordEvent(event);
+    },
     (): Record<string, string> => {
         const claudeConfigDir = service.getSettings().claudeConfigDir;
         return claudeConfigDir ? { CLAUDE_CONFIG_DIR: claudeConfigDir } : {};
     },
+);
+// The connection server: devices outside the app (a phone, a desk gadget, a
+// script…) talking to the overlord.
+const bridge = new OverlordBridge(overlord);
+const connections = new ConnectionServer(
+    service.connectionsStore(),
+    bridge,
+    (event) => mainWindow?.webContents.send('connectionsEvent', event),
 );
 let overlordUi: OverlordUiState = {
     view: 'workspaces',
@@ -517,6 +531,33 @@ function registerIpc() {
             'x-apple.systempreferences:com.apple.LoginItems-Settings.extension?UserItems',
         );
     });
+    ipcMain.handle('connectionsStatus', () => connections.status());
+    ipcMain.handle('connectionsSetEnabled', async (_event, enabled: boolean) => {
+        service.connectionsStore().updateConnections((stored) => {
+            stored.enabled = enabled;
+        });
+        if (enabled) {
+            // The status carries the reason if it couldn't start.
+            await connections.start().catch(() => undefined);
+        } else {
+            await connections.stop();
+        }
+        return connections.status();
+    });
+    ipcMain.handle('connectionsSetVoiceKey', (_event, key: string | null) => {
+        service.connectionsStore().updateConnections((stored) => {
+            stored.voiceApiKey = key?.trim() || null;
+        });
+        return connections.status();
+    });
+    ipcMain.handle('connectionsConfigure', async (_event, settings: Partial<ConnectionsSettings>) => {
+        await connections.configure(settings);
+        return connections.status();
+    });
+    ipcMain.handle('connectionsApprove', (_event, requestId: string) => connections.approve(requestId));
+    ipcMain.handle('connectionsDeny', (_event, requestId: string) => connections.deny(requestId));
+    ipcMain.handle('connectionsCreateKey', (_event, name: string) => connections.createKey(name));
+    ipcMain.handle('connectionsRemoveDevice', (_event, deviceId: string) => connections.removeDevice(deviceId));
     ipcMain.handle('onboardingPending', () => (service.onboardingVersion() ?? 0) < onboardingVersion);
     ipcMain.handle('checkSetup', () => checkSetup(
         async () => (await service.listCatalogWorkspaces()).length,
@@ -527,7 +568,6 @@ function registerIpc() {
 }
 
 app.whenReady().then(async () => {
-    handServer.ensureHome();
     registerIpc();
     registerOverlordIpc();
     if (overlordHarness.config().configured) {
@@ -539,11 +579,10 @@ app.whenReady().then(async () => {
     syncLiveWatcher();
     watchResyncTimer = setInterval(syncLiveWatcher, watchResyncMs);
     await mcpServer.start();
-    if (service.getSettings().handStartOnLaunch) {
-        const result = await handServer.start();
-        if (!result.ok) {
-            console.warn('[hand] start on launch failed', result.error);
-        }
+    if (service.connectionsStore().connections().enabled) {
+        await connections.start().catch((caught: unknown) => {
+            console.warn('[connections] start on launch failed:', caught instanceof Error ? caught.message : caught);
+        });
     }
     // A screen rearranged or rescaled: refit the zoom.
     screen.on('display-metrics-changed', fitZoom);
@@ -568,5 +607,6 @@ app.on('before-quit', () => {
     terminals.closeAll();
     overlord.stop();
     void mcpServer.stop();
+    void connections.stop();
     void handServer.stop();
 });
