@@ -66,12 +66,12 @@ export const overlordToolDefs: McpToolDef[] = [
     },
     {
         name: 'show_home',
-        description: 'Navigate to the home view (all workspaces). Hides the overlord afterwards.',
+        description: 'Navigate to the camp: every workspace round the fire. Hides the overlord afterwards.',
         inputSchema: obj({}),
     },
     {
         name: 'show_open_threads',
-        description: 'Navigate to the open threads view (active and idle threads everywhere). Hides the overlord afterwards.',
+        description: 'Navigate to the open threads view (active and idle threads everywhere; the view the app opens on). Hides the overlord afterwards.',
         inputSchema: obj({}),
     },
     {

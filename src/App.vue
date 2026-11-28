@@ -25,6 +25,7 @@
                     <OpenThreadsScene
                         v-else-if="view === 'open'"
                         ref="openThreadsScene"
+                        @ready="dismissLoadingScreen"
                     />
                     <ThreadScene
                         v-else
@@ -62,30 +63,50 @@
             </Transition>
         </div>
         <BottomBar>
+            <!-- The two top-level views: every open thread (the default), or the camp
+                 of workspaces. From the camp, or inside a workspace, it goes to the
+                 open threads; from the open threads, back to the camp. -->
             <RuneButton
-                v-if="view !== 'workspaces'"
-                icon="back"
-                label="Back to workspaces"
+                v-if="view === 'open'"
+                icon="campfire"
+                label="Workspaces"
+                :disabled="!hasApi"
                 @click="view = 'workspaces'"
             />
-            <template v-if="view === 'threads'">
-                <RuneButton icon="search" label="Find threads" @click="threadScene?.openFinder()" />
+            <RuneButton
+                v-else
+                icon="scroll"
+                label="Open threads"
+                :disabled="!hasApi"
+                @click="view = 'open'"
+            />
+            <template v-if="hasApi">
                 <RuneButton
-                    icon="open"
-                    tone="gold"
-                    label="Go to workspace"
-                    @click="threadScene?.goToWorkspace()"
+                    v-if="view === 'threads'"
+                    icon="back"
+                    label="Back to workspaces"
+                    @click="view = 'workspaces'"
                 />
-            </template>
-            <template v-else-if="view === 'workspaces' && hasApi">
-                <RuneButton icon="plus" label="Add workspace" @click="workspaceScene?.openFinder()" />
+                <RuneButton
+                    v-if="view === 'workspaces'"
+                    icon="plus"
+                    label="Add workspace"
+                    @click="workspaceScene?.openFinder()"
+                />
+                <template v-if="view === 'threads'">
+                    <RuneButton icon="search" label="Find threads" @click="threadScene?.openFinder()" />
+                    <RuneButton
+                        icon="open"
+                        label="Go to workspace"
+                        @click="threadScene?.goToWorkspace()"
+                    />
+                </template>
                 <RuneButton
                     icon="quill"
                     tone="gold"
                     label="New thread"
                     @click="newThreadOpen = true"
                 />
-                <RuneButton icon="scroll" label="Open threads" @click="view = 'open'" />
             </template>
             <span class="divider" aria-hidden="true" />
             <RuneButton icon="globe" label="Open browser" :disabled="!hasApi" @click="openBrowser" />
@@ -117,7 +138,8 @@ import WorkspaceScene from './scenes/WorkspaceScene.vue';
 import { dismissLoadingScreen } from './loading/LoadingScreen.js';
 
 const hasApi = typeof window !== 'undefined' && Boolean(window.agentController);
-const view = ref<'workspaces' | 'threads' | 'open'>('workspaces');
+// Every open thread is the most useful view, so the app opens on it.
+const view = ref<'workspaces' | 'threads' | 'open'>('open');
 const settingsOpen = ref(false);
 const newThreadOpen = ref(false);
 // A thread to open in the terminal panel as soon as its workspace view mounts.

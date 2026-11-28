@@ -74,6 +74,26 @@ export function fireInStage(root: HTMLElement): Fire | null {
     };
 }
 
+// Where the nearest goblins' cells start, from the fire ring's edge (their
+// cells are wider than they are, so this tucks them just outside the ring).
+const fanGapPx = -50;
+
+/**
+ * Where a row of goblins fans out from (CharacterStage.setFanFrom): the fire,
+ * where it sits with the scene unscrolled (it drifts a little with the
+ * parallax as the scene scrolls), clear of the huddle round it.
+ */
+export function fanFromFire(root: HTMLElement): { x: number; gap: number } | null {
+    const fire = fireInStage(root);
+    if (!fire) {
+        return null;
+    }
+    return {
+        x: fire.x - (1 - fireParallax) * getParallaxScroll(),
+        gap: fire.halfWidth + fanGapPx,
+    };
+}
+
 export class CampLife {
 
     private stage: CharacterStage;

@@ -23,10 +23,17 @@ export const runeInks: Record<string, string> = {
     O: '#2c5fae',
     l: '#6fd05a',
     L: '#3e8f36',
+    // A campfire: flame (pale core, yellow, orange, red) on dark logs.
+    y: '#fff3b0',
+    Y: '#ffc23a',
+    f: '#f07a24',
+    R: '#b8321e',
+    d: '#7a4a24',
+    D: '#4a2c16',
 };
 
 /** Runes whose glow is turned down (their colours carry them). */
-export const softGlowRunes: ReadonlySet<string> = new Set(['scroll', 'globe']);
+export const softGlowRunes: ReadonlySet<string> = new Set(['scroll', 'globe', 'campfire']);
 
 export const runeGlyphs = {
     close: [
@@ -136,6 +143,19 @@ export const runeGlyphs = {
         '.TTTTTTTT.',
         'TttttttttT',
         '.TTTTTTTT.',
+    ],
+    // The camp (all workspaces): a little campfire on crossed logs.
+    campfire: [
+        '....f.....',
+        '...fY..f..',
+        '...fYf.Rf.',
+        '..fYYYffR.',
+        '.RfYyYYfR.',
+        '.RfYyyYfR.',
+        '..RfYYfR..',
+        'dD.RffR.Dd',
+        '.ddDD.DDdd',
+        'Dd.....DdD',
     ],
     // A tiny Earth.
     globe: [

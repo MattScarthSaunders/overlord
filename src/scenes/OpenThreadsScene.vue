@@ -30,6 +30,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { ThreadCounts } from '../../electron/Api.js';
 import { nameFromSeed } from '../../electron/personality/names.js';
 import { campfireModeForCounts } from '../assets/campfire/CampfireSheet.js';
+import { fanFromFire } from '../characters/CampLife.js';
 import { CharacterStage } from '../characters/CharacterStage.js';
 import type {
     CharacterActivity,
@@ -54,6 +55,11 @@ const activityRank: Record<CharacterActivity, number> = {
     dead: 4,
 };
 
+const emit = defineEmits<{
+    /** Its first load is done (or failed): the app's start-up screen can go. */
+    ready: [];
+}>();
+
 const scrollEl = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
@@ -63,20 +69,27 @@ let stage: CharacterStage | null = null;
 const live = useLiveRefresh(() => refresh(false));
 
 onMounted(async () => {
-    await new Promise<void>((resolve) => {
-        requestAnimationFrame(() => resolve());
-    });
-    if (!stageEl.value) {
-        return;
+    try {
+        await new Promise<void>((resolve) => {
+            requestAnimationFrame(() => resolve());
+        });
+        if (!stageEl.value) {
+            return;
+        }
+        setParallaxScroll(0);
+        stage = new CharacterStage(stageEl.value);
+        // Fanned out from the fire, nearest first, as in a workspace.
+        const stageRoot = stage.element;
+        stage.setFanFrom(() => fanFromFire(stageRoot));
+        stage.setHandlers({
+            onSelect(entity) {
+                selected.value = entity;
+            },
+        });
+        await refresh();
+    } finally {
+        emit('ready');
     }
-    setParallaxScroll(0);
-    stage = new CharacterStage(stageEl.value);
-    stage.setHandlers({
-        onSelect(entity) {
-            selected.value = entity;
-        },
-    });
-    await refresh();
     live.start();
 });
 
