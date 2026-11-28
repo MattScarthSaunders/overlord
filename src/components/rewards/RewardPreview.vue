@@ -5,8 +5,12 @@
     -->
     <div class="reward-preview" :class="{ 'is-claimed': claimed }" aria-hidden="true">
         <div v-if="dress" class="preview-overlord" :style="overlordStyle">
-            <OverlordGoblin :scale="overlordScale" :dress="dress" :still="claimed" :statue="unlock?.id === 'statue'" />
+            <OverlordGoblin :scale="overlordScale" :dress="dress" :still="claimed" />
         </div>
+        <div v-else-if="unlock?.id === 'statue'" class="preview-overlord" :style="statueStyle">
+            <OverlordStatue :scale="1" />
+        </div>
+        <img v-else-if="unlock?.id === 'goldGauntlet'" class="preview-gauntlet" :src="gauntletSrc" alt="" />
         <canvas v-else-if="unlock?.id === 'hallOfFame'" ref="trophyEl" class="preview-trophy" :width="16" :height="16" />
         <div v-else ref="spriteEl" class="preview-goblin">
             <span v-if="withBag" class="preview-bag" :style="bagStyle" />
@@ -22,7 +26,9 @@ import bagUrl from '../../assets/goblin-scout/sleeping-bag.png';
 import { goblinSheet, type GoblinClipId } from '../../assets/goblin-scout/GoblinSheet.js';
 import { loadGoblinTunics, pickGoblinTunic } from '../../assets/goblin-scout/GoblinTunics.js';
 import OverlordGoblin from '../overlord/OverlordGoblin.vue';
-import { statueDress, type OverlordDress } from '../overlord/overlordArt.js';
+import type { OverlordDress } from '../overlord/overlordArt.js';
+import OverlordStatue from '../overlord/OverlordStatue.vue';
+import { gauntletPicture } from '../../cursor/cursors.js';
 
 const props = defineProps<{
     /** The reward; null for the basics the goblins start with. */
@@ -73,17 +79,22 @@ const overlordFocus: Record<string, [number, number]> = {
     pet: [60, 18],
     ropes: [40, 58],
     sceptre: [60, 36],
-    statue: [40, 32],
 };
 
 const spriteEl = ref<HTMLElement | null>(null);
 const trophyEl = ref<HTMLCanvasElement | null>(null);
-const dress = computed<OverlordDress | null>(() => {
-    if (props.unlock?.id === 'statue') {
-        return statueDress;
-    }
-    return props.unlock?.for === 'overlord' ? { [props.unlock.id]: true } : null;
-});
+// The boss's cursor, gilded (2 CSS px per art pixel), only when it's shown.
+const gauntletSrc = computed(() => (props.unlock?.id === 'goldGauntlet' ? gauntletPicture(true, 2) : ''));
+const dress = computed<OverlordDress | null>(() => (
+    props.unlock?.for === 'overlord' ? { [props.unlock.id]: true } : null
+));
+
+// The statue at its own small scale, crown to knees, so the heroic pose shows (art pixels).
+const statueFocus: [number, number] = [41, 50];
+const statueStyle = {
+    left: `${box.width / 2 - statueFocus[0]}px`,
+    top: `${box.height / 2 - statueFocus[1]}px`,
+};
 const clipId = computed<GoblinClipId>(() => clips[props.unlock?.id ?? ''] ?? 'pockets');
 const withBag = computed(() => props.unlock?.id === 'sleepingBag');
 
@@ -250,6 +261,14 @@ onBeforeUnmount(() => {
     image-rendering: pixelated;
     /* A slow gleam. */
     animation: trophy-gleam 2.4s steps(1, end) infinite;
+}
+
+.preview-gauntlet {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    image-rendering: pixelated;
 }
 
 @keyframes trophy-gleam {

@@ -161,7 +161,7 @@ import { inkMarkdown } from './inkMarkdown.js';
 
 /**
  * The overlord's first-run greeting, on his scroll: he welcomes the new
- * master, shows what the goblins found on this machine, offers the fixes, and
+ * boss, shows what the goblins found on this machine, offers the fixes, and
  * is raised (given a provider). Then, if wanted, the optional extras.
  */
 const emit = defineEmits<{
@@ -312,7 +312,7 @@ onMounted(async () => {
     }, 400);
     window.addEventListener('focus', onFocus);
     await speech(async () => {
-        await say('Ah. **At last.** A new master!');
+        await say('Ah. **At last.** A new boss!');
         await say(
             'You have no idea how bored we\'ve all been. Nothing to do, nobody to boss us about. '
             + 'We\'re kicking rocks and chewing gum, and we\'re almost out of gum!',
@@ -466,7 +466,7 @@ async function raise() {
         await speech(async () => {
             stage.value = 'raised';
             await say(
-                'I am **raised**! Splendid. The camp is yours now, master. Well, ours. Mostly mine. '
+                'I am **raised**! Splendid. The camp is yours now, boss. Well, ours. Mostly mine. '
                 + 'Pull my rope whenever you want something done, and I\'ll get the lads on it.',
             );
             await say(

@@ -138,13 +138,13 @@ export class LegacyDeviceLink implements DeviceLink {
                 return;
             }
             this.device = paired.device;
-            this.send({ type: 'paired', device_key: paired.key, person_name: 'master' });
+            this.send({ type: 'paired', device_key: paired.key, person_name: 'boss' });
         }
         this.name = this.device.name;
         this.send({
             type: 'session',
             token: randomUUID(),
-            person_name: 'master',
+            person_name: 'boss',
             expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
         });
         this.server.setOnline(this.device, this, true);

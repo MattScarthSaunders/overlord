@@ -23,7 +23,7 @@
         />
         <!-- The overlord's statue (level 100): on the open threads page, just behind the fire. -->
         <div v-if="statueShown && hasUnlocked('statue')" class="camp-statue" :style="statueStyle">
-            <OverlordGoblin :scale="statueScale" :dress="statueDress" statue />
+            <OverlordStatue :scale="statueScale" />
             <div class="statue-plinth">
                 <span class="statue-plaque">Our Overlord</span>
             </div>
@@ -65,8 +65,7 @@ import {
 } from '../forest/backdropFire.js';
 import { onParallaxScroll } from '../forest/parallaxScroll.js';
 import { hasUnlocked } from '../progress/level.js';
-import OverlordGoblin from './overlord/OverlordGoblin.vue';
-import { statueDress } from './overlord/overlordArt.js';
+import OverlordStatue from './overlord/OverlordStatue.vue';
 
 // Art rows from the stones up to the middle of a roaring fire (where the light comes from).
 const fireLightRows = 52;
@@ -224,7 +223,8 @@ function layerStyle(src: string, factor: number) {
 .statue-plinth {
     width: calc(64px * var(--statue-scale));
     height: calc(16px * var(--statue-scale));
-    margin-top: -2px;
+    /* His feet stand on it (the art has a few clear rows below them). */
+    margin-top: calc(-3px * var(--statue-scale));
     display: flex;
     align-items: center;
     justify-content: center;

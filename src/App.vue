@@ -427,7 +427,7 @@ onMounted(async () => {
     unsubscribers.push(window.agentController.onOverlordEvent(onOverlordEvent));
     unsubscribers.push(window.agentController.onProgressEvent((event) => {
         // Some levels bring the overlord down to say something (he speaks from
-        // the main process); not while he's still greeting a new master.
+        // the main process); not while he's still greeting a new boss.
         if (event.type === 'level-up' && speechBetween(event.from, event.level) && appRevealed.value) {
             void window.agentController.onboardingPending().then((pending) => {
                 if (!pending) {
@@ -454,7 +454,7 @@ onMounted(async () => {
         window.agentController.onboardingPending(),
     ]);
     overlordBusy.value = history.busy;
-    // First launch: the overlord greets the new master and sets things up.
+    // First launch: the overlord greets the new boss and sets things up.
     if (onboarding) {
         overlordOpen.value = true;
     }

@@ -8,7 +8,7 @@
                 data-fade
                 placement="inline"
                 title="The Overlord"
-                :subtitle="greeting ? 'A new master' : rewardsOpen ? 'Rewards' : hallOpen ? 'The hall of fame' : setupOpen ? (configured ? 'Overlord settings' : 'Raise your overlord') : null"
+                :subtitle="greeting ? 'A new boss' : rewardsOpen ? 'Rewards' : hallOpen ? 'The hall of fame' : setupOpen ? (configured ? 'Overlord settings' : 'Raise your overlord') : null"
                 @close="emit('close')"
             >
                 <template v-if="!greeting" #runes>
@@ -171,7 +171,7 @@ const entries = ref<OverlordChatEntry[]>([]);
 const busy = ref(false);
 const configured = ref(true);
 const setupOpen = ref(false);
-/** First run: he greets the new master and sets things up, instead of chatting. */
+/** First run: he greets the new boss and sets things up, instead of chatting. */
 const greeting = ref(false);
 const greetingSpeaking = ref(false);
 const rewardsOpen = ref(props.rewards > 0);

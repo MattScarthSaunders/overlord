@@ -64,13 +64,14 @@ walking about) are never locked.
 | 9 | Sleeping bags for sleeping goblins (`scripts/build-sleeping-bag.py`) |
 | 10 | The overlord's cushion |
 | 16 | Marshmallows on sticks (idle); now and then one catches fire and gets blown out. Only by a fire: round the campfires in the workspaces view, or once a goblin has gone and sat at the fire in a thread view, never standing in the row |
+| 20 | A golden gauntlet: the boss's own mouse cursor, gilded (src/cursor/cursors.ts) |
 | 25 | His scarf, and the hall of fame (below) |
 | 40 | A pet bat hanging off the top of his right rope; it flaps when he talks |
 | 50 | His cape |
 | 60 | Golden ropes with tassels (the swing's CSS ropes turn gold too) |
 | 75 | His crown |
 | 90 | A sceptre, held up by the rope; he points with it while he talks |
-| 100 | A stone statue of him, in all his finery, just behind the fire on the open threads page, plus a closing speech |
+| 100 | A stone statue of him as he sees himself (a classical emperor's pose, arm raised to point the way, wearing his crown and scarf; traced from a photo by `scripts/trace-statue.py`), just behind the fire on the open threads page, plus a closing speech |
 
 Rewards have to be claimed. Once a level brings one, a gift box turns up
 under the top-left banner ("Claim rewards"); it opens the overlord's scroll on

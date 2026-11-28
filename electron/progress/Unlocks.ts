@@ -28,13 +28,14 @@ export type UnlockId =
     | 'pet'
     | 'ropes'
     | 'sceptre'
-    | 'statue';
+    | 'statue'
+    | 'goldGauntlet';
 
 export type Unlock = {
     id: UnlockId;
     level: number;
-    /** Who it's for: the goblins, the overlord himself, or the whole camp. */
-    for: 'goblins' | 'overlord' | 'camp';
+    /** Who it's for: the goblins, the overlord himself, the whole camp, or the boss (the user). */
+    for: 'goblins' | 'overlord' | 'camp' | 'boss';
     name: string;
     /** For the goblins and the camp, what it does; for the overlord, why he deserves it (his words). */
     about: string;
@@ -99,6 +100,12 @@ export const unlocks: Unlock[] = [
         said: 'Marshmallows! Don\'t hold them too close to the... ah. Never mind, they like them crispy.',
     },
     {
+        id: 'goldGauntlet', level: 20, for: 'boss', name: 'A golden gauntlet',
+        // In his words, like his own things (RewardsList quotes it).
+        about: 'Steel\'s all very well for the likes of us. You should be pointing at things in gold, boss.',
+        said: 'Look at it gleam! Now everyone knows whose hand is on the lever. Go on, point at something.',
+    },
+    {
         id: 'scarf', level: 25, for: 'overlord', name: 'A scarf',
         about: 'It gets draughty up on this swing. A warm overlord is a wise overlord, and you want me wise.',
         said: 'Toasty! And it\'s got stripes.',
@@ -135,7 +142,8 @@ export const unlocks: Unlock[] = [
     },
     {
         id: 'statue', level: 100, for: 'camp', name: 'The statue',
-        about: 'A statue of the overlord in all his finery, behind the fire where the goblins gather.',
+        // In his words, though it's for the camp (RewardsList quotes it).
+        about: 'The resemblance is uncanny, really.',
         said: 'Look at it. Look at it! They\'ve even got the crown right. I\'m welling up, boss. Don\'t look at me.',
     },
 ];

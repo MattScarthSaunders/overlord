@@ -2,14 +2,17 @@
  * The app's own mouse cursors (only inside the window): a loose steel
  * gauntlet, palm down, slowly flexing its fingers; pressing the button snaps
  * it into a point with a jab towards it; and a quill over anything you type
- * into. While dragging out a text selection the
- * normal text cursor comes back.
+ * into. Claim the golden gauntlet (level 20) and it's gilded. While dragging
+ * out a text selection the normal text cursor comes back.
  *
  * The art is drawn here as pixel grids and turned into images at start-up,
  * two CSS pixels per art pixel (with a 2x image for sharp Retina edges). The
  * gauntlet is modelled from simple shapes, tilted up-left, lit from the top
  * left and given a solid side face, so it reads as a steel hand at an angle.
  */
+
+import { watch } from 'vue';
+import { hasUnlocked } from '../progress/level.js';
 
 const palette: Record<string, string> = {
     o: '#08080b', // outline
@@ -25,6 +28,18 @@ const palette: Record<string, string> = {
     k: '#2c2a33', // nib
     i: '#3b2a6b', // ink on the nib
     y: '#dfe6ee', // click spark
+};
+
+/** The golden gauntlet (a level 20 reward): the same plates, gilded. */
+const goldPalette: Record<string, string> = {
+    ...palette,
+    K: '#fff4c4', // glint
+    h: '#f2cf6b', // lit gold
+    s: '#c48f2e', // gold
+    m: '#7d5518', // gold in shade
+    d: '#4d3310', // plate seams
+    D: '#34220a', // side faces
+    y: '#fff0a8', // click spark
 };
 
 type Point = [number, number];
@@ -255,14 +270,14 @@ const quill = [
     'oo.............',
 ];
 
-function render(grid: string[], scale: number): string {
+function render(grid: string[], scale: number, inks = palette): string {
     const canvas = document.createElement('canvas');
     canvas.width = grid[0]!.length * scale;
     canvas.height = grid.length * scale;
     const ctx = canvas.getContext('2d')!;
     grid.forEach((row, y) => {
         [...row].forEach((cell, x) => {
-            const color = palette[cell];
+            const color = inks[cell];
             if (color) {
                 ctx.fillStyle = color;
                 ctx.fillRect(x * scale, y * scale, scale, scale);
@@ -277,10 +292,10 @@ function render(grid: string[], scale: number): string {
  * per art pixel: Retina screens get exactly 2 x size device pixels each, and
  * other screens a whole-pixel 1x image as near that size as possible.
  */
-function cursorValue(grid: string[], hotX: number, hotY: number, fallback: string, size = 2): string {
+function cursorValue(grid: string[], hotX: number, hotY: number, fallback: string, size = 2, inks = palette): string {
     const oneScale = Math.max(1, Math.round(size));
-    const one = render(grid, oneScale);
-    const two = render(grid, size * 2);
+    const one = render(grid, oneScale, inks);
+    const two = render(grid, size * 2, inks);
     const sharp = `-webkit-image-set(url("${two}") 2x) ${Math.round(hotX * size)} ${Math.round(hotY * size)}, ${fallback}`;
     return CSS.supports('cursor', sharp) ? sharp : `url("${one}") ${hotX * oneScale} ${hotY * oneScale}, ${fallback}`;
 }
@@ -295,17 +310,37 @@ const flexPeriod = 5200;
 /** When each jab frame shows after pressing, in ms. */
 const jabTimes = [0, 55, 130];
 
+/** The resting gauntlet as an image (for the reward's preview). */
+export function gauntletPicture(gold: boolean, scale: number): string {
+    return render(gauntlets().idle[0]!, scale, gold ? goldPalette : palette);
+}
+
 /** Set up the cursor images, animate them, and track pressing / selecting. */
 export function installCursors() {
     const root = document.documentElement;
     const { idle, point, hot } = gauntlets();
-    const idleValues = idle.map((grid) => cursorValue(grid, ...hot, 'pointer', gauntletSize));
-    const pointValues = point.map((grid) => cursorValue(grid, ...hot, 'pointer', gauntletSize));
+    // Steel, or gold once the golden gauntlet is claimed (and switched on).
+    const framesIn = (inks: Record<string, string>) => ({
+        idle: idle.map((grid) => cursorValue(grid, ...hot, 'pointer', gauntletSize, inks)),
+        point: point.map((grid) => cursorValue(grid, ...hot, 'pointer', gauntletSize, inks)),
+    });
+    const steel = framesIn(palette);
+    let gold: ReturnType<typeof framesIn> | null = null;
+    let idleValues = steel.idle;
+    let pointValues = steel.point;
     root.style.setProperty('--cursor-quill', cursorValue(quill, 0, 15, 'text'));
     root.style.setProperty('--cursor-press', pointValues[pointValues.length - 1]!);
+    let frame = -1;
+    watch(() => hasUnlocked('goldGauntlet'), (gilded) => {
+        if (gilded) {
+            gold ??= framesIn(goldPalette);
+        }
+        ({ idle: idleValues, point: pointValues } = gilded && gold ? gold : steel);
+        root.style.setProperty('--cursor-point', idleValues[Math.max(0, frame)]!);
+        root.style.setProperty('--cursor-press', pointValues[pointValues.length - 1]!);
+    });
 
     // The loose hand flexes slowly, only while the mouse is over the window.
-    let frame = -1;
     let flexTimer: number | null = null;
     const showFlex = () => {
         const next = Math.floor(((performance.now() % flexPeriod) / flexPeriod) * flexFrames);

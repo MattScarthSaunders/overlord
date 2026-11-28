@@ -42,14 +42,14 @@ and `cursor-agent status`.
 Gaps: no welcome, no check that the tools exist, an empty first screen, and
 the one setup step asks for a decision the user can't yet make well.
 
-## 2. Design: the overlord greets the new master
+## 2. Design: the overlord greets the new boss
 
 On first launch the overlord's scroll opens by itself
 (`src/components/overlord/OverlordGreeting.vue`, inside `OverlordPanel`). His
 lines are scripted and written out as he talks (he mouths along; a click
 hurries him). He isn't powered by an agent yet, so nothing here calls one.
 
-1. **Greeting.** He welcomes the new master, who has come at last to take
+1. **Greeting.** He welcomes the new boss, who has come at last to take
    charge of the chaos, and says the goblins are already sniffing round the
    machine. The checks really have started, in the background. One button:
    *Show me what they've found*.

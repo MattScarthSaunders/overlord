@@ -35,8 +35,3 @@ export const goldRopeColors = {
 export const overlordItems = ['cushion', 'scarf', 'cape', 'crown', 'pet', 'ropes', 'sceptre'] as const;
 export type OverlordItem = typeof overlordItems[number];
 export type OverlordDress = Partial<Record<OverlordItem, boolean>>;
-
-/** The statue (level 100) is carved in all his finery; no bat, it's a statue. */
-export const statueDress: OverlordDress = Object.fromEntries(
-    overlordItems.map((item) => [item, item !== 'pet']),
-);

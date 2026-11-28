@@ -26,7 +26,7 @@ import {
  * sitting on a rope swing, holding on to the ropes. His finery comes with
  * XP levels (electron/progress/Unlocks.ts): a cushion for the seat, a scarf, a
  * pet bat on the rope, a cape, golden ropes, a crown and a
- * sceptre. As a `statue` he's carved in stone, ropes cut. Shaded pixel art at a much finer grain than
+ * sceptre. (His statue is OverlordStatue.vue.) Shaded pixel art at a much finer grain than
  * the scouts in the forest. While `talking` his mouth chatters and his head
  * bobs; otherwise he blinks (happy closed eyes) now and then. While
  * `working` he lets go of the ropes and writes in a big book on his lap,
@@ -41,15 +41,12 @@ const props = withDefaults(defineProps<{
     dress?: OverlordDress | null;
     /** Hold still: drawn once, no blinking or kicking. */
     still?: boolean;
-    /** Carved in stone (the camp's statue): grey, still, the ropes cut off above his hands. */
-    statue?: boolean;
 }>(), {
     talking: false,
     working: false,
     scale: 3,
     dress: null,
     still: false,
-    statue: false,
 });
 
 const canvasEl = ref<HTMLCanvasElement | null>(null);
@@ -508,14 +505,6 @@ function tassel(x: number, top: number) {
     ));
 }
 
-// Stone for the statue: every colour by how light it is.
-const stone = ['#3f403c', '#5c5d57', '#7b7c74', '#9b9b91', '#bdbcb0'];
-function toStone(color: string): string {
-    const n = parseInt(color.slice(1), 16);
-    const lum = (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
-    return color === c.outline ? '#262622' : stone[Math.min(stone.length - 1, Math.floor(lum * stone.length * 1.1))]!;
-}
-
 function draw(mouth: number, blinking: boolean, bob: number, kick: [number, number] = [0, 0], work: Work | null = null) {
     pixels = Array.from({ length: art.height }, () => Array<string>(art.width).fill(''));
     const h = bob; // head offset while talking
@@ -525,8 +514,6 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
         item, dress ? Boolean(dress[item]) : hasUnlocked(item),
     ])) as Record<OverlordItem, boolean>;
     ropeInk = wearing.ropes ? goldRopeColors : ropeColors;
-    // A statue's ropes are cut off just above his hands.
-    const ropeTop = props.statue ? 38 : 0;
     const talking = mouth > 0;
     // Talking, he points with his sceptre (his right hand off the rope).
     const pointing = wearing.sceptre && talking && !work;
@@ -550,8 +537,8 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
     for (const [x, y] of [[20, 63], [21, 63], [22, 63], [45, 62], [46, 62], [58, 63], [59, 63]] as const) {
         plot(x, y, c.wood[1]!); // grain
     }
-    rope(leftRope, 66, ropeTop);
-    rope(rightRope, 66, ropeTop);
+    rope(leftRope, 66);
+    rope(rightRope, 66);
     for (const ropeX of [leftRope, rightRope]) {
         part(ellipse(ropeX + 2, 67.5, 2.6, 1.8), lit(ropeX + 1.5, 67, 2.6, 1.8, [ropeInk.dark, ropeInk.dark, ropeInk.light, ropeInk.light]));
         if (wearing.ropes) {
@@ -799,7 +786,7 @@ function draw(mouth: number, blinking: boolean, bob: number, kick: [number, numb
         }
     }
     // His pet bat, hanging off the top of the right rope: it flaps when he talks.
-    if (wearing.pet && !props.statue) {
+    if (wearing.pet) {
         const bat = mouth >= 2 ? batOpen : batFolded;
         sprite(bat, rightRope + 2 - Math.floor(bat[0]!.length / 2), 0, batInks(c));
     }
@@ -864,7 +851,7 @@ function render() {
         for (let x = 0; x < art.width; x += 1) {
             const color = pixels[y]![x];
             if (color) {
-                ctx.fillStyle = props.statue ? toStone(color) : color;
+                ctx.fillStyle = color;
                 ctx.fillRect(x, y, 1, 1);
             }
         }
@@ -917,7 +904,7 @@ function tick() {
     if (!onScreen) {
         return;
     }
-    if (props.still || props.statue) {
+    if (props.still) {
         // Once, at rest; again only if something about him changes.
         drawIfChanged(now, 0, false, 0, [0, 0]);
         return;

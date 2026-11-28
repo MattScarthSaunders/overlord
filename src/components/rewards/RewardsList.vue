@@ -47,7 +47,7 @@
                         <strong>{{ unlock.name }}</strong>
                         <span class="reward-for">{{ `for the ${unlock.for === 'goblins' ? 'goblins' : unlock.for}` }}</span>
                     </div>
-                    <span class="hint" :class="{ 'is-plea': unlock.for === 'overlord' }">{{ unlock.about }}</span>
+                    <span class="hint" :class="{ 'is-plea': unlock.for === 'overlord' || unlock.for === 'boss' || unlock.id === 'statue' }">{{ unlock.about }}</span>
                     <button
                         v-if="stateOf(unlock) === 'ready'"
                         type="button"
