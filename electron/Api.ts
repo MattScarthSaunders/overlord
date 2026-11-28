@@ -222,6 +222,13 @@ export type ProviderUsage = {
     failed?: boolean;
 };
 
+/** A folder added as a workspace (see addWorkspace). */
+export type AddedWorkspace = {
+    workspaceId: string;
+    workspacePath: string;
+    workspaceName: string;
+};
+
 export type StartThreadResult = {
     threadId: string;
     provider: AgentProvider;
@@ -316,6 +323,11 @@ export type AgentControllerApi = {
      * embedded terminal (attach with terminalOpen).
      */
     startThread: (provider: AgentProvider, directory: string) => Promise<StartThreadResult>;
+    /**
+     * Make `directory` (created if missing) a workspace in the app: opens it in
+     * the editor unless it's open there already.
+     */
+    addWorkspace: (directory: string) => Promise<AddedWorkspace>;
     /** Native folder picker (can create folders); null if cancelled. */
     chooseDirectory: () => Promise<string | null>;
     /**

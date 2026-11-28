@@ -44,10 +44,11 @@
                 </template>
             </main>
             <Transition :css="false" @leave="rollAway">
-                <NewThreadPanel
-                    v-if="newThreadOpen"
-                    @close="newThreadOpen = false"
+                <CreatePanel
+                    v-if="createOpen"
+                    @close="createOpen = false"
                     @started="onThreadStarted"
+                    @workspace-ready="onWorkspaceReady"
                 />
             </Transition>
             <Transition :css="false" @leave="rollAway">
@@ -70,10 +71,36 @@
             </Transition>
         </div>
         <BottomBar>
-            <!-- This view's runes: they drop out of the bar as it's left, and the
-                 next view's drop in. -->
-            <Transition name="runes" mode="out-in" :duration="{ enter: 560, leave: 240 }">
-            <div :key="view" class="bar-runes">
+            <!-- Left of the divider, this view's own runes: they drop out of the bar
+                 as it's left, and the next view's drop in. -->
+            <template #view>
+                <Transition name="runes" mode="out-in" :duration="{ enter: 560, leave: 240 }">
+                    <div :key="view" class="bar-runes">
+                        <template v-if="hasApi && view === 'threads'">
+                            <RuneButton
+                                icon="back"
+                                label="Back to workspaces"
+                                @click="view = 'workspaces'"
+                            />
+                            <RuneButton icon="search" label="Find threads" @click="threadScene?.openFinder()" />
+                            <RuneButton
+                                icon="open"
+                                label="Go to workspace"
+                                @click="threadScene?.goToWorkspace()"
+                            />
+                        </template>
+                    </div>
+                </Transition>
+            </template>
+            <!-- Right of it, the runes that are always there. -->
+            <!-- Make something: add a workspace, and start a thread in it if wanted. -->
+            <RuneButton
+                icon="plus"
+                tone="gold"
+                label="New workspace or thread"
+                :disabled="!hasApi"
+                @click="createOpen = true"
+            />
             <!-- The two top-level views: every open thread (the default), or the camp
                  of workspaces. From the camp, or inside a workspace, it goes to the
                  open threads; from the open threads, back to the camp. -->
@@ -91,37 +118,6 @@
                 :disabled="!hasApi"
                 @click="view = 'open'"
             />
-            <template v-if="hasApi">
-                <RuneButton
-                    v-if="view === 'threads'"
-                    icon="back"
-                    label="Back to workspaces"
-                    @click="view = 'workspaces'"
-                />
-                <RuneButton
-                    v-if="view === 'workspaces'"
-                    icon="plus"
-                    label="Add workspace"
-                    @click="workspaceScene?.openFinder()"
-                />
-                <template v-if="view === 'threads'">
-                    <RuneButton icon="search" label="Find threads" @click="threadScene?.openFinder()" />
-                    <RuneButton
-                        icon="open"
-                        label="Go to workspace"
-                        @click="threadScene?.goToWorkspace()"
-                    />
-                </template>
-                <RuneButton
-                    icon="quill"
-                    tone="gold"
-                    label="New thread"
-                    @click="newThreadOpen = true"
-                />
-            </template>
-            </div>
-            </Transition>
-            <span class="divider" aria-hidden="true" />
             <RuneButton icon="globe" label="Open browser" :disabled="!hasApi" @click="openBrowser" />
             <RuneButton icon="cog" label="Settings" :disabled="!hasApi" @click="settingsOpen = true" />
         </BottomBar>
@@ -132,10 +128,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import '@fontsource/vt323/400.css';
 import type { CharacterEntity } from './characters/types.js';
-import type { OverlordCommand, OverlordEvent, StartThreadResult } from '../electron/Api.js';
+import type { AddedWorkspace, OverlordCommand, OverlordEvent, StartThreadResult } from '../electron/Api.js';
 import BottomBar from './components/bar/BottomBar.vue';
 import ForestBackdrop from './components/ForestBackdrop.vue';
-import NewThreadPanel from './components/NewThreadPanel.vue';
+import CreatePanel from './components/CreatePanel.vue';
 import OverlordPanel from './components/overlord/OverlordPanel.vue';
 import OverlordSummoner from './components/overlord/OverlordSummoner.vue';
 import { departOverlord, raiseSwing } from './components/overlord/swingMotion.js';
@@ -155,7 +151,7 @@ const hasApi = typeof window !== 'undefined' && Boolean(window.agentController);
 // Every open thread is the most useful view, so the app opens on it.
 const view = ref<'workspaces' | 'threads' | 'open'>('open');
 const settingsOpen = ref(false);
-const newThreadOpen = ref(false);
+const createOpen = ref(false);
 // A thread to open in the terminal panel as soon as its workspace view mounts.
 const initialThreadId = ref<string | null>(null);
 const initialThreadTitle = ref<string | null>(null);
@@ -165,10 +161,7 @@ const overlordOpen = ref(false);
 const overlordBusy = ref(false);
 const { speaking: overlordSpeaking, onEvent: trackOverlordSpeaking } = useOverlordSpeaking();
 const activeWorkspace = ref<CharacterEntity | null>(null);
-const workspaceScene = ref<{
-    refresh: () => Promise<void>;
-    openFinder: () => void;
-} | null>(null);
+const workspaceScene = ref<{ refresh: () => Promise<void> } | null>(null);
 const openThreadsScene = ref<{ refresh: () => Promise<void> } | null>(null);
 const threadScene = ref<{
     openFinder: () => void;
@@ -200,8 +193,27 @@ function openWorkspace(entity: CharacterEntity) {
     view.value = 'threads';
 }
 
+/** A workspace was added (no thread wanted): go to its threads. */
+function onWorkspaceReady(workspace: AddedWorkspace) {
+    createOpen.value = false;
+    settingsOpen.value = false;
+    initialThreadId.value = null;
+    initialThreadTitle.value = null;
+    terminalThreadId.value = null;
+    activeWorkspace.value = {
+        id: workspace.workspaceId,
+        kind: 'workspace',
+        label: workspace.workspaceName,
+        personalityId: workspace.workspaceId,
+        workspacePath: workspace.workspacePath,
+        open: true,
+    };
+    view.value = 'threads';
+}
+
+/** A workspace was added and a thread started in it: go there, its scroll open. */
 function onThreadStarted(result: StartThreadResult) {
-    newThreadOpen.value = false;
+    createOpen.value = false;
     activeWorkspace.value = {
         id: result.workspaceId,
         kind: 'workspace',
@@ -244,14 +256,14 @@ async function onOverlordCommand(command: OverlordCommand) {
     if (command.type === 'showView') {
         turnNavigated = true;
         settingsOpen.value = false;
-        newThreadOpen.value = false;
+        createOpen.value = false;
         view.value = command.view;
         return;
     }
     if (command.type === 'showWorkspace') {
         turnNavigated = true;
         settingsOpen.value = false;
-        newThreadOpen.value = false;
+        createOpen.value = false;
         const sameWorkspace = view.value === 'threads' && activeWorkspace.value?.id === command.workspaceId;
         if (!sameWorkspace) {
             activeWorkspace.value = {
@@ -273,7 +285,7 @@ async function onOverlordCommand(command: OverlordCommand) {
     }
     if (command.type === 'showSettings') {
         turnNavigated = true;
-        newThreadOpen.value = false;
+        createOpen.value = false;
         settingsOpen.value = true;
         return;
     }
@@ -521,13 +533,6 @@ function writeFlag(key: string) {
         transform: translateY(56px);
         opacity: 0;
     }
-}
-
-.divider {
-    width: 3px;
-    height: 30px;
-    margin: 0 3px;
-    background: rgba(190, 210, 180, 0.22);
 }
 
 .boot-hint {

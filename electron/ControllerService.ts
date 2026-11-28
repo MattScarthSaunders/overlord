@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type {
+    AddedWorkspace,
     AgentProvider,
     AppSettings,
     BrowserOption,
@@ -230,8 +231,7 @@ export class ControllerService {
             launch.cwd = workspacePath;
         }
         // The folder may already be a workspace under the other provider's id.
-        const known = (await this.listCatalogWorkspaces())
-            .find((workspace) => sameFolder(workspace.path, workspacePath));
+        const known = await this.knownWorkspace(workspacePath);
         if (known) {
             workspaceId = known.id;
         }
@@ -248,6 +248,30 @@ export class ControllerService {
             workspaceName: path.basename(workspacePath) || workspacePath,
             launch,
         };
+    }
+
+    /**
+     * Make `directory` (created if missing) a workspace in the app. The camp
+     * shows the folders open in the editor, so open it there unless it is
+     * already (or Claude has sessions in it, which puts it in the camp too).
+     */
+    async addWorkspace(directory: string): Promise<AddedWorkspace> {
+        this.syncAdapters();
+        const workspacePath = this.prepareDirectory(directory);
+        const known = await this.knownWorkspace(workspacePath);
+        if (!known?.open) {
+            await this.openWorkspace(workspacePath);
+        }
+        return {
+            workspaceId: known?.id ?? this.cursorAdapter.workspaceIdForPath(workspacePath),
+            workspacePath,
+            workspaceName: path.basename(workspacePath) || workspacePath,
+        };
+    }
+
+    /** The catalog's entry for a folder, under whichever provider's id it has. */
+    private async knownWorkspace(folder: string): Promise<WorkspaceCatalogEntry | undefined> {
+        return (await this.listCatalogWorkspaces()).find((workspace) => sameFolder(workspace.path, folder));
     }
 
     private prepareDirectory(directory: string): string {

@@ -31,6 +31,7 @@ const api: AgentControllerApi = {
     onOverlordEvent: (listener) => subscribe<OverlordEvent>('overlordEvent', listener),
     onOverlordCommand: (listener) => subscribe<OverlordCommand>('overlordCommand', listener),
     startThread: (provider, directory) => ipcRenderer.invoke('startThread', provider, directory),
+    addWorkspace: (directory) => ipcRenderer.invoke('addWorkspace', directory),
     chooseDirectory: () => ipcRenderer.invoke('chooseDirectory'),
     terminalOpen: (threadId, workspacePath, cols, rows, force) =>
         ipcRenderer.invoke('terminalOpen', threadId, workspacePath, cols, rows, force),

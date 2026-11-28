@@ -289,10 +289,11 @@ function registerTerminalIpc() {
             return result;
         },
     );
+    ipcMain.handle('addWorkspace', (_event, directory: string) => service.addWorkspace(directory));
     ipcMain.handle('chooseDirectory', async () => {
         const options: OpenDialogOptions = {
-            title: 'Choose a folder for the new thread',
-            buttonLabel: 'Start here',
+            title: 'Choose a folder for the workspace',
+            buttonLabel: 'Use this folder',
             properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
         };
         const picked = mainWindow

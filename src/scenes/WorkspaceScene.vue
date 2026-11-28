@@ -19,20 +19,9 @@
             </div>
             <LoadingThrobber :active="loading" label="Loading horde..." />
             <p v-if="!loading && !items.length" class="status">
-                No open VS Code workspaces. Use Add to open one.
+                No open VS Code workspaces. Use + to add one.
             </p>
         </div>
-        <!-- Over the bottom bar: the scene sits under it, so the scroll is put
-             at the top of the page rather than in here. -->
-        <Teleport to="body">
-            <Transition :css="false" @leave="rollAway">
-                <WorkspaceFinderPanel
-                    v-if="finderOpen"
-                    @close="finderOpen = false"
-                    @opened="onWorkspaceOpened"
-                />
-            </Transition>
-        </Teleport>
     </section>
 </template>
 
@@ -48,8 +37,6 @@ import type {
 } from '../characters/types.js';
 import CharacterSummaryTip from '../components/CharacterSummaryTip.vue';
 import LoadingThrobber from '../components/LoadingThrobber.vue';
-import WorkspaceFinderPanel from '../components/WorkspaceFinderPanel.vue';
-import { rollAway } from '../components/scroll/scrollMotion.js';
 import { noteThreadActivity } from '../characters/WaveAck.js';
 import { useHoverInfo } from '../composables/useHoverInfo.js';
 import { useLiveRefresh } from '../composables/useLiveRefresh.js';
@@ -65,7 +52,6 @@ const emit = defineEmits<{
 const scrollEl = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const loading = ref(true);
-const finderOpen = ref(false);
 const items = ref<Array<{ entity: CharacterEntity; personality: FacePersonality }>>([]);
 const panel = useHoverInfo();
 const selected = ref<CharacterEntity | null>(null);
@@ -210,11 +196,6 @@ async function refresh(showLoading = true) {
     loading.value = false;
 }
 
-async function onWorkspaceOpened() {
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    await refresh();
-}
-
 // Hover waits this long before showing the summary (so passing over a
 // campfire doesn't flash it), and a moment after leaving before closing
 // (so sliding to the next campfire doesn't flicker it).
@@ -343,11 +324,7 @@ function closePanel() {
     selected.value = null;
 }
 
-function openFinder() {
-    finderOpen.value = true;
-}
-
-defineExpose({ refresh, openFinder });
+defineExpose({ refresh });
 </script>
 
 <style scoped>

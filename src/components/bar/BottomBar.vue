@@ -26,15 +26,27 @@
                 />
             </div>
         </Transition>
+        <!--
+            The runes: this view's own on the left (#view), and those that are
+            always there on the right (the default slot). The middle is a fixed
+            width, so the right-hand runes stay put whatever the view has.
+        -->
         <div
             ref="middleEl"
             class="bar-middle"
+            :style="{ width: `${middleKeepPx}px` }"
             @pointerover="showHint"
             @pointerout="hideHint"
             @focusin="showHint"
             @focusout="hideHint"
         >
-            <slot />
+            <div class="bar-view">
+                <slot name="view" />
+            </div>
+            <span class="bar-divider" aria-hidden="true" />
+            <div class="bar-always">
+                <slot />
+            </div>
         </div>
         <UsageOrb
             class="orb-right"
@@ -59,8 +71,8 @@ import { drawStoneWall } from './stoneWall.js';
 const barEl = ref<HTMLElement | null>(null);
 const wallEl = ref<HTMLCanvasElement | null>(null);
 const middleEl = ref<HTMLElement | null>(null);
-// The widest the runes get (inside a workspace: five of its own, the divider,
-// browser and settings), in css px.
+// The runes' stretch, in css px: room for the most view runes (three, inside a
+// workspace) and the four that are always there, either side of the divider.
 const middleKeepPx = 372;
 let wallObserver: ResizeObserver | null = null;
 let wallFrame = 0;
@@ -307,5 +319,26 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: 9px;
+}
+
+/* This view's runes, up against the divider. */
+.bar-view {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.bar-always {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.bar-divider {
+    width: 3px;
+    height: 30px;
+    margin: 0 3px;
+    background: rgba(190, 210, 180, 0.22);
 }
 </style>
