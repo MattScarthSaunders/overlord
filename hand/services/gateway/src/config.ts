@@ -29,7 +29,7 @@ function readConfig() {
         slackClientSecret: process.env.HAND_SLACK_CLIENT_SECRET ?? '',
         publicApiUrl: (process.env.HAND_PUBLIC_API_URL ?? 'http://127.0.0.1:7801').replace(/\/$/, ''),
         portalUrl: (process.env.HAND_PORTAL_URL ?? 'http://127.0.0.1:5175').replace(/\/$/, ''),
-        googleAllowedDomains: (process.env.HAND_GOOGLE_ALLOWED_DOMAINS ?? 'ubio.ai,ub.io')
+        googleAllowedDomains: (process.env.HAND_GOOGLE_ALLOWED_DOMAINS ?? '')
             .split(',')
             .map((d) => d.trim().toLowerCase())
             .filter(Boolean),

@@ -443,14 +443,13 @@ function registerIpc() {
         async (
             _event,
             personId: string,
-            tokens: { a3?: string; hotel?: string },
+            tokens: Record<string, string>,
         ) => {
             const body: Record<string, string> = {};
-            if (tokens.a3?.trim()) {
-                body.a3 = tokens.a3.trim();
-            }
-            if (tokens.hotel?.trim()) {
-                body.hotel = tokens.hotel.trim();
+            for (const [key, value] of Object.entries(tokens)) {
+                if (value?.trim()) {
+                    body[key] = value.trim();
+                }
             }
             return handServer.adminJson(
                 `/admin/people/${encodeURIComponent(personId)}/vault`,

@@ -1,8 +1,8 @@
-/** Tool flags enforced by the Hexi MCP aggregator. */
+/** Tool flags enforced by the Igor MCP aggregator. */
 export type ToolFlag = "money" | "irreversible" | "metered";
 
 export interface ToolDef {
-  /** Namespaced name, e.g. a3.run_workflow */
+  /** Namespaced name, e.g. fleet.lease_mac */
   name: string;
   description: string;
   flags: ToolFlag[];
@@ -12,69 +12,6 @@ export interface ToolDef {
 
 /** v1 tool catalogue from the spec. */
 export const HAND_TOOLS: ToolDef[] = [
-  // A3
-  {
-    name: "a3.list_projects",
-    description: "List A3 projects the person is a member of",
-    flags: [],
-    inputSchema: { type: "object", properties: {} },
-  },
-  {
-    name: "a3.run_status",
-    description: "Get run status, error rates and latency for a pipeline or workflow",
-    flags: [],
-    inputSchema: {
-      type: "object",
-      properties: { project_id: { type: "string" }, workflow_id: { type: "string" } },
-    },
-  },
-  {
-    name: "a3.run_workflow",
-    description: "Start an A3 workflow run",
-    flags: ["metered"],
-    inputSchema: {
-      type: "object",
-      required: ["workflow_id"],
-      properties: {
-        workflow_id: { type: "string" },
-        browser_minutes_estimate: { type: "number" },
-      },
-    },
-  },
-  {
-    name: "a3.rerun_failures",
-    description: "Re-queue failed runs for a workflow",
-    flags: ["metered"],
-    inputSchema: {
-      type: "object",
-      required: ["workflow_id"],
-      properties: {
-        workflow_id: { type: "string" },
-        limit: { type: "number" },
-        browser_minutes_estimate: { type: "number" },
-      },
-    },
-  },
-  {
-    name: "a3.scaffold_workflow",
-    description: "Open a draft A3 project and scaffold a workflow via the A3 agent",
-    flags: [],
-    inputSchema: {
-      type: "object",
-      required: ["brief"],
-      properties: { brief: { type: "string" }, project_name: { type: "string" } },
-    },
-  },
-  {
-    name: "a3.get_trace",
-    description: "Fetch the full A3 trace for a run",
-    flags: [],
-    inputSchema: {
-      type: "object",
-      required: ["run_id"],
-      properties: { run_id: { type: "string" } },
-    },
-  },
   // Fleet
   {
     name: "fleet.lease_mac",
@@ -107,42 +44,6 @@ export const HAND_TOOLS: ToolDef[] = [
     description: "Fleet health summary for the person's slots",
     flags: [],
     inputSchema: { type: "object", properties: {} },
-  },
-  // Hotel Universe
-  {
-    name: "hotel.search_hotels",
-    description: "Search hotels near a place within a budget",
-    flags: [],
-    inputSchema: {
-      type: "object",
-      required: ["near", "check_in"],
-      properties: {
-        near: { type: "string" },
-        check_in: { type: "string" },
-        check_out: { type: "string" },
-        max_gbp: { type: "number" },
-      },
-    },
-  },
-  {
-    name: "hotel.hotel_details",
-    description: "Hotel details by id",
-    flags: [],
-    inputSchema: {
-      type: "object",
-      required: ["hotel_id"],
-      properties: { hotel_id: { type: "string" } },
-    },
-  },
-  {
-    name: "hotel.nearby_poi",
-    description: "Points of interest near a location",
-    flags: [],
-    inputSchema: {
-      type: "object",
-      required: ["near"],
-      properties: { near: { type: "string" }, kind: { type: "string" } },
-    },
   },
   // Commerce
   {
@@ -203,10 +104,10 @@ export const HAND_TOOLS: ToolDef[] = [
       properties: { booking_id: { type: "string" } },
     },
   },
-  // Wiki (UBIO internal — shared service MCP)
+  // Wiki (company internal — shared service MCP)
   {
     name: "wiki.search",
-    description: "Search the UBIO internal wiki for pages about company topics",
+    description: "Search the internal wiki for pages about company topics",
     flags: [],
     inputSchema: {
       type: "object",
@@ -219,7 +120,7 @@ export const HAND_TOOLS: ToolDef[] = [
   },
   {
     name: "wiki.read",
-    description: "Read a UBIO wiki page by path",
+    description: "Read a company wiki page by path",
     flags: [],
     inputSchema: {
       type: "object",
@@ -229,13 +130,13 @@ export const HAND_TOOLS: ToolDef[] = [
   },
   {
     name: "wiki.today",
-    description: "What's going on at UBIO today: the latest daily update the wiki posted to #general",
+    description: "What's going on today: the latest daily update the wiki posted to #general",
     flags: [],
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "wiki.edit",
-    description: "Replace a UBIO wiki page and commit to GitHub",
+    description: "Replace a company wiki page and commit to GitHub",
     flags: ["irreversible"],
     inputSchema: {
       type: "object",
@@ -305,7 +206,7 @@ export const HAND_TOOLS: ToolDef[] = [
       },
     },
   },
-  // Hexi
+  // Igor
   {
     name: "hand.my_mandate",
     description: "Read the owner's mandate aloud / for the face",

@@ -2,9 +2,9 @@ import { findPersonByEmail } from "./gateway.js";
 import { runTextTurn } from "./runtime.js";
 
 /**
- * Slack as Hexi's second channel: people DM the Hexi bot and the same agent, with
+ * Slack as Igor's second channel: people DM the Igor bot and the same agent, with
  * the same conversation, mandate and log, answers there. Socket Mode, so the Mac
- * running Hexi needs no public URL; it needs the app-level token (xapp-…) with
+ * running Igor needs no public URL; it needs the app-level token (xapp-…) with
  * connections:write, and the bot subscribed to message.im.
  */
 
@@ -40,7 +40,7 @@ async function emailFor(userId: string): Promise<string | null> {
   return email;
 }
 
-/** Post to a person's DM with Hexi, found by their Hexi email. */
+/** Post to a person's DM with Igor, found by their Igor email. */
 export async function dmPerson(email: string, text: string): Promise<void> {
   const u = await slackApi<{ user: { id: string } }>("users.lookupByEmail", { email }, BOT_TOKEN, "GET");
   const dm = await slackApi<{ channel: { id: string } }>("conversations.open", { users: u.user.id });
@@ -78,7 +78,7 @@ export async function handleDm(
   const email = await deps.emailFor(ev.user).catch(() => null);
   const person = email ? await deps.findPersonByEmail(email) : null;
   if (!person) {
-    const reply = "I don't know you yet. Ask a Hexi admin to onboard you, then message me again.";
+    const reply = "I don't know you yet. Ask a Igor admin to onboard you, then message me again.";
     await deps.post(ev.channel, reply);
     return reply;
   }

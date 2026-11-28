@@ -146,8 +146,6 @@ export class MemoryStore {
     this.people.set(id, person);
     const mandate = createMandate(id, opts.role_group);
     this.mandates.set(id, mandate);
-    // Interim: A3 + Hotel Universe tokens are pasted by the person at hand.ubio.dev.
-    // Auto-issue APIs do not exist yet on those products. Rehydrate from disk if present.
     const saved = loadVaultFile()[person.email] ?? {};
     this.vault.set(id, { ...saved });
     this.ownership.set(
@@ -158,7 +156,7 @@ export class MemoryStore {
           kind: "project",
           name: "Demo pipelines",
           health: "healthy",
-          source: "a3_project",
+          source: "project",
           updated_at: new Date().toISOString(),
         },
       ]),
@@ -328,7 +326,7 @@ export class MemoryStore {
   }
 
   /** Services the person pastes themselves until product admin APIs exist. */
-  static readonly PASTEABLE_SERVICES = ["a3", "hotel"] as const;
+  static readonly PASTEABLE_SERVICES: readonly string[] = [];
 
   vaultStatus(personId: string): Record<string, { configured: boolean; hint: string | null }> {
     const v = this.vault.get(personId) ?? {};
@@ -345,7 +343,7 @@ export class MemoryStore {
 
   setVaultTokens(
     personId: string,
-    tokens: Partial<Record<(typeof MemoryStore.PASTEABLE_SERVICES)[number], string>>,
+    tokens: Record<string, string | undefined>,
   ): Record<string, { configured: boolean; hint: string | null }> {
     const current = { ...(this.vault.get(personId) ?? {}) };
     for (const key of MemoryStore.PASTEABLE_SERVICES) {

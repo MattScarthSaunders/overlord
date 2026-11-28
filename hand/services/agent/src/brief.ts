@@ -1,6 +1,6 @@
 import type { PersonPrefs } from "@hand/protocol";
 
-/** The morning brief: what Hexi is asked, and when it is due. No I/O, so both runtimes share it. */
+/** The morning brief: what Igor is asked, and when it is due. No I/O, so both runtimes share it. */
 
 export const BRIEF_PROMPT =
   "This is my scheduled morning brief, not something I just typed. Call hand.brief, then write the brief for Slack: "

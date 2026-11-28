@@ -16,7 +16,7 @@ export interface FocusHit {
 /**
  * Open or focus something on this Mac by spoken name:
  * - installed apps (Slack, Arc, Calendar, …) via `open -a` (focuses if running)
- * - local ubio projects via the same lookup as hand.code
+ * - local projects via the same lookup as hand.code
  * - other app windows by System Events title (when the OS exposes one)
  */
 export function resolveAndFocus(query: string): {
@@ -288,7 +288,7 @@ function runOsascript(source: string): { ok: true; stdout: string } | { ok: fals
 function accessibilityHint(detail?: string): string {
   const text = (detail ?? '').toLowerCase();
   if (text.includes('not allowed') || text.includes('1002') || text.includes('assistive') || text.includes('-1719')) {
-    return 'I need Accessibility permission for this Mac (System Settings → Privacy & Security → Accessibility → allow Hexi / node), then try again.';
+    return 'I need Accessibility permission for this Mac (System Settings → Privacy & Security → Accessibility → allow Igor / node), then try again.';
   }
   if (!detail) return "I couldn't talk to the window manager.";
   return `I couldn't do that: ${detail.slice(0, 120)}`;

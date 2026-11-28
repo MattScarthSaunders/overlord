@@ -41,7 +41,7 @@ export function parsePersonPatch(body: unknown): { ok: true; patch: PersonPatch 
   return { ok: true, patch };
 }
 
-/** Settings a person changes by asking Hexi. */
+/** Settings a person changes by asking Igor. */
 export interface PersonPrefs {
   /** IANA zone, e.g. Europe/London. */
   timezone: string;
@@ -59,7 +59,7 @@ export const DEFAULT_PREFS: PersonPrefs = {
   brief_time: "08:30",
 };
 
-/** Something the person asked Hexi to remember. Private to them. */
+/** Something the person asked Igor to remember. Private to them. */
 export interface MemoryNote {
   id: string;
   text: string;
@@ -88,7 +88,7 @@ export interface TaskLogEntry {
   tool?: string;
   /** Every tool the turn called, in order. */
   tools?: string[];
-  /** What Hexi answered, trimmed. */
+  /** What Igor answered, trimmed. */
   reply?: string;
   /** "device" or "slack". */
   channel?: string;
@@ -103,7 +103,7 @@ export interface TaskLogEntry {
 export interface Recipe {
   id: string;
   title: string;
-  /** Exported A3 workflow fragment (opaque JSON for v1 stub) */
+  /** Exported workflow fragment (opaque JSON for v1 stub) */
   workflow_fragment: unknown;
   /** Conversation that produced it (owner-visible) */
   conversation_excerpt: string;

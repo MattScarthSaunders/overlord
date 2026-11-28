@@ -1,6 +1,6 @@
 export type OwnershipHealth = "healthy" | "degraded" | "down" | "unknown";
 
-export type OwnershipSource = "a3_project" | "a3_workflow" | "oncall" | "hand_task";
+export type OwnershipSource = "project" | "workflow" | "oncall" | "hand_task";
 
 export interface OwnedResource {
   id: string;

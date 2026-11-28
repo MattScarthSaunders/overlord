@@ -99,7 +99,7 @@ export async function endTurn(opts: { turn_id: string; person_id: string; text?:
     const transcript = turn.text?.trim() || "";
     if (!transcript) {
       out.say(turn.audioChunks > 0 ? "I didn't catch that. Try again?" : "I didn't catch that.");
-      await out.face({ state: "idle", hexi: "ready" });
+      await out.face({ state: "idle", igor: "ready" });
       return { reply: "", summary: "empty", delivered: out.delivered() };
     }
 
@@ -129,7 +129,7 @@ export async function endTurn(opts: { turn_id: string; person_id: string; text?:
       if (err instanceof LlmError && /context|too long|maximum/i.test(err.message)) resetSession(opts.person_id);
       const reply = friendlyError(err);
       out.say(reply);
-      await out.face({ state: "idle", hexi: "ready" });
+      await out.face({ state: "idle", igor: "ready" });
       return { reply, summary: "llm_error", delivered: out.delivered() };
     }
 
@@ -138,17 +138,17 @@ export async function endTurn(opts: { turn_id: string; person_id: string; text?:
       return { reply: "", summary: "cancelled", delivered: true };
     }
     if (outcome.silent) {
-      // Woken by mistake: no "hexi" at the start. Say nothing, keep it out of the conversation and the log.
+      // Woken by mistake: no "igor" at the start. Say nothing, keep it out of the conversation and the log.
       console.log(`[agent] turn ${opts.turn_id.slice(0, 8)} ignored: no wake word`);
-      await out.face({ state: "idle", hexi: "ready" });
+      await out.face({ state: "idle", igor: "ready" });
       return { reply: "", summary: "no_wake_word", delivered: true };
     }
     commitTurn(session, outcome.messages);
     await out.done();
     await out.face(
       outcome.asked
-        ? { state: "attention", hexi: "curious" }
-        : { state: "idle", hexi: outcome.settleHexi ?? "ready" },
+        ? { state: "attention", igor: "curious" }
+        : { state: "idle", igor: outcome.settleIgor ?? "ready" },
     );
     await logTurn(opts.person_id, opts.turn_id, "device", transcript, outcome);
     return {
@@ -222,7 +222,7 @@ async function logTurn(personId: string, turnId: string, channel: Channel, trans
 function deviceOutput(personId: string, turnId: string) {
   let ok = true;
   let speaking = false;
-  let speakHexi: FaceUpdate["hexi"] = "talking";
+  let speakIgor: FaceUpdate["igor"] = "talking";
   let chain: Promise<unknown> = Promise.resolve();
   const queue = (fn: () => Promise<boolean>) => {
     chain = chain.then(fn).then((r) => {
@@ -241,7 +241,7 @@ function deviceOutput(personId: string, turnId: string) {
           person_id: personId,
           turn_id: turnId,
           say: clean,
-          ...(first ? { face: { state: "speaking", hexi: speakHexi } as FaceUpdate } : {}),
+          ...(first ? { face: { state: "speaking", igor: speakIgor } as FaceUpdate } : {}),
           audio: { visemes: [...synthesizeVisemesFromText(clean, durationMs)], pcm_b64 },
         });
       });
@@ -249,7 +249,7 @@ function deviceOutput(personId: string, turnId: string) {
     face(update: FaceUpdate) {
       // Once speaking, a "working" face would cut the talking mouth; the device holds talking itself.
       if (speaking && (update.state === "working" || update.state === "thinking")) return Promise.resolve();
-      if (update.hexi) speakHexi = update.hexi;
+      if (update.igor) speakIgor = update.igor;
       queue(() => pushToGateway({ person_id: personId, turn_id: turnId, face: update }));
       return chain;
     },
@@ -282,7 +282,7 @@ async function runStubTurn(
   const reply = [plan.reply, toolNote].filter(Boolean).join(" ");
   out.say(reply);
   await out.done();
-  await out.face({ state: "idle", hexi: plan.returnHexi ?? "ready" });
+  await out.face({ state: "idle", igor: plan.returnIgor ?? "ready" });
   await appendTaskLog({ person_id: personId, turn_id: turnId, summary: transcript.slice(0, 160), reply: reply.slice(0, 300), channel: "device" });
   return { reply, summary: plan.summary, tool: plan.tool?.name, delivered: out.delivered() };
 }

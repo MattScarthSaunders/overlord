@@ -22,11 +22,11 @@ import {
   runAgentControllerTool,
 } from "./agent-controller-bridge.js";
 
-/** Hexi-native tools that never leave Hexi. */
+/** Igor-native tools that never leave Igor. */
 export const LOCAL_TOOL_DEFS = [
   {
     name: "hand.my_mandate",
-    description: "Read the person's Hexi mandate (limits, usage, permissions) aloud",
+    description: "Read the person's Igor mandate (limits, usage, permissions) aloud",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -44,7 +44,7 @@ export const LOCAL_TOOL_DEFS = [
   {
     name: "hand.brief",
     description:
-      "One call for a catch-up: the rest of today's calendar, health of what they own, A3 failures in the last day, Slack mentions and DMs, and what you did yesterday. Use for \"morning\", \"what's my day\", \"catch me up\".",
+      "One call for a catch-up: the rest of today's calendar, health of what they own, Slack mentions and DMs, and what you did yesterday. Use for \"morning\", \"what's my day\", \"catch me up\".",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -54,7 +54,7 @@ export const LOCAL_TOOL_DEFS = [
     inputSchema: {
       type: "object",
       required: ["text"],
-      properties: { text: { type: "string", description: "One short fact, in third person: \"Works on the Kiwi crawler\"" } },
+      properties: { text: { type: "string", description: "One short fact, in third person: \"Works on the platform team\"" } },
     },
   },
   {
@@ -68,7 +68,7 @@ export const LOCAL_TOOL_DEFS = [
   },
   {
     name: "hand.set_preferences",
-    description: "Change the person's Hexi settings: their time zone, and whether a morning brief arrives as a Slack DM on working days and at what time.",
+    description: "Change the person's Igor settings: their time zone, and whether a morning brief arrives as a Slack DM on working days and at what time.",
     inputSchema: {
       type: "object",
       properties: {
@@ -81,7 +81,7 @@ export const LOCAL_TOOL_DEFS = [
   {
     name: "hand.find_tools",
     description:
-      "Look for more tools when none of the ones you have fits: A3 datasets, A3 project and service admin, published A3 workflows, hotel lists, pricing and exports. Matching tools become available for the rest of the conversation.",
+      "Look for more tools when none of the ones you have fits the request. Matching tools become available for the rest of the conversation.",
     inputSchema: {
       type: "object",
       required: ["need"],
@@ -102,7 +102,7 @@ export const LOCAL_TOOL_DEFS = [
   {
     name: "hand.code",
     description:
-      "Open a local project folder in VS Code (`code`). Pass the project name as spoken (e.g. \"flight search service\" → flight-search-service under Documents/ubio). Use for \"open X in code\" / \"open X in VS Code\".",
+      "Open a local project folder in VS Code (`code`). Pass the project name as spoken (e.g. \"flight search service\" → flight-search-service under Documents). Use for \"open X in code\" / \"open X in VS Code\".",
     inputSchema: {
       type: "object",
       required: ["project"],
@@ -138,7 +138,7 @@ export const LOCAL_TOOL_DEFS = [
   {
     name: "hand.focus_window",
     description:
-      "Open or focus anything on this Mac by name: installed apps (Slack, Arc, Calendar, Chrome… — opens if needed), local ubio projects (same names as hand.code), or a specific window title when the OS exposes one. Use for \"go to X\", \"focus X\", \"switch to X\", \"bring up X\". Prefer this over hand.open_app / hand.code when they want whatever is already there (or the app itself).",
+      "Open or focus anything on this Mac by name: installed apps (Slack, Arc, Calendar, Chrome… — opens if needed), local projects (same names as hand.code), or a specific window title when the OS exposes one. Use for \"go to X\", \"focus X\", \"switch to X\", \"bring up X\". Prefer this over hand.open_app / hand.code when they want whatever is already there (or the app itself).",
     inputSchema: {
       type: "object",
       required: ["query"],
@@ -159,8 +159,6 @@ export interface LocalCtx {
   credentials: Record<string, string>;
   /** Tools the model is not offered every turn. */
   deferredTools: () => Promise<{ name: string; description: string }[]>;
-  /** Failed A3 jobs in the last day, or null without an A3 token. */
-  a3Failures: () => Promise<unknown>;
 }
 
 export type LocalResult = { spoken: string; data: unknown; refused?: boolean };
@@ -225,10 +223,9 @@ export async function runLocalTool(name: string, args: Record<string, unknown>, 
 
     case "hand.brief": {
       const yesterday = sinceIso("yesterday", tz);
-      const [calendar, slack, a3, tasks] = await Promise.all([
+      const [calendar, slack, tasks] = await Promise.all([
         todaysEvents(ctx.credentials.google, tz),
         slackDigest(ctx.credentials.slack_user, 18).catch(() => null),
-        ctx.a3Failures().catch(() => null),
         handData().tasks(ctx.personId, yesterday, 20),
       ]);
       const owned = ctx.ownership?.resources ?? [];
@@ -242,7 +239,6 @@ export async function runLocalTool(name: string, args: Record<string, unknown>, 
             needs_attention: owned.filter((r) => r.health !== "healthy").map((r) => ({ name: r.name, health: r.health, reason: r.reason })),
             healthy: owned.filter((r) => r.health === "healthy").length,
           },
-          a3_failures_last_day: a3 ?? "no A3 token",
           slack: slack ?? "not connected",
           hand_yesterday: tasks.filter((t) => t.reply !== undefined).slice(0, 8).map((t) => compactTask(t, tz)),
         },

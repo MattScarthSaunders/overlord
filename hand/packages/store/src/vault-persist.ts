@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * Dev persistence for pasted A3 / Hotel Universe tokens.
+ * Dev persistence for pasted vault tokens.
  * Keyed by email so tokens survive gateway restarts + reseed (new person ids).
  * Default path: <repo>/data/vault.json (gitignored via data/).
  */

@@ -1,8 +1,8 @@
 import { config } from "./config.js";
 
 /**
- * Hexi's Slack bot. One shared bot token (HAND_SLACK_BOT_TOKEN) in .env;
- * people are found in the workspace by their Hexi email, never pasted IDs.
+ * Igor's Slack bot. One shared bot token (HAND_SLACK_BOT_TOKEN) in .env;
+ * people are found in the workspace by their Igor email, never pasted IDs.
  * Bot scopes: chat:write, im:write, users:read, users:read.email.
  */
 
@@ -10,7 +10,7 @@ export const SLACK_TOOL_DEFS = [
   {
     name: "slack.message_me",
     description:
-      "DM the person on Slack from Hexi. For things they need to click, copy or keep: links from tool results, IDs and references, commands, or detail too long to speak. Reaches only this person.",
+      "DM the person on Slack from Igor. For things they need to click, copy or keep: links from tool results, IDs and references, commands, or detail too long to speak. Reaches only this person.",
     inputSchema: {
       type: "object",
       required: ["text"],
@@ -119,7 +119,7 @@ async function slackApi<T>(
 /**
  * Reading the person's own Slack, with the user token they granted at the portal
  * (vault key "slack_user", JSON { token, user_id }). Read-only: sending stays with
- * the Hexi bot, and only ever to the person.
+ * the Igor bot, and only ever to the person.
  */
 export const SLACK_USER_TOOL_DEFS = [
   {
@@ -234,7 +234,7 @@ export async function runSlackUserTool(tool: string, args: Record<string, unknow
   const cred = parseSlackUserCred(raw);
   if (!cred) {
     return {
-      spoken: "I can't read your Slack yet. Connect Slack at hand.ubio.dev, then ask again.",
+      spoken: `I can't read your Slack yet. Connect Slack at ${config.setupHint}, then ask again.`,
       result: { error: "missing_credential", missing: "slack_user" },
       refused: true,
     };
@@ -299,7 +299,7 @@ export async function runSlackUserTool(tool: string, args: Record<string, unknow
     console.warn(`[mcp] ${tool} failed`, msg);
     const reconnect = /invalid_auth|token_revoked|account_inactive|not_authed|missing_scope/.test(code);
     return {
-      spoken: reconnect ? "My access to your Slack has lapsed. Reconnect Slack at hand.ubio.dev." : `That Slack call failed: ${msg}`,
+      spoken: reconnect ? `My access to your Slack has lapsed. Reconnect Slack at ${config.setupHint}.` : `That Slack call failed: ${msg}`,
       result: { error: msg },
       refused: true,
     };

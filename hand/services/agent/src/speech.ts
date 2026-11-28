@@ -55,24 +55,20 @@ export class SentenceChunker {
 
 const FILLERS: [RegExp, string[]][] = [
   [/^wiki\./, ["Let me look that up.", "Checking the wiki.", "One sec, having a look."]],
-  [/^a3\./, ["Checking A3.", "Having a look at A3.", "One sec, pulling that from A3."]],
   [/^calendar\./, ["Checking your calendar.", "Let me look at your diary."]],
   [/^slack\.message_me$/, ["Sending that over."]],
   [/^slack\./, ["Having a look at Slack.", "Checking Slack."]],
-  [/^hotel\./, ["Looking at hotels.", "Checking Hotel Universe."]],
   [/^hand\.brief$/, ["Right, pulling it together.", "One sec, rounding it all up."]],
   [/^hand\.my_tasks$/, ["Checking your log."]],
   [/^hand\.find_tools$/, ["One sec."]],
 ];
-/** Everything Hexi says from a fixed script, for the gateway to synthesise ahead of time. */
+/** Everything Igor says from a fixed script, for the gateway to synthesise ahead of time. */
 export function stockPhrases(): string[] {
   return [...new Set([...FILLERS.flatMap(([, p]) => p), "One sec.", "Give me a moment.", "It's go time.", ...STILL_WAITING])];
 }
 
 export const STILL_WAITING = [
-  "Still waiting on A3. It's taking its time.",
   "The wiki's being slow. Bear with me.",
-  "Hotel Universe is taking a moment.",
   "Still on it.",
 ];
 

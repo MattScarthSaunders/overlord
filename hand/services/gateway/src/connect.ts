@@ -63,7 +63,7 @@ export async function exchangeGoogleCode(code: string, email: string): Promise<s
     throw new ConnectError("scope_missing", "Calendar access was not granted. Tick the calendar box and try again.");
   }
   if (!json.refresh_token) {
-    throw new ConnectError("no_refresh_token", "Google did not return offline access. Remove Hexi from your Google account's third-party access and connect again.");
+    throw new ConnectError("no_refresh_token", "Google did not return offline access. Remove Igor from your Google account's third-party access and connect again.");
   }
   return json.refresh_token;
 }
@@ -72,7 +72,7 @@ export async function revokeGoogle(refreshToken: string): Promise<void> {
   await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(refreshToken)}`, { method: "POST" }).catch(() => undefined);
 }
 
-/** Same address, or the same name at two of UBIO's own domains (mg@ub.io = mg@ubio.ai). */
+/** Same address, or the same name at two allowed Google domains. */
 function samePerson(a: string, b: string): boolean {
   const [la, da] = a.toLowerCase().split("@");
   const [lb, db] = b.toLowerCase().split("@");

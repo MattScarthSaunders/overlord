@@ -10,7 +10,7 @@ export interface PendingAction {
   person_id: string;
   tool: string;
   args: Record<string, unknown>;
-  /** What will happen, in words to say aloud: "edit the wiki page a3/roadmap". */
+  /** What will happen, in words to say aloud: "edit the wiki page handbook/expenses". */
   summary: string;
   expires_at: number;
 }
@@ -83,14 +83,6 @@ function describeAction(tool: string, args: Record<string, unknown>): string {
   switch (tool) {
     case "wiki.edit":
       return `edit the wiki page ${s("path").replace(/\.md$/, "")}`;
-    case "a3.org.cancel_job":
-      return "cancel that A3 job";
-    case "a3.org.terminate_dataset_run":
-      return "stop that dataset run";
-    case "a3.org.publish_project":
-      return `publish the A3 project ${s("project")}`.trim();
-    case "a3.org.create_project":
-      return `create the A3 project ${s("name")}`.trim();
     case "calendar.create_event": {
       const who = Array.isArray(args.attendees) && args.attendees.length
         ? ` and invite ${args.attendees.length === 1 ? String(args.attendees[0]) : `${args.attendees.length} people`}`

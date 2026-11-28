@@ -93,7 +93,7 @@ async function accessToken(refreshToken: string): Promise<string> {
     throw new CalendarError(
       json.error === "invalid_grant" ? "reconnect" : "token_failed",
       json.error === "invalid_grant"
-        ? "Google access has expired or been revoked. Reconnect Calendar at hand.ubio.dev."
+        ? `Google access has expired or been revoked. Reconnect Calendar at ${config.setupHint}.`
         : `Google token refresh failed (${json.error ?? res.status}).`,
     );
   }
@@ -204,11 +204,11 @@ export async function runCalendarTool(opts: {
 }): Promise<CalendarResult> {
   const { tool, args, tz } = opts;
   if (!calendarConfigured()) {
-    return { spoken: "Calendar is not set up on this Hexi server.", result: { error: "calendar_not_configured" }, refused: true };
+    return { spoken: "Calendar is not set up on this Igor server.", result: { error: "calendar_not_configured" }, refused: true };
   }
   if (!opts.refreshToken) {
     return {
-      spoken: "Your calendar isn't connected. Connect Google Calendar at hand.ubio.dev, then ask again.",
+      spoken: `Your calendar isn't connected. Connect Google Calendar at ${config.setupHint}, then ask again.`,
       result: { error: "missing_credential", missing: "google" },
       refused: true,
     };

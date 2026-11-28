@@ -24,13 +24,13 @@ export type GatewayToDeviceEvent =
   | { type: "error"; code: string; message: string }
   | { type: "session"; token: string; person_name: string; expires_at: string }
   | { type: "cancel"; turn_id: string }
-  /** Version of Hexi's pose file (hexi-poses.json). Devices fetch /device/<key>/face when theirs differs. */
+  /** Version of Igor's pose file (igor-poses.json). Devices fetch /device/<key>/face when theirs differs. */
   | { type: "face_poses"; etag: string }
   /** What speech-to-text heard on a voice turn. Devices may log or ignore it. */
   | { type: "heard"; turn_id: string; text: string }
   /**
    * System-audio visualiser. `on` enters/leaves the mode; `bands` are 0..255 levels
-   * pushed from the Mac (typically 8 bars). The puck paints them under Hexi.
+   * pushed from the Mac (typically 8 bars). The puck paints them under Igor.
    */
   | { type: "viz"; on?: boolean; bands?: number[] }
   /** A puck that connected without a key: show this code until someone claims it at claim_url. */

@@ -10,7 +10,7 @@ const OPENAI = "https://api.openai.com/v1";
 
 /** Names the recogniser would otherwise mishear. */
 const ASR_PROMPT =
-  "Igor, Eegor, UBIO, A3, Skyscanner, Booking.com, Hotel Universe, Kiwi, mandate, pipeline, workflow.";
+  "Igor, Eegor, mandate, pipeline, workflow.";
 
 export function voiceEnabled(): boolean {
   return Boolean(config.openaiApiKey);
@@ -95,7 +95,7 @@ export async function transcribe(pcm: Buffer): Promise<string> {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "");
   const prompt = ASR_PROMPT.toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const promptTail = "ubioa3skyscannerbookingcomhoteluniversekiwimandatepipelineworkflow";
+  const promptTail = "mandatepipelineworkflow";
   if (!heard) return "";
   if (heard === prompt) return "";
   if (heard.length > 24 && prompt.startsWith(heard)) return "";
@@ -169,7 +169,6 @@ class Resample24to16 {
 function spoken(text: string): string {
   return text
     .replace(/[*_`#]+/g, "")
-    .replace(/\bubio\b/gi, "you-bee-oh")
     .replace(/\bigor\b/gi, "ee-gore");
 }
 

@@ -3,9 +3,9 @@ import { config } from "./config.js";
 import type { PersonCtx } from "./gateway.js";
 
 /**
- * The per-turn facts Hexi needs and cannot look up: what time it is where the
+ * The per-turn facts Igor needs and cannot look up: what time it is where the
  * person is, who they are, what they own, what is connected, what they asked
- * Hexi to remember and what Hexi did for them lately.
+ * Igor to remember and what Igor did for them lately.
  */
 export function buildContext(opts: {
   ctx: PersonCtx;
@@ -43,11 +43,9 @@ export function buildContext(opts: {
 
   const setup = config.setupHint;
   lines.push("Connected:");
-  lines.push(`  A3: ${ctx.credentials.a3 ? "yes" : `no, paste a token in ${setup}`}`);
-  lines.push(`  Hotel Universe: ${ctx.credentials.hotel ? "yes" : `no, paste a key in ${setup}`}`);
   lines.push(`  Google Calendar: ${has("calendar.") ? "yes" : ctx.connected.google ? "connected, but not available on the server" : `no, connect it in ${setup}`}`);
   lines.push(`  Reading their Slack: ${has("slack.mentions") ? "yes" : `no, connect Slack in ${setup}`}`);
-  lines.push(`  Slack DMs from Hexi: ${has("slack.message_me") ? "yes" : "not configured on the server"}`);
+  lines.push(`  Slack DMs from Igor: ${has("slack.message_me") ? "yes" : "not configured on the server"}`);
   lines.push(`  Wiki: ${has("wiki.") ? "yes (shared service)" : "not configured on the server"}`);
   lines.push(`Morning brief by Slack: ${ctx.prefs.brief_dm ? `on, ${ctx.prefs.brief_time} on working days` : "off"}.`);
 

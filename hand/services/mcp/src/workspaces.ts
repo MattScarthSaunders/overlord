@@ -10,12 +10,12 @@ export interface WorkspaceHit {
   score: number;
 }
 
-/** Directories Hexi can open in VS Code / Cursor. */
+/** Directories Igor can open in VS Code / Cursor. */
 export function workspaceRoots(): string[] {
   const raw = config.workspaceRoots.trim();
   const listed = raw
     ? raw.split(",").map((p) => resolve(expandHome(p.trim()))).filter(Boolean)
-    : [resolve(homedir(), "Documents/ubio")];
+    : [resolve(homedir(), "Documents")];
   return listed.filter((p) => existsSync(p));
 }
 

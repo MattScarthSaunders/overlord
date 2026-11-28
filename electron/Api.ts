@@ -395,7 +395,7 @@ export type AgentControllerApi = {
     handBindDevice: (deviceId: string, personId: string) => Promise<unknown>;
     handSaveVault: (
         personId: string,
-        tokens: { a3?: string; hotel?: string },
+        tokens: Record<string, string>,
     ) => Promise<unknown>;
     handClearVault: (personId: string, service: string) => Promise<unknown>;
     handOpenPath: (which: 'env' | 'log' | 'home') => Promise<string>;

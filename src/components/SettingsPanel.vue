@@ -127,7 +127,7 @@
 
         <template v-else>
             <div class="row between">
-                <h3 class="grow">Hexi local server</h3>
+                <h3 class="grow">Igor local server</h3>
                 <span class="pill" :class="handStatus?.running ? 'ok' : 'down'">
                     {{ handStatus?.running ? 'Running' : 'Stopped' }}
                 </span>
@@ -196,8 +196,8 @@
             </section>
 
             <section class="card">
-                <h4>Your Hexi account</h4>
-                <p class="hint">Who you are, which puck is yours, and your A3 / Hotel tokens.</p>
+                <h4>Your Igor account</h4>
+                <p class="hint">Who you are, which puck is yours, and connected accounts.</p>
                 <div class="row end">
                     <label class="grow">
                         Person
@@ -246,26 +246,6 @@
                     </div>
                 </div>
                 <p class="hint">{{ vaultStatusText }}</p>
-                <label>
-                    A3 access token
-                    <textarea v-model="vaultA3" rows="2" placeholder="Paste to set / replace" />
-                </label>
-                <label>
-                    Hotel Universe API key
-                    <textarea v-model="vaultHotel" rows="2" placeholder="Paste to set / replace" />
-                </label>
-                <div class="row wrap">
-                    <RuneButton
-                        icon="save"
-                        size="small"
-                        tone="gold"
-                        label="Save tokens"
-                        :disabled="handBusy"
-                        @click="saveVault"
-                    />
-                    <button type="button" :disabled="handBusy" @click="clearVault('a3')">Clear A3</button>
-                    <button type="button" :disabled="handBusy" @click="clearVault('hotel')">Clear Hotel</button>
-                </div>
                 <p class="msg" :class="vaultMsgKind">{{ vaultMsg }}</p>
 
                 <h4>Devices</h4>
@@ -377,8 +357,6 @@ const configMsgKind = ref('');
 const showOnboard = ref(false);
 const newName = ref('');
 const newEmail = ref('');
-const vaultA3 = ref('');
-const vaultHotel = ref('');
 const envDraft = reactive<Record<string, string>>({});
 let pollTimer: number | null = null;
 
@@ -387,17 +365,11 @@ const vaultStatusText = computed(() => {
     if (!status?.selectedPersonId || !status.vault) {
         return status?.people?.length
             ? 'Select a person.'
-            : 'Create a person to store A3 / Hotel tokens.';
+            : 'Create a person to connect accounts.';
     }
     const vault = status.vault as {
-        vault?: {
-            a3?: { configured?: boolean; hint?: string };
-            hotel?: { configured?: boolean; hint?: string };
-        };
         connected?: { google?: boolean; slack_user?: boolean };
     };
-    const a3 = vault.vault?.a3;
-    const hotel = vault.vault?.hotel;
     const connected = vault.connected ?? {};
     const puckPerson = status.devices.find((d) => d.online && d.person_id)?.person_id;
     const puckNote = puckPerson && puckPerson !== status.selectedPersonId
@@ -406,8 +378,6 @@ const vaultStatusText = computed(() => {
             ? 'Editing the person bound to the online puck.'
             : '';
     return [
-        a3?.configured ? `A3 saved (${a3.hint})` : 'A3 not set',
-        hotel?.configured ? `Hotel saved (${hotel.hint})` : 'Hotel not set',
         connected.google ? 'Calendar connected' : 'Calendar not connected',
         connected.slack_user ? 'Slack user connected' : 'Slack user not connected',
         puckNote,
@@ -663,48 +633,6 @@ async function createPerson() {
             newName.value = '';
             newEmail.value = '';
             return { ok: true, message: `Created ${name}.` };
-        },
-    );
-}
-
-async function saveVault() {
-    await withHandMsg(
-        (text) => { vaultMsg.value = text; },
-        (kind) => { vaultMsgKind.value = kind; },
-        async () => {
-            if (!handStatus.value?.selectedPersonId) {
-                return { ok: false, error: 'Select a person first.' };
-            }
-            if (!vaultA3.value.trim() && !vaultHotel.value.trim()) {
-                return { ok: false, error: 'Paste at least one token.' };
-            }
-            await window.agentController.handSaveVault(handStatus.value.selectedPersonId, {
-                a3: vaultA3.value,
-                hotel: vaultHotel.value,
-            });
-            vaultA3.value = '';
-            vaultHotel.value = '';
-            return { ok: true, message: 'Saved to local vault.' };
-        },
-    );
-}
-
-async function clearVault(serviceName: string) {
-    await withHandMsg(
-        (text) => { vaultMsg.value = text; },
-        (kind) => { vaultMsgKind.value = kind; },
-        async () => {
-            if (!handStatus.value?.selectedPersonId) {
-                return { ok: false, error: 'Select a person first.' };
-            }
-            await window.agentController.handClearVault(
-                handStatus.value.selectedPersonId,
-                serviceName,
-            );
-            return {
-                ok: true,
-                message: serviceName === 'a3' ? 'Cleared A3.' : 'Cleared Hotel Universe.',
-            };
         },
     );
 }

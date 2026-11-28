@@ -3,8 +3,8 @@ export const RoleGroups = ["engineering", "data", "commercial", "ops"] as const;
 export type RoleGroup = (typeof RoleGroups)[number];
 
 export interface MandateLimits {
-  /** Browser-minutes / day against A3 runs Hexi starts */
-  a3_browser_minutes_per_day: number;
+  /** Browser-minutes / day against runs Igor starts */
+  browser_minutes_per_day: number;
   /** Mac mini slots from the Scaleway pool */
   fleet_slots: number;
   /** Lease length in hours */
@@ -13,12 +13,12 @@ export interface MandateLimits {
   commerce_per_transaction_gbp: number;
   /** Max £ commerce / calendar month */
   commerce_per_month_gbp: number;
-  /** Whether Hexi may send Slack/email (vs draft only) */
+  /** Whether Igor may send Slack/email (vs draft only) */
   external_send: boolean;
 }
 
 export interface MandateUsage {
-  a3_browser_minutes_today: number;
+  browser_minutes_today: number;
   commerce_month_gbp: number;
   fleet_slots_in_use: number;
   day_key: string; // YYYY-MM-DD local
@@ -37,7 +37,7 @@ export interface Mandate {
 }
 
 export const DEFAULT_MANDATE_LIMITS: MandateLimits = {
-  a3_browser_minutes_per_day: 200,
+  browser_minutes_per_day: 200,
   fleet_slots: 1,
   fleet_lease_hours: 2,
   commerce_per_transaction_gbp: 250,
@@ -46,7 +46,7 @@ export const DEFAULT_MANDATE_LIMITS: MandateLimits = {
 };
 
 export const LEAD_CEILINGS: MandateLimits = {
-  a3_browser_minutes_per_day: 2000,
+  browser_minutes_per_day: 2000,
   fleet_slots: 5,
   fleet_lease_hours: 2,
   commerce_per_transaction_gbp: 2500,
@@ -58,7 +58,7 @@ export function emptyUsage(now = new Date()): MandateUsage {
   const day = now.toISOString().slice(0, 10);
   const month = day.slice(0, 7);
   return {
-    a3_browser_minutes_today: 0,
+    browser_minutes_today: 0,
     commerce_month_gbp: 0,
     fleet_slots_in_use: 0,
     day_key: day,
@@ -86,7 +86,7 @@ export function formatMandateSpoken(m: Mandate): string {
   const L = m.limits;
   const U = m.usage;
   return [
-    `You have ${L.a3_browser_minutes_per_day} browser minutes a day, ${U.a3_browser_minutes_today} used.`,
+    `You have ${L.browser_minutes_per_day} browser minutes a day, ${U.browser_minutes_today} used.`,
     `${L.fleet_slots} Mac mini slot${L.fleet_slots === 1 ? "" : "s"}, ${L.fleet_lease_hours}-hour lease.`,
     `Commerce up to £${L.commerce_per_transaction_gbp} per booking, £${L.commerce_per_month_gbp} a month.`,
     L.external_send
@@ -99,7 +99,7 @@ export function formatMandateShort(m: Mandate): string {
   const L = m.limits;
   const U = m.usage;
   return [
-    `A3 ${U.a3_browser_minutes_today}/${L.a3_browser_minutes_per_day} min`,
+    `Browser ${U.browser_minutes_today}/${L.browser_minutes_per_day} min`,
     `Fleet ${U.fleet_slots_in_use}/${L.fleet_slots}`,
     `£${U.commerce_month_gbp}/${L.commerce_per_month_gbp} mo`,
   ].join(" · ");
@@ -110,7 +110,7 @@ export type MandateCheckResult =
   | { ok: false; reason: string; remaining?: number };
 
 export function checkMeteredMinutes(m: Mandate, minutes: number): MandateCheckResult {
-  const remaining = m.limits.a3_browser_minutes_per_day - m.usage.a3_browser_minutes_today;
+  const remaining = m.limits.browser_minutes_per_day - m.usage.browser_minutes_today;
   if (minutes > remaining) {
     return {
       ok: false,

@@ -1,4 +1,4 @@
-/** UBIO brand tokens from the standalone brand guide (Oct 2026). */
+/** Brand tokens from the standalone brand guide (Oct 2026). */
 
 export const colors = {
   ink: "#1A1816",
@@ -53,7 +53,7 @@ export const WAKE_WORD_DISPLAY = "Hey Igor";
  * - Talking mouth is expressive, not phoneme-accurate.
  * - After one-shot gestures, return to ready.
  */
-export const hexiRules = {
+export const igorRules = {
   neverStatusColor: true,
   noBackgroundFill: true,
   mouthIsExpressiveNotLipSync: true,

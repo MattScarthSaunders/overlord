@@ -34,7 +34,7 @@ function readConfig() {
         host: process.env.HAND_AGENT_HOST ?? '0.0.0.0',
         llm: llmConfig(),
         maxToolRounds: Number(process.env.HAND_MAX_TOOL_ROUNDS ?? 8),
-        setupHint: process.env.HAND_SETUP_HINT?.trim() || 'hand.ubio.dev',
+        setupHint: process.env.HAND_SETUP_HINT?.trim() || 'the local server',
     };
 }
 

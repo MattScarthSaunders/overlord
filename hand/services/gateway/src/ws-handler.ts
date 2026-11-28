@@ -109,7 +109,7 @@ export function attachDeviceSocket(
   if (away >= GREET_AGAIN_MS) setTimeout(() => {
     hub.sendJson(deviceId, {
       type: "face",
-      face: { state: "idle", hexi: "wave", say: `Hi ${person.name}!` },
+      face: { state: "idle", igor: "wave", say: `Hi ${person.name}!` },
     });
     hub.playBubble(deviceId);
   }, 300);
@@ -229,7 +229,7 @@ export function attachDeviceSocket(
             live.audioInBytes = 0;
             if (live.activeTurnId) await agentCancel(live.activeTurnId, person.id);
             live.activeTurnId = undefined;
-            hub.sendJson(deviceId, { type: "face", face: { state: "idle", hexi: "ready", accent } });
+            hub.sendJson(deviceId, { type: "face", face: { state: "idle", igor: "ready", accent } });
           }
         } else if (event.action === "press") {
           // Barge-in: stop speaking, and drop a turn that is still thinking.
@@ -261,7 +261,7 @@ async function endVoiceTurn(hub: DeviceSessionHub, live: LiveDevice, turnId: str
   const pcm = Buffer.concat(live.audioIn ?? []);
   live.audioIn = undefined;
   live.audioInBytes = 0;
-  const idle: FaceUpdate = { state: "idle", hexi: "ready" };
+  const idle: FaceUpdate = { state: "idle", igor: "ready" };
 
   if (!voiceEnabled()) {
     hub.sendJson(live.deviceId, { type: "face", face: idle });

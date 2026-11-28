@@ -103,7 +103,7 @@ export const overlordToolDefs: McpToolDef[] = [
             claudeEnabled: { type: 'boolean', description: 'Show Claude Code workspaces' },
             claudeConfigDir: { type: ['string', 'null'], description: 'Claude config folder; null for ~/.claude' },
             preferredBrowser: { type: ['string', 'null'], description: 'Browser id; null for the system default' },
-            handStartOnLaunch: { type: 'boolean', description: 'Start the local Hexi server at launch' },
+            handStartOnLaunch: { type: 'boolean', description: 'Start the local Igor server at launch' },
         }),
     },
     {

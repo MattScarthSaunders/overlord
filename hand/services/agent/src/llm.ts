@@ -69,13 +69,13 @@ function headers(): Record<string, string> {
   const llm = config.llm;
   if (!llm.apiKey) {
     throw new LlmError(
-      `${llm.provider === "openai" ? "OPENAI_API_KEY" : "OPENROUTER_API_KEY"} is not set. Add it to the repo .env for Hexi to understand chat.`,
+      `${llm.provider === "openai" ? "OPENAI_API_KEY" : "OPENROUTER_API_KEY"} is not set. Add it to the repo .env for Igor to understand chat.`,
     );
   }
   return {
     authorization: `Bearer ${llm.apiKey}`,
     "content-type": "application/json",
-    ...(llm.provider === "openrouter" ? { "http-referer": "https://hand.ubio.dev", "x-title": "Hexi" } : {}),
+    ...(llm.provider === "openrouter" ? { "http-referer": "http://localhost", "x-title": "Igor" } : {}),
   };
 }
 

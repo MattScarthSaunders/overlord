@@ -6,7 +6,7 @@ import {
   type RoleGroup,
   RoleGroups,
 } from "@hand/protocol";
-import { store } from "@hand/store";
+import { MemoryStore, store } from "@hand/store";
 import { warmSpeech, type DeviceSessionHub } from "./device-sessions.js";
 import { latencySummary } from "./latency.js";
 import { injectTextUtterance } from "./ws-handler.js";
@@ -147,7 +147,7 @@ export function createAdminRouter(hub: DeviceSessionHub): Router {
     res.json(device);
   });
 
-  /** Local desk UI: paste A3 / Hotel tokens without the cloud portal. */
+  /** Local desk UI: vault status / pasteable tokens without the cloud portal. */
   r.get("/people/:id/vault", (req, res) => {
     const p = store.people.get(req.params.id!);
     if (!p || p.offboarded_at) return res.status(404).json({ error: "not found" });
@@ -160,8 +160,12 @@ export function createAdminRouter(hub: DeviceSessionHub): Router {
   r.put("/people/:id/vault", (req, res) => {
     const p = store.people.get(req.params.id!);
     if (!p || p.offboarded_at) return res.status(404).json({ error: "not found" });
-    const body = (req.body ?? {}) as { a3?: string; hotel?: string };
-    const vault = store.setVaultTokens(p.id, { a3: body.a3, hotel: body.hotel });
+    const body = (req.body ?? {}) as Record<string, string>;
+    const patch: Record<string, string | undefined> = {};
+    for (const key of MemoryStore.PASTEABLE_SERVICES) {
+      if (body[key] !== undefined) patch[key] = body[key];
+    }
+    const vault = store.setVaultTokens(p.id, patch);
     res.json({ ok: true, vault, connected: store.connectedStatus(p.id) });
   });
 
@@ -169,8 +173,8 @@ export function createAdminRouter(hub: DeviceSessionHub): Router {
     const p = store.people.get(req.params.id!);
     if (!p || p.offboarded_at) return res.status(404).json({ error: "not found" });
     const service = req.params.service;
-    if (service !== "a3" && service !== "hotel") {
-      return res.status(400).json({ error: "only a3 and hotel can be cleared here" });
+    if (!MemoryStore.PASTEABLE_SERVICES.includes(service)) {
+      return res.status(400).json({ error: "unknown vault service" });
     }
     const vault = store.setVaultTokens(p.id, { [service]: "" });
     res.json({ ok: true, vault, connected: store.connectedStatus(p.id) });
@@ -289,16 +293,16 @@ export function createAdminRouter(hub: DeviceSessionHub): Router {
     res.json(store.setPrefs(req.params.id!, patch));
   });
 
-  /** Browser minutes a metered A3 call is expected to use, against today's mandate. */
+  /** Browser minutes a metered call is expected to use, against today's mandate. */
   r.post("/internal/person/:id/usage", (req, res) => {
     const m = store.mandates.get(req.params.id!);
     if (!m) return res.status(404).json({ error: "not found" });
     const today = new Date().toISOString().slice(0, 10);
     if (m.usage.day_key !== today) {
       m.usage.day_key = today;
-      m.usage.a3_browser_minutes_today = 0;
+      m.usage.browser_minutes_today = 0;
     }
-    m.usage.a3_browser_minutes_today += Math.max(0, Number((req.body as { a3_browser_minutes?: number })?.a3_browser_minutes ?? 0) || 0);
+    m.usage.browser_minutes_today += Math.max(0, Number((req.body as { browser_minutes?: number })?.browser_minutes ?? 0) || 0);
     store.changed();
     res.json(m.usage);
   });

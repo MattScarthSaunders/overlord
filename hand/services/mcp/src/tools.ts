@@ -39,12 +39,12 @@ type CatalogTool = {
   tier?: ToolTier;
   /** Runs only after the person says yes. */
   confirm?: boolean;
-  upstream?: "hotel" | "a3" | "wiki";
-  /** Upstream tool id (without Hexi namespace). */
+  upstream?: "wiki";
+  /** Upstream tool id (without Igor namespace). */
   remoteName?: string;
 };
 
-/** Hexi name → remote wiki MCP tool name. */
+/** Igor name → remote wiki MCP tool name. */
 const WIKI_REMOTE: Record<string, string> = {
   "wiki.search": "wiki_search",
   "wiki.read": "wiki_read",
@@ -52,38 +52,8 @@ const WIKI_REMOTE: Record<string, string> = {
   "wiki.today": "wiki_today",
 };
 
-const hotelCache = new Map<string, { at: number; tools: McpTool[] }>();
-const a3Cache = new Map<string, { at: number; tools: McpTool[] }>();
 const wikiCache = new Map<string, { at: number; tools: McpTool[] }>();
 const CACHE_MS = 5 * 60_000;
-
-/** Alias legacy Hexi names → real Hotel Universe tool names. */
-const HOTEL_ALIASES: Record<string, { remote: string; mapArgs?: (a: Record<string, unknown>) => Record<string, unknown> }> = {
-  "hotel.search_hotels": {
-    remote: "search_hotels",
-    mapArgs: (a) => {
-      if (a.query) return a;
-      const parts = [
-        a.near ? `near ${a.near}` : null,
-        a.max_gbp != null ? `under £${a.max_gbp}` : null,
-        a.check_in ? `check-in ${a.check_in}` : null,
-        a.check_out ? `check-out ${a.check_out}` : null,
-      ].filter(Boolean);
-      return parts.length ? { query: parts.join(", ") } : a;
-    },
-  },
-  "hotel.hotel_details": {
-    remote: "get_hotel",
-    mapArgs: (a) => ({
-      huIds: [String(a.hotel_id ?? a.huId ?? a.id)].filter(Boolean),
-      include: a.include ?? ["ai_summary"],
-    }),
-  },
-  "hotel.nearby_poi": {
-    remote: "geocode_location",
-    mapArgs: (a) => ({ query: String(a.near ?? a.query ?? "") }),
-  },
-};
 
 type ToolResult = {
   spoken: string;
@@ -127,12 +97,6 @@ async function listRawTools(credentials: Record<string, string>, allOptional: bo
     inputSchema: t.inputSchema as Record<string, unknown>,
   }));
 
-  const hotel = await listNamespaced("hotel", config.hotelMcpUrl, credentials.hotel, hotelCache);
-
-  const a3 = credentials.a3?.trim()
-    ? await listA3Tools(credentials.a3)
-    : [];
-
   const wiki = await listWikiTools();
 
   const asCatalog = (defs: readonly { name: string; description: string; inputSchema: unknown }[]): CatalogTool[] =>
@@ -148,48 +112,7 @@ async function listRawTools(credentials: Record<string, string>, allOptional: bo
   ];
   const calendar = allOptional || (calendarConfigured() && credentials.google) ? asCatalog(CALENDAR_TOOL_DEFS) : [];
 
-  // Keep legacy hotel.* aliases visible even when upstream uses bare names.
-  const aliasExtras: CatalogTool[] = Object.keys(HOTEL_ALIASES)
-    .filter((name) => !hotel.some((t) => t.name === name))
-    .map((name) => {
-      const def = getToolDef(name);
-      return {
-        name,
-        description: def?.description ?? name,
-        flags: def?.flags ?? [],
-        inputSchema: (def?.inputSchema ?? { type: "object", properties: {} }) as Record<string, unknown>,
-        upstream: "hotel" as const,
-        remoteName: HOTEL_ALIASES[name]!.remote,
-      };
-    });
-
-  return [...local, ...calendar, ...slack, ...wiki, ...a3, ...hotel, ...aliasExtras];
-}
-
-/** A3 is the org MCP alone, mounted as a3.org.*: it covers every project in the org. */
-async function listA3Tools(token: string): Promise<CatalogTool[]> {
-  if (!config.a3OrgMcpUrl) return [];
-  const key = token.slice(0, 12);
-  const hit = a3Cache.get(key);
-  const toTools = (tools: McpTool[]) =>
-    tools.map((t) => ({
-      name: `a3.org.${t.name}`,
-      description: t.description ?? t.name,
-      flags: [] as string[],
-      inputSchema: (t.inputSchema ?? { type: "object", properties: {} }) as Record<string, unknown>,
-      upstream: "a3" as const,
-      remoteName: t.name,
-    }));
-
-  if (hit && Date.now() - hit.at < CACHE_MS) return toTools(hit.tools);
-  try {
-    const tools = await listUpstreamTools(config.a3OrgMcpUrl, token);
-    a3Cache.set(key, { at: Date.now(), tools });
-    return toTools(tools);
-  } catch (err) {
-    console.warn("[mcp] a3.org tools/list failed", err);
-    return [];
-  }
+  return [...local, ...calendar, ...slack, ...wiki];
 }
 
 async function listWikiTools(): Promise<CatalogTool[]> {
@@ -228,41 +151,6 @@ async function listWikiTools(): Promise<CatalogTool[]> {
   }
 }
 
-async function listNamespaced(
-  ns: "hotel" | "a3",
-  url: string,
-  token: string | undefined,
-  cache: Map<string, { at: number; tools: McpTool[] }>,
-): Promise<CatalogTool[]> {
-  if (!url || !token?.trim()) return [];
-  const key = token.slice(0, 12);
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) {
-    return hit.tools.map((t) => toCatalog(ns, t));
-  }
-  try {
-    const tools = await listUpstreamTools(url, token);
-    cache.set(key, { at: Date.now(), tools });
-    return tools.map((t) => toCatalog(ns, t));
-  } catch (err) {
-    console.warn(`[mcp] ${ns} tools/list failed`, err);
-    return [];
-  }
-}
-
-function toCatalog(ns: "hotel" | "a3", t: McpTool): CatalogTool {
-  const name = t.name.includes(".") ? t.name : `${ns}.${t.name}`;
-  const protocol = getToolDef(name);
-  return {
-    name,
-    description: t.description ?? name,
-    flags: protocol?.flags ?? [],
-    inputSchema: (t.inputSchema ?? { type: "object", properties: {} }) as Record<string, unknown>,
-    upstream: ns,
-    remoteName: t.name.includes(".") ? t.name.split(".").slice(1).join(".") : t.name,
-  };
-}
-
 export async function executeTool(opts: {
   person_id: string;
   tool: string;
@@ -279,7 +167,7 @@ export async function executeTool(opts: {
   const { confirm: _ignored, ...args } = opts.args;
 
   if (policy.deny) {
-    return refuse(trace_id, `${opts.tool} is not available through Hexi.`, "denied");
+    return refuse(trace_id, `${opts.tool} is not available through Igor.`, "denied");
   }
 
   const local = await runLocalTool(opts.tool, args, {
@@ -290,7 +178,6 @@ export async function executeTool(opts: {
     memories: ctx.memories,
     credentials: opts.credentials,
     deferredTools: async () => (await listAggregatedTools(opts.credentials)).filter((t) => t.tier === "deferred"),
-    a3Failures: () => a3FailuresLastDay(opts.credentials.a3),
   });
   if (local) {
     return { spoken: local.spoken, trace_id, result: local.data, ...(local.refused ? { refused: true } : {}) };
@@ -340,11 +227,7 @@ export async function executeTool(opts: {
     return forwardWiki(opts.tool, args, trace_id);
   }
 
-  if (opts.tool.startsWith("hotel.") || opts.tool.startsWith("a3.")) {
-    return forwardUpstream({ ...opts, args }, trace_id);
-  }
-
-  // Remaining fleet stubs (fleet / commerce / workplace) until those MCPs are wired.
+  // Remaining catalogue stubs (fleet / commerce / workplace) until those MCPs are wired.
   if (getToolDef(opts.tool)) {
     return refuse(trace_id, `${opts.tool} is not connected to a live MCP yet.`, "upstream_not_configured");
   }
@@ -414,43 +297,6 @@ async function recordUsage(personId: string, minutes: number): Promise<void> {
   await handData().recordUsage(personId, minutes).catch(() => undefined);
 }
 
-/** Failed jobs in the last 24 hours, counted by workflow, for the brief. */
-async function a3FailuresLastDay(token: string | undefined): Promise<unknown> {
-  if (!token?.trim()) return null;
-  const r = await forwardA3(
-    "a3.org.aggregate_finished_jobs",
-    { status: "FAILED", groupBy: ["job.workflowId"], limit: 8, intent: "failed jobs by workflow, last day" },
-    token,
-    "brief",
-  );
-  if (r.refused) return { error: r.spoken };
-  const rows = extractRows(r.result);
-  if (!rows) return { summary: r.spoken.slice(0, 400) };
-  const by = rows.map((row) => ({ workflow: String(row["job.workflowId"] ?? "unknown"), failed: Number(row.count ?? 0) }));
-  return { failed: by.reduce((a, b) => a + b.failed, 0), by_workflow: by.slice(0, 6) };
-}
-
-function extractRows(result: unknown): Record<string, unknown>[] | null {
-  const content = (result as { content?: { type: string; text?: string }[] })?.content;
-  const structured = (result as { structuredContent?: unknown })?.structuredContent;
-  const candidates: unknown[] = [structured];
-  for (const c of content ?? []) {
-    if (c.type === "text" && c.text) {
-      try {
-        candidates.push(JSON.parse(c.text));
-      } catch {
-        /* not JSON */
-      }
-    }
-  }
-  for (const c of candidates) {
-    if (Array.isArray(c)) return c as Record<string, unknown>[];
-    const v = c as { rows?: unknown; jobs?: unknown; items?: unknown; data?: unknown } | null;
-    for (const k of ["rows", "jobs", "items", "data"] as const) if (Array.isArray(v?.[k])) return v[k] as Record<string, unknown>[];
-  }
-  return null;
-}
-
 async function forwardWiki(
   tool: string,
   args: Record<string, unknown>,
@@ -458,7 +304,7 @@ async function forwardWiki(
 ): Promise<{ spoken: string; trace_id: string; result: unknown; refused?: boolean }> {
   if (!config.wikiToken.trim() || !config.wikiMcpUrl) {
     return {
-      spoken: "The UBIO wiki is not configured on this Hexi instance.",
+      spoken: "The wiki is not configured on this Igor instance.",
       trace_id,
       result: { error: "wiki_not_configured" },
       refused: true,
@@ -476,7 +322,6 @@ async function forwardWiki(
       arguments: args,
     });
     const spoken = spokenFromMcpResult(result);
-    // wiki-api auth to Hexi is fine; GitHub-behind-wiki failures are platform-side.
     if (
       /GitHub API\s*401|Bad credentials/i.test(spoken)
       || (result as { isError?: boolean })?.isError
@@ -517,7 +362,7 @@ async function messageMe(
   const text = String(args.text ?? "").trim();
   if (!slackConfigured()) {
     return {
-      spoken: "Slack is not configured on this Hexi instance.",
+      spoken: "Slack is not configured on this Igor instance.",
       trace_id,
       result: { error: "slack_not_configured" },
       refused: true,
@@ -549,8 +394,8 @@ async function messageMe(
 }
 
 /**
- * The wiki MCP returns repo paths ("a3/roadmap.md"). Add the browser URL beside each
- * path so Hexi can Slack real links instead of guessing them.
+ * The wiki MCP returns repo paths. Add the browser URL beside each
+ * path so Igor can Slack real links instead of guessing them.
  */
 function withWikiUrls(result: unknown): unknown {
   const content = (result as { content?: { type: string; text?: string }[] })?.content;
@@ -569,136 +414,13 @@ function withWikiUrls(result: unknown): unknown {
       try {
         const data = JSON.parse(c.text) as { results?: unknown[] };
         link(data);
-        data.results?.forEach(link);
+        for (const item of data.results ?? []) link(item);
         return { ...c, text: JSON.stringify(data, null, 2) };
       } catch {
         return c;
       }
     }),
   };
-}
-
-async function forwardUpstream(
-  opts: {
-    tool: string;
-    args: Record<string, unknown>;
-    credentials: Record<string, string>;
-  },
-  trace_id: string,
-): Promise<{ spoken: string; trace_id: string; result: unknown; refused?: boolean }> {
-  const ns = opts.tool.startsWith("a3.") ? "a3" : "hotel";
-  const token = ns === "a3" ? opts.credentials.a3 : opts.credentials.hotel;
-
-  if (!token?.trim()) {
-    return {
-      spoken:
-        ns === "a3"
-          ? `I need your A3 token first. Open ${config.setupHint}, paste your personal A3 access token, then ask again.`
-          : `I need your Hotel Universe key first. Open ${config.setupHint}, paste your API key, then ask again.`,
-      trace_id,
-      result: { error: "missing_credential", missing: ns === "a3" ? "a3" : "hotel" },
-      refused: true,
-    };
-  }
-
-  if (ns === "a3") {
-    return forwardA3(opts.tool, opts.args, token, trace_id);
-  }
-
-  return forwardHotel(opts.tool, opts.args, token, trace_id);
-}
-
-async function forwardA3(
-  tool: string,
-  args: Record<string, unknown>,
-  token: string,
-  trace_id: string,
-): Promise<{ spoken: string; trace_id: string; result: unknown; refused?: boolean }> {
-  // a3.org.X, or a bare legacy a3.X: both go to the org MCP.
-  const remoteName = tool.startsWith("a3.org.") ? tool.slice("a3.org.".length) : tool.slice("a3.".length);
-  const url = config.a3OrgMcpUrl;
-  if (!url) {
-    return {
-      spoken: "The A3 org MCP URL is not configured.",
-      trace_id,
-      result: { error: "org_url_missing" },
-      refused: true,
-    };
-  }
-
-  try {
-    const result = await callUpstreamTool({
-      url,
-      bearerToken: token,
-      name: remoteName,
-      arguments: args,
-    });
-    return { spoken: spokenFromMcpResult(result), trace_id, result };
-  } catch (err) {
-    const msg =
-      err instanceof McpHttpError
-        ? err.message
-        : err instanceof Error
-          ? err.message
-          : String(err);
-    console.warn(`[mcp] a3.org.${remoteName} failed`, msg);
-    return {
-      spoken: `That A3 call failed: ${msg}`,
-      trace_id,
-      result: { error: msg, status: err instanceof McpHttpError ? err.status : undefined },
-      refused: true,
-    };
-  }
-}
-
-async function forwardHotel(
-  tool: string,
-  args: Record<string, unknown>,
-  token: string,
-  trace_id: string,
-): Promise<{ spoken: string; trace_id: string; result: unknown; refused?: boolean }> {
-  if (!config.hotelMcpUrl) {
-    return {
-      spoken: "Hotel Universe MCP URL is missing.",
-      trace_id,
-      result: { error: "upstream_url_missing", ns: "hotel" },
-      refused: true,
-    };
-  }
-
-  const alias = HOTEL_ALIASES[tool];
-  const remoteName =
-    alias?.remote
-    ?? (tool.includes(".") ? tool.split(".").slice(1).join(".") : tool);
-  const mapped = alias?.mapArgs ? alias.mapArgs(args) : args;
-
-  try {
-    const result = await callUpstreamTool({
-      url: config.hotelMcpUrl,
-      bearerToken: token,
-      name: remoteName,
-      arguments: mapped,
-    });
-    return {
-      spoken: spokenFromMcpResult(result),
-      trace_id,
-      result,
-    };
-  } catch (err) {
-    const msg =
-      err instanceof McpHttpError
-        ? err.message
-        : err instanceof Error
-          ? err.message
-          : String(err);
-    console.warn(`[mcp] hotel.${remoteName} failed`, msg);
-    return {
-      spoken: `That Hotel Universe call failed: ${msg}`,
-      trace_id,
-      result: { error: msg, status: err instanceof McpHttpError ? err.status : undefined },
-      refused: true,
-    };
-  }
 }
 
 async function loadPersonContext(personId: string): Promise<PersonView> {

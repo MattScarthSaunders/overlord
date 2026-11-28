@@ -440,7 +440,14 @@ export class ControllerService {
     async openThread(threadId: string, workspacePath: string): Promise<void> {
         this.syncAdapters();
         if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
-            await this.claudeAdapter.openThread(threadId, workspacePath);
+            // Take the user to the workspace; if the session is live in one of
+            // the editor's terminals, show that terminal too.
+            const livePids = this.claudeAdapter.livePids(threadId);
+            await this.cursorAdapter.openWorkspaceFocusing(
+                workspacePath,
+                threadId,
+                this.cursorAdapter.shellPidForAgent(livePids),
+            );
             return;
         }
         await this.cursorAdapter.openThread(threadId, workspacePath);

@@ -39,7 +39,7 @@ export async function mcpRpc<T = unknown>(opts: {
         authorization: `Bearer ${opts.bearerToken}`,
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
-        "user-agent": "Hexi/0.1 (UBIO desk agent)",
+        "user-agent": "Igor/0.1 (desk agent)",
         "mcp-protocol-version": "2025-03-26",
       },
       body: JSON.stringify({
@@ -175,30 +175,6 @@ function tryParseJson(text: string): unknown | null {
 function summarizeStructured(data: unknown): string {
   if (data == null) return "Done.";
   if (typeof data === "string") return summarizeForSpeech(data);
-
-  const obj = data as {
-    hotels?: Array<{
-      preview?: { name?: string; city?: string; country?: string; stars?: number };
-      name?: string;
-      city?: string;
-      huId?: string;
-    }>;
-    total?: number;
-    notices?: string[];
-  };
-
-  if (Array.isArray(obj.hotels) && obj.hotels.length) {
-    const top = obj.hotels.slice(0, 3).map((h, i) => {
-      const name = h.preview?.name ?? h.name ?? h.huId ?? `hotel ${i + 1}`;
-      const city = h.preview?.city ?? h.city;
-      const stars = h.preview?.stars;
-      const bits = [name, city, stars != null ? `${stars} star` : null].filter(Boolean);
-      return bits.join(", ");
-    });
-    const total = typeof obj.total === "number" ? obj.total : obj.hotels.length;
-    return `I found ${total.toLocaleString()} hotels. Top picks: ${top.join("; ")}.`;
-  }
-
   try {
     return summarizeForSpeech(JSON.stringify(data));
   } catch {

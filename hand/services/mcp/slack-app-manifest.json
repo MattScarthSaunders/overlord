@@ -1,7 +1,7 @@
 {
   "display_information": {
-    "name": "Hexi",
-    "description": "Hexi from your desk puck: ask it things in a DM, get your morning brief, and receive what you asked it to send.",
+    "name": "Igor",
+    "description": "Igor from your desk puck: ask it things in a DM, get your morning brief, and receive what you asked it to send.",
     "background_color": "#1d1d1f"
   },
   "features": {
@@ -12,7 +12,7 @@
       "agent_tasks_enabled": true
     },
     "bot_user": {
-      "display_name": "Hexi",
+      "display_name": "Igor",
       "always_online": true
     }
   },
@@ -35,7 +35,7 @@
     },
     "pkce_enabled": false,
     "redirect_urls": [
-      "https://hand-api.ubio.dev/portal/slack/callback"
+      "https://example.com/portal/slack/callback"
     ]
   },
   "settings": {
@@ -45,7 +45,7 @@
     "token_rotation_enabled": false,
     "app_level_token_rotation_enabled": false,
     "event_subscriptions": {
-      "request_url": "https://hand-api.ubio.dev/slack/events",
+      "request_url": "https://example.com/slack/events",
       "bot_events": [
         "message.im"
       ]

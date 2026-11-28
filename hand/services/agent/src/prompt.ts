@@ -1,7 +1,7 @@
 /**
- * Hexi's system prompt lives in services/agent/prompts:
- *   soul.md         who Hexi is and how Hexi sounds
- *   instructions.md how Hexi answers and uses tools
+ * Igor's system prompt lives in services/agent/prompts:
+ *   soul.md         who Igor is and how Igor sounds
+ *   instructions.md how Igor answers and uses tools
  * Both are read on every turn, so edits apply without a restart.
  * `{{name}}` placeholders are filled from `vars`. Per-turn facts (time, owned
  * resources, memories) are a separate message built by context.ts, so this text

@@ -15,6 +15,7 @@ export type GoogleIdentity = {
 };
 
 export function isAllowedWorkspaceEmail(email: string): boolean {
+  if (ALLOWED_EMAIL_DOMAINS.size === 0) return true;
   const at = email.lastIndexOf("@");
   if (at < 0) return false;
   return ALLOWED_EMAIL_DOMAINS.has(email.slice(at + 1).toLowerCase());
@@ -59,7 +60,11 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleIdenti
   }
 
   // Prefer hosted-domain claim when present (Workspace accounts).
-  if (payload.hd && !ALLOWED_EMAIL_DOMAINS.has(payload.hd.toLowerCase())) {
+  if (
+    ALLOWED_EMAIL_DOMAINS.size > 0
+    && payload.hd
+    && !ALLOWED_EMAIL_DOMAINS.has(payload.hd.toLowerCase())
+  ) {
     throw Object.assign(
       new Error(`Workspace domain ${payload.hd} is not allowed`),
       { code: "hd_not_allowed", status: 403 },

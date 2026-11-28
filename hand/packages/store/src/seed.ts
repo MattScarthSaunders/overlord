@@ -12,9 +12,8 @@ export function seedPilot(store: MemoryStore): {
     public_key: "sim-ed25519-pubkey-hand-sim-001",
   });
 
-  // Real Workspace login for the pilot (portal Google sign-in).
-  const pilotEmail = "mg@ub.io";
-  const existing = store.personByEmail(pilotEmail) ?? store.personByEmail("marcus@ubio.ai");
+  const pilotEmail = "pilot@localhost";
+  const existing = store.personByEmail(pilotEmail);
   if (existing) {
     store.bindDevice(deviceId, existing.id);
     store.rehydrateVault(existing.id);
@@ -23,7 +22,7 @@ export function seedPilot(store: MemoryStore): {
 
   const { person } = store.onboard({
     email: pilotEmail,
-    name: "Marcus",
+    name: "Pilot",
     role_group: "engineering",
     device_id: deviceId,
   });

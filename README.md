@@ -19,15 +19,15 @@ Opens an Electron window. Workspaces are read from Cursor’s local storage (mac
 - Thought snippets from the last assistant message
 - **Go to workspace** opens the folder in Cursor
 - Settings cog for Cursor user-dir override and Claude Code toggle
-- Optional Hexi local server / puck tab (tucked under Settings → Local server)
+- Optional Igor local server / puck tab (tucked under Settings → Local server)
 
 Personalities live in `~/.agent-controller/store.json` and never affect agent ability.
 
 ## Local server / puck
 
-Settings → **Local server** ports Hexi’s desk gateway (ports `7801–7803`, config in `~/.hand`). Start/stop from that tab, or enable **Start local server when app launches**.
+Settings → **Local server** ports Igor’s desk gateway (ports `7801–7803`, config in `~/.hand`). Start/stop from that tab, or enable **Start local server when app launches**.
 
-Puck WebSocket: `ws://hexi.local:7801/device` (or your Mac’s LAN IP on `:7801`). Voice turns can call Agent Controller actions in-process (`agent_controller.*` tools) without going through the MCP HTTP endpoint.
+Puck WebSocket: `ws://igor.local:7801/device` (or your Mac’s LAN IP on `:7801`). Voice turns can call Agent Controller actions in-process (`agent_controller.*` tools) without going through the MCP HTTP endpoint.
 
 ## MCP
 
@@ -37,7 +37,7 @@ While the app is running it serves a Streamable HTTP MCP endpoint on localhost:
 http://127.0.0.1:7810/mcp
 ```
 
-Clients can `POST` JSON-RPC `tools/list` and `tools/call` (same shape Hexi uses for upstream MCPs). Tools cover workspace/thread reads plus actions like open workspace/thread, regenerate personality, and close/reopen threads.
+Clients can `POST` JSON-RPC `tools/list` and `tools/call` (same shape Igor uses for upstream MCPs). Tools cover workspace/thread reads plus actions like open workspace/thread, regenerate personality, and close/reopen threads.
 
 Issue **one access token per user** in Settings → MCP access tokens. Tokens live in `~/.agent-controller/store.json`. Once any token exists, every caller must send `Authorization: Bearer <token>` — any issued token is accepted.
 

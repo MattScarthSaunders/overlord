@@ -14,7 +14,6 @@ export const HAND_ENV_FIELDS = [
     { key: 'HAND_SLACK_BOT_TOKEN', label: 'Slack bot token', secret: true },
     { key: 'HAND_SLACK_APP_TOKEN', label: 'Slack app token', secret: true },
     { key: 'HAND_GOOGLE_CLIENT_SECRET', label: 'Google client secret', secret: true },
-    { key: 'HAND_A3_ORG', label: 'A3 org', secret: false },
     { key: 'OPENROUTER_API_KEY', label: 'OpenRouter API key', secret: true },
     { key: 'HAND_LLM_PROVIDER', label: 'LLM provider (openai|openrouter)', secret: false },
     { key: 'HAND_TERMINAL_APP', label: 'Terminal app (macOS name)', secret: false },
@@ -148,7 +147,7 @@ export class HandServer {
             hostname: hostname(),
             running: health.ok || this.isRunning(),
             gateway: GATEWAY,
-            deviceGateway: 'ws://hexi.local:7801/device',
+            deviceGateway: 'ws://igor.local:7801/device',
             lanIps: this.lanAddresses(),
             needsOpenAi: !openAi || openAi.includes('...'),
             startOnLaunch,
@@ -171,11 +170,11 @@ export class HandServer {
     ensureHome(): string {
         const home = prepareHome();
         if (!existsSync(this.envPath)) {
-            writeFileSync(this.envPath, '# Hexi local server\nOPENAI_API_KEY=\n', { mode: 0o600 });
+            writeFileSync(this.envPath, '# Igor local server\nOPENAI_API_KEY=\n', { mode: 0o600 });
         }
         const env = this.readEnv();
         if (!env.HAND_SETUP_HINT?.trim()) {
-            this.writeEnv({ HAND_SETUP_HINT: 'the Hexi Server app on this computer' });
+            this.writeEnv({ HAND_SETUP_HINT: 'the Igor Server app on this computer' });
         }
         return home;
     }

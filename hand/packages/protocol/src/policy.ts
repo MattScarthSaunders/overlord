@@ -1,5 +1,5 @@
 /**
- * How Hexi treats each tool, decided by name so it covers upstream MCP tools Hexi
+ * How Igor treats each tool, decided by name so it covers upstream MCP tools Igor
  * does not define itself. Shared by the MCP aggregator (which enforces it) and the
  * agent's evals (which simulate it).
  *
@@ -19,16 +19,10 @@ export interface ToolPolicy {
   tier: ToolTier;
 }
 
-const DENY: RegExp[] = [
-  /^a3\.org\.(create_user|delete_user|update_user)$/,
-  /^a3\.org\.(create_service_account|issue_service_account_key|revoke_service_account_key|list_service_account_keys|list_service_accounts)$/,
-  /^hotel\.(manage_organization|get_billing|contact_support)$/,
-];
+const DENY: RegExp[] = [];
 
 const CONFIRM: RegExp[] = [
   /^wiki\.edit$/,
-  /^a3\.org\.(cancel_job|terminate_dataset_run|publish_project|create_project)$/,
-  /^hotel\.(create_list|update_list|manage_exports|manage_direct_pricing)$/,
   /^calendar\.create_event$/,
   /^slack\.send_message$/,
   // Spec tools that move money or cannot be undone.
@@ -38,10 +32,7 @@ const CONFIRM: RegExp[] = [
   /^workplace\.slack_send$/,
 ];
 
-const METERED: RegExp[] = [
-  /^a3\.org\.(create_job|create_job_batch|run_dataset)$/,
-  /^a3\.(run_workflow|rerun_failures)$/,
-];
+const METERED: RegExp[] = [];
 
 const CORE: RegExp[] = [
   /^hand\./,
@@ -49,8 +40,6 @@ const CORE: RegExp[] = [
   /^wiki\./,
   /^slack\./,
   /^calendar\./,
-  /^a3\.org\.(get_org_overview|get_projects_health|list_projects|list_workflows|list_sites|query_finished_jobs|query_live_jobs|aggregate_finished_jobs|get_finished_job|get_job_logs|get_failed_inputs|get_jobs_status|get_live_job|wait_for_job|create_job|cancel_job)$/,
-  /^hotel\.(search_hotels|get_hotel|geocode_location)$/,
 ];
 
 export function toolPolicy(name: string): ToolPolicy {
@@ -77,7 +66,7 @@ export type Channel = keyof typeof CONFIRM_TTL_MS;
 /**
  * A tool schema small enough to send on every request: long descriptions are cut,
  * nested property descriptions shortened, and enums over 40 values dropped
- * (the country list on hotel search alone is 3 KB). Nothing structural is removed.
+ * (large enums alone can be several KB). Nothing structural is removed.
  */
 export function compactSchema(schema: unknown, depth = 0): unknown {
   if (Array.isArray(schema)) return schema.map((s) => compactSchema(s, depth + 1));
@@ -108,7 +97,7 @@ function clip(text: string, max: number): string {
 }
 
 /**
- * Rank tools for a plain-words need ("hotel price insights", "dataset runs"):
+ * Rank tools for a plain-words need ("calendar free slots", "wiki policy"):
  * every query word found in the name counts double, in the description once.
  */
 export function searchTools<T extends { name: string; description: string }>(

@@ -1,8 +1,8 @@
-import type { HexiState } from "./hexi.js";
+import type { IgorState } from "./igor.js";
 
 /**
  * Device lifecycle states used by the gateway / firmware.
- * Each maps to a Hexi expression — Hexi is never painted in a status color;
+ * Each maps to an Igor expression — Igor is never painted in a status color;
  * ownership health is a separate rim badge.
  */
 export const FaceStates = [
@@ -22,7 +22,7 @@ export type FaceState = (typeof FaceStates)[number];
 export const OwnerStatusAccents = ["good", "degraded", "down", "neutral"] as const;
 export type OwnerStatusAccent = (typeof OwnerStatusAccents)[number];
 
-/** Maps aggregate ownership health → badge accent (not Hexi stroke color). */
+/** Maps aggregate ownership health → badge accent (not Igor stroke color). */
 export function accentFromHealth(
   health: "healthy" | "degraded" | "down" | "unknown",
 ): OwnerStatusAccent {
@@ -40,12 +40,12 @@ export function accentFromHealth(
 
 /**
  * Device lifecycle → face state.
- * Brand: badge carries status color; Hexi carries tone via expression.
+ * Brand: badge carries status color; Igor carries tone via expression.
  */
-export function faceStateToHexi(
+export function faceStateToIgor(
   state: FaceState,
   ownerStatus: OwnerStatusAccent = "neutral",
-): HexiState {
+): IgorState {
   switch (state) {
     case "idle":
       if (ownerStatus === "down") return "curious";
@@ -72,10 +72,10 @@ export function faceStateToHexi(
   }
 }
 
-/** Ownership aggregate → Hexi tone when idle (A3 status pairing from brand guide). */
-export function ownershipToIdleHexi(
+/** Ownership aggregate → Igor tone when idle (status pairing from brand guide). */
+export function ownershipToIdleIgor(
   health: "healthy" | "degraded" | "down" | "unknown",
-): HexiState {
+): IgorState {
   switch (health) {
     case "healthy":
       return "ready"; // quiet; agree is for explicit pass moments
@@ -90,11 +90,11 @@ export function ownershipToIdleHexi(
 
 export interface FaceUpdate {
   state: FaceState;
-  /** Optional direct Hexi override (gesture / emotion). */
-  hexi?: HexiState;
+  /** Optional direct Igor override (gesture / emotion). */
+  igor?: IgorState;
   /**
    * Owner-status accent for the rim badge only.
-   * Never applied as Hexi's stroke color (brand: never in a status color).
+   * Never applied as Igor's stroke color (brand: never in a status color).
    */
   accent?: OwnerStatusAccent | "white" | "blue" | "amber" | "red" | "grey" | "dark";
   progress?: number;
@@ -104,7 +104,7 @@ export interface FaceUpdate {
 
 export const FACE_CROSSFADE_MS = 150;
 
-export function resolveHexi(update: FaceUpdate, ownerStatus: OwnerStatusAccent): HexiState {
-  if (update.hexi) return update.hexi;
-  return faceStateToHexi(update.state, ownerStatus);
+export function resolveIgor(update: FaceUpdate, ownerStatus: OwnerStatusAccent): IgorState {
+  if (update.igor) return update.igor;
+  return faceStateToIgor(update.state, ownerStatus);
 }

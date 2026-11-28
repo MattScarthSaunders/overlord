@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "source": "https://ubio-motion-lab.inventures.chatgpt.site/talking-hexi/ (hexi-avatar v1.0, still poses)",
+  "source": "igor-avatar v1.0, still poses",
   "base": { "lid_l": 1, "lid_r": 1, "mw": 1, "lx": -32, "ly": 228, "la": -20, "rx": 352, "ry": 228, "ra": 20, "blink": 1, "dim": 255, "light": 100 },
   "poses": {
     "ready": { "label": "Ready", "group": "conversation", "px": 7, "py": -6 },

@@ -1,8 +1,8 @@
 /**
- * Canonical Hexi avatar states from UBIO brand guide v1.0 (24 states).
- * The desk face speaks Hexi; the device lifecycle maps onto these.
+ * Canonical Igor avatar states from brand guide v1.0 (24 states).
+ * The desk face speaks Igor; the device lifecycle maps onto these.
  */
-export const HexiStates = [
+export const IgorStates = [
   // Conversation
   "ready",
   "listening",
@@ -34,9 +34,9 @@ export const HexiStates = [
   "curious",
 ] as const;
 
-export type HexiState = (typeof HexiStates)[number];
+export type IgorState = (typeof IgorStates)[number];
 
-export const HEXI_GESTURES = [
+export const IGOR_GESTURES = [
   "wink",
   "point-left",
   "point-right",
@@ -51,12 +51,12 @@ export const HEXI_GESTURES = [
   "surprised",
 ] as const;
 
-export type HexiGesture = (typeof HEXI_GESTURES)[number];
+export type IgorGesture = (typeof IGOR_GESTURES)[number];
 
-export function isHexiState(value: string): value is HexiState {
-  return (HexiStates as readonly string[]).includes(value);
+export function isIgorState(value: string): value is IgorState {
+  return (IgorStates as readonly string[]).includes(value);
 }
 
-export function isHexiGesture(value: string): value is HexiGesture {
-  return (HEXI_GESTURES as readonly string[]).includes(value);
+export function isIgorGesture(value: string): value is IgorGesture {
+  return (IGOR_GESTURES as readonly string[]).includes(value);
 }

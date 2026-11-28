@@ -76,7 +76,7 @@ const httpData: HandData = {
     return r.ok && r.json ? { ok: true, prefs: r.json } : { ok: false, error: r.json?.error ?? "I couldn't change that." };
   },
   async recordUsage(personId, browserMinutes) {
-    await gateway(`/v1/internal/person/${personId}/usage`, { method: "POST", body: { a3_browser_minutes: browserMinutes } });
+    await gateway(`/v1/internal/person/${personId}/usage`, { method: "POST", body: { browser_minutes: browserMinutes } });
   },
 };
 

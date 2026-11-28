@@ -196,6 +196,8 @@ export class CursorAdapter implements AgentAdapter {
                     continue;
                 }
             }
+            await execFileAsync('open', [workspacePath]);
+            return;
         }
         for (const cli of ['code', 'cursor']) {
             try {
@@ -342,21 +344,48 @@ export class CursorAdapter implements AgentAdapter {
     }
 
     async openThread(threadId: string, workspacePath: string): Promise<void> {
-        this.ensureFocusExtension();
-        const shellPidPromise = this.findShellPidForThread(threadId).then((shellPid) => {
-            if (shellPid) {
-                this.writeFocusRequest(shellPid, threadId);
-            }
-            return shellPid;
-        });
-        await Promise.all([
-            this.openWorkspace(workspacePath),
-            shellPidPromise,
-        ]);
-        const shellPid = await shellPidPromise;
-        if (shellPid) {
-            this.writeFocusRequest(shellPid, threadId);
+        await this.openWorkspaceFocusing(workspacePath, threadId, this.findShellPidForThread(threadId));
+    }
+
+    /**
+     * Bring up the workspace in the editor, then, if the thread's agent is
+     * running in one of the editor's integrated terminals, show that terminal.
+     * Opening the workspace never waits on (or fails because of) the focus step.
+     */
+    async openWorkspaceFocusing(
+        workspacePath: string,
+        threadId: string,
+        shellPid: Promise<number | null>,
+    ): Promise<void> {
+        try {
+            this.ensureFocusExtension();
+        } catch {
+            // Focusing is a nicety; the workspace still opens.
         }
+        const focus = shellPid.catch(() => null).then((pid) => {
+            if (pid) {
+                this.writeFocusRequest(pid, threadId);
+            }
+            return pid;
+        });
+        await this.openWorkspace(workspacePath);
+        const pid = await focus;
+        // Ask again once the window is up: a freshly opened window's extension
+        // only reads the request when it activates.
+        if (pid) {
+            this.writeFocusRequest(pid, threadId);
+        }
+    }
+
+    /** Shell pid of the terminal an agent process is running in. */
+    async shellPidForAgent(agentPids: number[]): Promise<number | null> {
+        for (const agentPid of agentPids) {
+            const shellPid = await this.parentPid(agentPid);
+            if (shellPid) {
+                return shellPid;
+            }
+        }
+        return null;
     }
 
     async listMessages(threadId: string): Promise<ChatMessage[]> {

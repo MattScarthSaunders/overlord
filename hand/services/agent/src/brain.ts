@@ -1,4 +1,4 @@
-import type { Channel, FaceUpdate, HexiState } from "@hand/protocol";
+import type { Channel, FaceUpdate, IgorState } from "@hand/protocol";
 import { WAKE_WORD_DISPLAY } from "@hand/brand";
 import { config } from "./config.js";
 import { classifyAnswer } from "./confirm-words.js";
@@ -14,7 +14,7 @@ import { fillerFor, SentenceChunker, STILL_WAITING } from "./speech.js";
 import { restrictCaptionMarkdown } from "./caption-md.js";
 
 /**
- * One turn of conversation: the person said something, Hexi answers, using tools
+ * One turn of conversation: the person said something, Igor answers, using tools
  * as needed. Pure of any device or Slack detail, so the puck, Slack DMs, the
  * morning brief and the evals all run exactly this.
  */
@@ -59,13 +59,13 @@ export interface TurnOutcome {
   timing: { first_say_ms?: number; first_token_ms?: number; llm_ms: number; tools_ms: number; total_ms: number };
   usage: LlmUsage;
   cancelled?: boolean;
-  /** A wake-word turn that did not start with "hexi": nothing was said or done. */
+  /** A wake-word turn that did not start with "igor": nothing was said or done. */
   silent?: boolean;
   /** Face to keep after the line is spoken (e.g. shades stay until rest viz). */
-  settleHexi?: HexiState;
+  settleIgor?: IgorState;
 }
 
-/** What the model writes, and nothing else, to stay quiet on a wake-word turn that was not meant for Hexi. */
+/** What the model writes, and nothing else, to stay quiet on a wake-word turn that was not meant for Igor. */
 export const SILENT = "<silent>";
 
 const wire = (name: string) => name.replace(/\./g, "__");
@@ -209,10 +209,10 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
 
   const heard = input.wake ? stripWake(input.transcript) : input.transcript;
   if (isGoTime(heard)) {
-    sink.face({ state: "speaking", hexi: "sunglasses" });
+    sink.face({ state: "speaking", igor: "sunglasses" });
     say(GO_TIME_LINE);
     turnMessages.push({ role: "assistant", content: GO_TIME_LINE });
-    return { ...finish(), settleHexi: "sunglasses" };
+    return { ...finish(), settleIgor: "sunglasses" };
   }
 
   try {
@@ -236,7 +236,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
 
       // Calls in one step are independent by construction; run them together.
       const started = Date.now();
-      // A slow upstream (A3 can take half a minute) should not leave the puck silent.
+      // A slow upstream should not leave the puck silent.
       const slow =
         channel === "device"
           ? setTimeout(() => {
@@ -310,10 +310,8 @@ const STILL_WAITING_MS = 7000;
 
 function stillWaiting(tools: string[]): string {
   const t = tools[0] ?? "";
-  if (t.startsWith("a3.")) return STILL_WAITING[0]!;
-  if (t.startsWith("wiki.")) return STILL_WAITING[1]!;
-  if (t.startsWith("hotel.")) return STILL_WAITING[2]!;
-  return STILL_WAITING[3]!;
+  if (t.startsWith("wiki.")) return STILL_WAITING[0]!;
+  return STILL_WAITING[1]!;
 }
 
 function splitSentences(text: string): string[] {

@@ -21,19 +21,13 @@ export async function startMcp(): Promise<StopFn> {
         res.json({
             ok: true,
             service: 'hand-mcp',
-            hotel_mcp: config.hotelMcpUrl,
-            a3_org_mcp: config.a3OrgMcpUrl || null,
             wiki_mcp: config.wikiToken ? config.wikiMcpUrl : null,
             slack: Boolean(config.slackBotToken),
             calendar: Boolean(config.googleClientId && config.googleClientSecret),
         });
     });
-    app.get('/v1/tools', async (req, res) => {
-        const credentials = {
-            a3: String(req.headers['x-hand-a3'] ?? ''),
-            hotel: String(req.headers['x-hand-hotel'] ?? ''),
-        };
-        const tools = await listAggregatedTools(credentials);
+    app.get('/v1/tools', async (_req, res) => {
+        const tools = await listAggregatedTools({});
         res.json({
             tools: tools.map(({ name, description, flags, inputSchema, tier, confirm }) => ({
                 name,
@@ -100,8 +94,6 @@ export async function startMcp(): Promise<StopFn> {
         });
     });
     console.log(`[mcp] http://${config.host}:${config.port}`);
-    console.log(`[mcp] hotel upstream ${config.hotelMcpUrl}`);
-    console.log(`[mcp] a3 org ${config.a3OrgMcpUrl}`);
     console.log(`[mcp] wiki ${config.wikiToken ? config.wikiMcpUrl : '(not configured)'}`);
     console.log(`[mcp] slack ${config.slackBotToken ? 'bot configured' : '(not configured)'}`);
     const stop: StopFn = async () => {

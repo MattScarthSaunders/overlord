@@ -228,6 +228,19 @@ onMounted(async () => {
     }
     fitNow();
 
+    // xterm sends a plain carriage return for Shift+Enter, which submits.
+    // Send ESC+CR (Meta+Enter) instead, which agent CLIs like Claude Code
+    // read as "insert a newline".
+    term.attachCustomKeyEventHandler((event) => {
+        if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            if (event.type === 'keydown' && phase.value === 'open') {
+                void window.agentController.terminalWrite(activeThreadId.value, '\x1b\r');
+            }
+            event.preventDefault();
+            return false;
+        }
+        return true;
+    });
     term.onData((data) => {
         if (phase.value === 'open') {
             void window.agentController.terminalWrite(activeThreadId.value, data);

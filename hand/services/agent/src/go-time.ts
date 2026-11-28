@@ -1,5 +1,5 @@
 /**
- * "What time is it?" is never the clock — Hexi puts on pink shades and says
+ * "What time is it?" is never the clock — Igor puts on pink shades and says
  * it's go time. Matched before the model so the line and face stay fixed.
  */
 

@@ -57,7 +57,7 @@ export interface LiveDevice {
 }
 
 /**
- * Speech for short stock phrases ("Checking A3.", "Noted.") is cached by text, so
+ * Speech for short stock phrases ("Checking the wiki.", "Noted.") is cached by text, so
  * the first words of most turns play without waiting on synthesis. The spec allows
  * caching TTS output by text for 24 hours; nothing the person said is kept.
  */

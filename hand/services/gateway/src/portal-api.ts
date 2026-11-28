@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { nameFromIdentity } from "@hand/protocol";
-import { store } from "@hand/store";
+import { MemoryStore, store } from "@hand/store";
 import { config } from "./config.js";
 import { verifyGoogleIdToken } from "./google-auth.js";
 import {
@@ -16,9 +16,8 @@ import {
 } from "./connect.js";
 
 /**
- * Person-facing portal API for hand.ubio.dev.
- * Auth: Google Identity Services ID token → Hexi portal session.
- * People paste their own A3 / Hotel Universe tokens until product admin APIs exist.
+ * Person-facing portal API.
+ * Auth: Google Identity Services ID token → Igor portal session.
  */
 export function createPortalRouter(): Router {
   const r = Router();
@@ -39,7 +38,7 @@ export function createPortalRouter(): Router {
   });
 
   /**
-   * Exchange a Google ID token for a Hexi portal session.
+   * Exchange a Google ID token for a Igor portal session.
    * The first sign-in onboards the person; an admin assigns the role group later.
    */
   r.post("/session", async (req, res) => {
@@ -90,18 +89,19 @@ export function createPortalRouter(): Router {
       devices: [...store.devices.values()]
         .filter((d) => d.person_id === person.id)
         .map((d) => ({ id: d.id, firmware_version: d.firmware_version, last_heartbeat_at: d.last_heartbeat_at })),
-      note: "Paste personal A3 and Hotel Universe tokens. Hexi stores them in your vault and uses them on tool calls — no shared service account.",
+      note: "Connect Google Calendar and Slack from this portal. Tokens are stored in your vault.",
     });
   });
 
   r.put("/vault", (req, res) => {
     const person = requirePortalPerson(req, res);
     if (!person) return;
-    const body = (req.body ?? {}) as { a3?: string; hotel?: string };
-    const vault = store.setVaultTokens(person.id, {
-      a3: body.a3,
-      hotel: body.hotel,
-    });
+    const body = (req.body ?? {}) as Record<string, string>;
+    const patch: Record<string, string | undefined> = {};
+    for (const key of MemoryStore.PASTEABLE_SERVICES) {
+      if (body[key] !== undefined) patch[key] = body[key];
+    }
+    const vault = store.setVaultTokens(person.id, patch);
     res.json({ ok: true, vault });
   });
 
@@ -109,8 +109,8 @@ export function createPortalRouter(): Router {
     const person = requirePortalPerson(req, res);
     if (!person) return;
     const service = req.params.service;
-    if (service !== "a3" && service !== "hotel") {
-      return res.status(400).json({ error: "only a3 and hotel can be cleared here" });
+    if (!(MemoryStore.PASTEABLE_SERVICES as readonly string[]).includes(service)) {
+      return res.status(400).json({ error: "unknown vault service" });
     }
     const vault = store.setVaultTokens(person.id, { [service]: "" });
     res.json({ ok: true, vault });
