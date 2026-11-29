@@ -1,15 +1,15 @@
 # Character system
 
-Cube people are the default presenter. Domain data and drawing stay separated so presenters can change without rewriting scenes or adapters.
+Goblins (threads) and campfires (workspaces) are the default presenters. Domain data and drawing stay separated so presenters can change without rewriting scenes or adapters.
 
 ## Pieces
 
 - `CharacterEntity` — workspace or thread identity, label, thought, activity, personality id
-- `CharacterStage` — places entities, runs behaviors, handles hover/click
+- `CharacterStage` — places entities, lays out their poses, handles hover/click
 - `CharacterPresenter` — mounts/unmounts/updates a visual for one entity
-- `Behavior` — tick plugins that patch layout pose (idle bob today)
+- `CampLife` — in the thread views, idle goblins wander off to the backdrop fire and huddle round it, and come back when there's work
 
-Scenes (`WorkspaceScene`, `ThreadScene`) never import SVG internals. They feed entities + personalities into the stage.
+Scenes (`WorkspaceScene`, `ThreadScene`, `OpenThreadsScene`) never import drawing internals. They feed entities + personalities into the stage.
 
 ## Activities
 
@@ -21,12 +21,12 @@ Scenes (`WorkspaceScene`, `ThreadScene`) never import SVG internals. They feed e
 | `sleeping` | No update for 2 hours–1 day |
 | `dead` | No update for more than 1 day |
 
-Active and thinking are the busy poses. Goblin visuals map `active`→a work clip (read, think, chop, anvil, weld, write), switching to a different job every 6–14s; `thinking` uses the bouncy `fidget` clip. `idle` goblins drift between pastimes (stand about, hands in pockets flicking a pebble, blowing bubblegum, sitting), switching every 10–24s.
+Active and thinking are the busy poses. Goblin visuals map `active`→a work clip (read, think, chop, anvil, weld, write), switching to a different job every 6–14s; `thinking` uses the bouncy `fidget` clip. `idle` goblins drift between pastimes (stand about, hands in pockets flicking a pebble, whistling, blowing bubblegum, toasting marshmallows (only by a fire), sitting), switching every 10–24s. Many of these are level rewards, only played once claimed (`docs/progress.md`).
 
 ## Default cast
 
 - Presenter: `GoblinScoutPresenter` (Goblin Scout reduced sheet)
-- Clips: idle pastimes idle/pockets/gum (blow a bubble, pop, splat)/sit, fidget (the original bouncy idle), sleeping, dead, rolling, wave (just finished work, until opened), plus work clips read/think/chop/anvil/weld/write — full original sheet kept under `src/assets/goblin-scout/full/`
+- Clips: idle pastimes idle/pockets/whistle/gum (blow a bubble, pop, splat)/marshmallow/sit, fidget (the original bouncy idle), sleeping, dead, rolling, wave (just finished work, until opened), walk and run (CampLife), dance (the loading screen), plus work clips read/think/chop/anvil/weld/write. Walk and run come from the full original sheet in `src/assets/goblin-scout/full/`
 - Sheet source: `base.png`/`base.json` are the original reduced sheet; `uv run --with pillow python scripts/build-goblin-sheet.py` draws the work and pastime clips and writes `sheet.png`/`sheet.json`
 - Drawn clips live in `scripts/goblin_sheet/clips.py`, posed on a rig (`rig.py`): `f.body(legs=...)` picks a stance (stand, wide, lunge, crouch, sit), `f.arm(side, hand, elbow=None)` draws an arm as shoulder → elbow → hand, at most 6.5px long — the build fails on a longer one, so move the prop in or step the goblin over with `body(dx=...)` (presets: `'hang'`, `'pocket'`), and props go on a layer — `back`, `back_arm`, `body`, `held`, `front_arm`, `front`, `fx` — so the far arm tucks behind the body and an anvil can stand in front of it. `f.light(...)` lights up nearby pixels (sparks, weld arc)
 - Each layer is remastered to 2x on its own (Scale2x, shading, selective outline, pupils, mouth, belt; `remaster.py`) and then stacked. `sheet.json` stays in 1x units, so sprites are sized and positioned exactly as before and the extra pixels show as finer detail. Clips longer than a row wrap onto the next. The grey tunic is four shades (`meta.tunicRamp`), all re-tinted at runtime; sleep Zzz are baked white by the build
@@ -59,7 +59,7 @@ Workspaces are drawn as campfires (`CampfirePresenter`, registered as `campfire`
 
 ### Thread view fire
 
-Opening a campfire walks up to it: the forest backdrop (`ForestBackdrop.vue`) draws a large fire behind the goblin row, in the same mode as the workspace's campfire. `ThreadScene` sets the mode through `setBackdropFire` (`src/forest/backdropFire.ts`) and clears it on leave.
+Opening a campfire walks up to it: the forest backdrop (`ForestBackdrop.vue`) draws a large fire behind the goblin row, in the same mode as the workspace's campfire. `ThreadScene` and `OpenThreadsScene` set the mode through `setBackdropFire` (`src/forest/backdropFire.ts`) and clear it on leave. A workspace's dead threads are headstones among the trees behind the fire, half sunk in fog; the more dead, the further the graveyard spreads, and any stone opens the list of the fallen (`GraveyardLayer`). At level 100 the overlord's statue stands behind the fire on the open threads page (`OverlordStatue.vue`, `setBackdropStatue`).
 
 - Sheet: `src/assets/campfire/sheet-large.png` (128×128 frames), built by `python3 scripts/build-campfire-large-sheet.py`
 - Drawn at a whole-number scale picked from the window height (2–4×, `backdropFireScale`), set back from the goblins' feet

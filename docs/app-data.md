@@ -6,10 +6,14 @@
 |---|---|---|
 | Settings, goblin personalities, closed threads, MCP tokens (`store.json`) | `~/.agent-controller/` | `~/.agent-controller-fresh/` |
 | The overlord: setup, instructions, chat | `~/.agent-controller/overlord/` | `~/.agent-controller-fresh/overlord/` |
+| XP, level and claimed rewards (`progress.json`, docs/progress.md) | `~/.agent-controller/` | `~/.agent-controller-fresh/` |
+| The hall of fame's last tally (`hall-of-fame.json`, rebuilt when stale) | `~/.agent-controller/` | `~/.agent-controller-fresh/` |
+| The connection server's HTTPS certificate, for the phone page (`connections-tls/`) | `~/.agent-controller/` | `~/.agent-controller-fresh/` |
 | Hand-off transcripts (continuing Cursor editor threads) | `~/.agent-controller/handoffs/` | `~/.agent-controller-fresh/handoffs/` |
 | Electron's data: local storage (first-run flags such as the overlord intro, the thread scroll lowered), window position, caches | `~/Library/Application Support/agent-controller/` | `~/.agent-controller-fresh/electron/` |
-| Local server: API keys (`.env`), vault, sessions | `~/.hand/` | `~/.agent-controller-fresh/hand/` |
+| The earlier local server's folder, read once to carry its devices and speech key over (docs/connections.md) | `~/.hand/` | `~/.agent-controller-fresh/old-server/` |
 | The app's MCP server | port 7810 | port 7820 |
+| The connection server (docs/connections.md) | port 7801 (phones: 7802), announced on the network | ports 7821 and 7822, not announced |
 | Electron build output (dev) | `dist-electron/` | `dist-electron-fresh/` |
 
 Read in both modes, never copied: Claude Code's history (`~/.claude`, or the
@@ -31,8 +35,9 @@ runs the app as a first-time user would have it:
   build output), and doesn't touch the normal data. `dev.json` is read when
   `npm run dev` starts, so start one, change `fresh`, and start the other.
 - The window title says "(fresh)".
-- The local server doesn't start at launch in a new setup; if you turn it on in
-  both at once, they'd want the same ports (7801-7803).
+- The connection server is off in a new setup. Turned on, it uses ports 7821 and 7822
+  and isn't announced on the network, so your devices stay with the normal
+  app.
 - Starting threads in fresh mode starts real agents in real folders, like the
   normal app.
 
@@ -43,8 +48,7 @@ Set up in `electron/Profile.ts` (imported first by `electron/Main.ts`) and
 
 `npm run backup-data` (`scripts/backup-app-data.sh`) archives the normal
 mode's data to `~/.agent-controller-backups/<date-time>.tar.gz` (readable by
-you only: it has API keys and the vault). Browser caches and the local
-server's installed binaries are left out. To restore, with the app closed:
+you only: it has API keys and device keys). Browser caches are left out. To restore, with the app closed:
 
 ```sh
 tar -xzpf ~/.agent-controller-backups/<archive>.tar.gz -C ~

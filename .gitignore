@@ -9,3 +9,7 @@ dist-electron-fresh/
 
 # Dev settings (docs/dev-config.md)
 dev.json
+
+# Tool leftovers
+.playwright-mcp/
+__pycache__/

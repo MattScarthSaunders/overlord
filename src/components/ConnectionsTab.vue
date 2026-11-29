@@ -27,7 +27,7 @@
             </label>
             <label>
                 Port
-                <input v-model.number="draft.port" type="number" min="1024" max="65535" :disabled="isFixed('port')" />
+                <input v-model.number="draft.port" type="number" min="1024" max="65534" :disabled="isFixed('port')" />
             </label>
             <label>
                 Who can connect
@@ -65,11 +65,22 @@
                 <dd><code>{{ status.addresses.connect[0] }}</code></dd>
                 <dt>Scripts</dt>
                 <dd><code>POST {{ status.addresses.http[0] }}</code></dd>
+                <dt v-if="phoneAddress">Phones</dt>
+                <dd v-if="phoneAddress"><code>{{ phoneAddress }}</code></dd>
             </dl>
             <p class="hint">
                 <template v-if="otherHosts">Also reachable at {{ otherHosts }}. </template>
                 How to talk to it: <code>docs/connections.md</code>.
             </p>
+            <div v-if="phoneQr && status.settings.reach === 'network'" class="phone">
+                <img :src="phoneQr" alt="QR code for the phone page" />
+                <p class="hint">
+                    Talk to him from a phone: scan this with its camera (on the same Wi-Fi).
+                    The phone warns once that the page's certificate isn't from an authority it
+                    knows: it's this app's own, so carry on to the page. Then allow the phone here
+                    when it asks.
+                </p>
+            </div>
         </template>
 
         <section v-if="status?.pending.length" class="pending">
@@ -139,8 +150,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import type { ConnectionDevice, ConnectionsSettings, ConnectionsStatus } from '../../electron/Api';
+import QRCode from 'qrcode';
 import RuneButton from './scroll/RuneButton.vue';
 
 /** Settings → Connections: the overlord's bridge to devices outside the app. */
@@ -172,6 +184,18 @@ const dirty = computed(() => {
 const otherHosts = computed(() => (status.value?.addresses.connect.slice(1) ?? [])
     .map((address) => address.replace(/^ws:\/\//, '').replace(/\/connect$/, ''))
     .join(', '));
+
+/** The phone page, by IP address where there is one: phones don't all find .local names. */
+const phoneAddress = computed(() => {
+    const phones = status.value?.addresses.phone ?? [];
+    return phones.find((address) => /\/\/\d+\.\d+\.\d+\.\d+:/.test(address)) ?? phones[0] ?? null;
+});
+const phoneQr = ref<string | null>(null);
+watch(phoneAddress, async (address) => {
+    phoneQr.value = address
+        ? await QRCode.toDataURL(address, { margin: 1, width: 132, color: { dark: '#2b1a0c', light: '#f6ead0' } })
+        : null;
+}, { immediate: true });
 
 function isFixed(key: keyof ConnectionsSettings): boolean {
     return status.value?.fixed.includes(key) ?? false;
@@ -342,6 +366,24 @@ function seen(device: ConnectionDevice): string {
 .addresses dd {
     margin: 0;
     overflow-wrap: anywhere;
+}
+
+.phone {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.phone img {
+    width: 132px;
+    height: 132px;
+    image-rendering: pixelated;
+    border: 3px solid var(--ink-faint);
+}
+
+.phone .hint {
+    margin: 0;
 }
 
 .request,

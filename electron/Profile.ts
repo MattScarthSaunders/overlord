@@ -3,7 +3,7 @@
  * path below is settled before anything reads one.
  *
  * - normal (default): the app's data where it has always been
- *   (~/.agent-controller, Electron's user data, ~/.hand).
+ *   (~/.agent-controller and Electron's user data).
  * - fresh (`"fresh": true` in dev.json, which sets AGENT_CONTROLLER_PROFILE=fresh): as a
  *   first-time user would have it. All of its data lives in one folder,
  *   ~/.agent-controller-fresh, which is wiped at the start of every fresh run,
@@ -36,7 +36,7 @@ if (profile === 'fresh') {
     // Electron's own data (local storage, window state, caches) and the local
     // server's home, inside it too.
     app.setPath('userData', path.join(appHome, 'electron'));
-    process.env.HAND_HOME ??= path.join(appHome, 'hand');
+    process.env.AGENT_CONTROLLER_OLD_SERVER_HOME ??= path.join(appHome, "old-server");
     // Clear of a normal run's MCP server (7810) and connection server (7801),
     // and not announced on the network, so devices stay with the normal app.
     process.env.AGENT_CONTROLLER_MCP_PORT ??= '7820';

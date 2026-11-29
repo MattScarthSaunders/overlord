@@ -18,7 +18,6 @@ import type {
     TerminalOpenResult,
 } from './Api.js';
 import { ControllerService } from './ControllerService.js';
-import { HandServer } from './HandServer.js';
 import { LiveWatcher } from './LiveWatcher.js';
 import { McpHttpServer } from './mcp/McpHttpServer.js';
 import { OverlordAgent } from './overlord/OverlordAgent.js';
@@ -39,7 +38,6 @@ const mcpPort = Number(process.env.AGENT_CONTROLLER_MCP_PORT ?? 7810);
 const bootstrapToken = process.env.AGENT_CONTROLLER_MCP_TOKEN?.trim() || null;
 const service = new ControllerService(undefined, bootstrapToken);
 const mcpServer = new McpHttpServer(service, { port: mcpPort });
-const handServer = new HandServer(service);
 let mainWindow: BrowserWindow | null = null;
 // Re-check watch roots this often so folders created after launch (first
 // Claude session, Cursor installed later) still get picked up.
@@ -74,6 +72,7 @@ const connections = new ConnectionServer(
     service.connectionsStore(),
     bridge,
     (event) => mainWindow?.webContents.send('connectionsEvent', event),
+    appHome,
 );
 // The XP bar: tokens burned, as levels.
 const hallOfFame = new HallOfFame(
@@ -456,96 +455,6 @@ function registerIpc() {
     ipcMain.handle('openExternal', async (_event, url: string) => {
         await openLink(url);
     });
-    ipcMain.handle('handGetStatus', async () => {
-        const settings = service.getSettings();
-        return handServer.getStatus(settings.handStartOnLaunch);
-    });
-    ipcMain.handle('handStart', async () => handServer.start());
-    ipcMain.handle('handStop', async () => {
-        await handServer.stop();
-        return { ok: true };
-    });
-    ipcMain.handle('handRestart', async () => handServer.restart());
-    ipcMain.handle('handSaveEnv', async (_event, updates: Record<string, string>) => {
-        handServer.saveEnvUpdates(updates);
-        return { ok: true };
-    });
-    ipcMain.handle('handSelectPerson', async (_event, personId: string) => {
-        handServer.writeEnv({ HAND_DESKTOP_PERSON_ID: String(personId ?? '') });
-        return { ok: true };
-    });
-    ipcMain.handle(
-        'handOnboardPerson',
-        async (
-            _event,
-            body: { name: string; email: string; role_group?: string },
-        ) => {
-            const result = await handServer.adminJson('/admin/onboard', {
-                method: 'POST',
-                body: JSON.stringify({
-                    ...body,
-                    role_group: body.role_group ?? 'engineering',
-                }),
-            }) as { person: { id: string } };
-            handServer.writeEnv({ HAND_DESKTOP_PERSON_ID: result.person.id });
-            return result;
-        },
-    );
-    ipcMain.handle(
-        'handBindDevice',
-        async (_event, deviceId: string, personId: string) => {
-            return handServer.adminJson(
-                `/admin/devices/${encodeURIComponent(deviceId)}/bind`,
-                {
-                    method: 'POST',
-                    body: JSON.stringify({ person_id: personId }),
-                },
-            );
-        },
-    );
-    ipcMain.handle(
-        'handSaveVault',
-        async (
-            _event,
-            personId: string,
-            tokens: Record<string, string>,
-        ) => {
-            const body: Record<string, string> = {};
-            for (const [key, value] of Object.entries(tokens)) {
-                if (value?.trim()) {
-                    body[key] = value.trim();
-                }
-            }
-            return handServer.adminJson(
-                `/admin/people/${encodeURIComponent(personId)}/vault`,
-                {
-                    method: 'PUT',
-                    body: JSON.stringify(body),
-                },
-            );
-        },
-    );
-    ipcMain.handle(
-        'handClearVault',
-        async (_event, personId: string, serviceName: string) => {
-            return handServer.adminJson(
-                `/admin/people/${encodeURIComponent(personId)}/vault/${encodeURIComponent(serviceName)}`,
-                { method: 'DELETE' },
-            );
-        },
-    );
-    ipcMain.handle('handOpenPath', async (_event, which: 'env' | 'log' | 'home') => {
-        if (which === 'env') {
-            return shell.openPath(handServer.envPath);
-        }
-        if (which === 'log') {
-            if (!existsSync(handServer.logPath)) {
-                writeFileSync(handServer.logPath, '');
-            }
-            return shell.openPath(handServer.logPath);
-        }
-        return shell.openPath(handServer.home);
-    });
     ipcMain.handle('getUsageLimits', () => usageLimits(service.getSettings()));
     ipcMain.handle('progressStatus', () => progress.status());
     ipcMain.handle('progressTaskFinished', () => progress.taskFinished());
@@ -647,5 +556,4 @@ app.on('before-quit', () => {
     progress.stop();
     void mcpServer.stop();
     void connections.stop();
-    void handServer.stop();
 });

@@ -1,8 +1,0 @@
-- generic [ref=e3]:
-  - banner [ref=e4]:
-    - generic [ref=e5]:
-      - paragraph [ref=e6]: Agent Controller
-      - heading "Your agent cast" [level=1] [ref=e7]
-    - button "Settings" [ref=e8] [cursor=pointer]
-  - main [ref=e11]:
-    - paragraph [ref=e14]: Finding Cursor workspaces...

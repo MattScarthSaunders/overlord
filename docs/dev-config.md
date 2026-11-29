@@ -16,7 +16,7 @@ each of us keeps our own.
 | Setting | What it does |
 |---|---|
 | `level` | Pretend to be at this level (0-100), whatever the XP says. XP still counts, but the level stays put and no level-ups fire. Rewards claimed meanwhile are kept apart (`devClaimed` in `progress.json`), so the real claims are untouched; take `level` out and they're back. The XP bar's tooltip says the level is from here. |
-| `fresh` | Run as a first-time user, with its own data that's wiped every run (what `npm run dev:fresh` used to do). See `docs/app-data.md`. |
+| `fresh` | Run as a first-time user, with its own data that's wiped every run. See `docs/app-data.md`. |
 | `loadTime` | Keep the loading screen up for at least this many milliseconds from the page starting, then lift it as soon as the app is ready. `0` keeps it up for good. Leave it out for the normal behaviour. |
 
 It's read when the dev server starts: restart `npm run dev` after changing it.

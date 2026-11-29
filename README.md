@@ -1,33 +1,48 @@
 # Agent Controller
 
-A whimsical desktop skin over Cursor workspaces: cute characters, personalities, and a quick jump into the real editor.
+A whimsical desktop camp over your coding agents. Every Claude Code and Cursor
+workspace is a campfire, every thread a goblin sat round it, and the overlord
+swings overhead keeping them all in line. It never changes what the agents can
+do: it's a fun way to see and steer them.
 
 ## Run
 
 ```bash
 npm install
-npm start
+npm start          # or npm run dev
 ```
 
-Opens an Electron window. Workspaces are read from Cursor’s local storage (macOS default: `~/Library/Application Support/Cursor/User`).
+macOS. The app reads Claude Code's history (`~/.claude`) and Cursor's local
+storage (`~/Library/Application Support/Cursor/User`). On first launch the
+overlord checks for the `claude` and `cursor-agent` CLIs and an editor, and
+walks you through setting himself up (`docs/onboarding.md`).
 
 ## What you get
 
-- One campfire per Cursor / Claude Code workspace, with a goblin for each thread sitting round it. The fire roars while any thread is working, burns low when idle, smokes over sleeping goblins, and goes to charcoal and skeletons when only dead threads remain
-- Long-hover (2s) shows personality
-- Click opens threads for that workspace
-- Thought snippets from the last assistant message
-- **Go to workspace** opens the folder in Cursor
-- Settings cog for Cursor user-dir override and Claude Code toggle
-- Optional Igor local server / puck tab (tucked under Settings → Local server)
+- **The camp.** One campfire per workspace, with a goblin for each of its
+  threads. The fire roars while any thread is working, burns low when idle,
+  smokes over sleeping goblins, and goes to charcoal and skeletons when only
+  dead threads remain. Goblins have personalities (long-hover to see one) and
+  show their thread's last thought.
+- **Open threads** (the view the app opens on) and each workspace's threads,
+  round a big fire in the forest. Open a thread to carry on with it in the
+  app's own terminal, or start a new one with **+**.
+- **The overlord.** Pull his rope to talk to him. He runs on Claude or Cursor
+  (your choice), and can find threads, open workspaces and steer the app for
+  you.
+- **XP, levels and rewards.** Finished work earns XP; levels bring new goblin
+  animations, finery for the overlord, a golden cursor gauntlet, a hall of
+  fame and, at 100, a statue. Claimed rewards can be switched off and on
+  again (`docs/progress.md`).
+- **Usage orbs** for Claude and Cursor limits, opt-in in Settings.
+- **Connected devices.** Talk to the overlord from your phone (scan the QR
+  code in Settings → Connections), a desk device (an ESP32-S3 voice board) or
+  a script, over your network: hold to talk, and hear him answer
+  (`docs/connections.md`, `docs/esp32-s3-box.md`).
+- **MCP server** so other agents can read and steer the camp (below).
 
-Personalities live in `~/.agent-controller/store.json` and never affect agent ability.
-
-## Local server / puck
-
-Settings → **Local server** ports Igor’s desk gateway (ports `7801–7803`, config in `~/.hand`). Start/stop from that tab, or enable **Start local server when app launches**.
-
-Puck WebSocket: `ws://igor.local:7801/device` (or your Mac’s LAN IP on `:7801`). Voice turns can call Agent Controller actions in-process (`agent_controller.*` tools) without going through the MCP HTTP endpoint.
+Personalities and settings live in `~/.agent-controller/store.json`. Where
+everything else is kept: `docs/app-data.md`.
 
 ## MCP
 
@@ -37,9 +52,13 @@ While the app is running it serves a Streamable HTTP MCP endpoint on localhost:
 http://127.0.0.1:7810/mcp
 ```
 
-Clients can `POST` JSON-RPC `tools/list` and `tools/call` (same shape Igor uses for upstream MCPs). Tools cover workspace/thread reads plus actions like open workspace/thread, regenerate personality, and close/reopen threads.
+Clients can `POST` JSON-RPC `tools/list` and `tools/call`. Tools cover
+workspace and thread reads plus actions like open workspace/thread,
+regenerate personality, and close/reopen threads.
 
-Issue **one access token per user** in Settings → MCP access tokens. Tokens live in `~/.agent-controller/store.json`. Once any token exists, every caller must send `Authorization: Bearer <token>` — any issued token is accepted.
+Issue **one access token per user** in Settings → MCP access tokens. Tokens
+live in `~/.agent-controller/store.json`. Once any token exists, every caller
+must send `Authorization: Bearer <token>`; any issued token is accepted.
 
 | Env | Default | Meaning |
 | --- | --- | --- |
@@ -48,5 +67,11 @@ Issue **one access token per user** in Settings → MCP access tokens. Tokens li
 
 ## Docs
 
-- [Adapters (Claude / Codex)](docs/future-adapters.md)
-- [Character system expansion](docs/character-system.md)
+- [App data, fresh mode and backups](docs/app-data.md)
+- [Dev config (`dev.json`)](docs/dev-config.md)
+- [Onboarding](docs/onboarding.md)
+- [XP, levels and rewards](docs/progress.md)
+- [Characters: goblins, campfires, the forest](docs/character-system.md)
+- [Connections: talking to the overlord from other devices](docs/connections.md)
+- [Setting up an ESP32-S3 box](docs/esp32-s3-box.md)
+- [Adapters (Claude, Cursor, Codex later)](docs/future-adapters.md)

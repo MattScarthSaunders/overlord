@@ -27,7 +27,7 @@ and `cursor-agent status`.
 | Preferred browser | system default | Fine as is, not onboarding material |
 | Usage orbs (Claude, Cursor) | off; macOS asks for keychain access when turned on | Worth offering, with the keychain prompt explained first |
 | MCP access tokens | none (open on 127.0.0.1:7810) | Advanced |
-| Igor local server | off; needs an OpenAI key | Separate product. Keep out of onboarding entirely |
+| Connected devices (the connection server) | off; speech needs an OpenAI key | Advanced; a pointer to Settings → Connections |
 | The overlord (provider, model, access) | not configured | Today's only first-run step (below) |
 
 ### Today's first launch
@@ -70,7 +70,7 @@ hurries him). He isn't powered by an agent yet, so nothing here calls one.
 5. **Advanced, all optional:** usage orbs (the keychain prompt explained
    first), the browser links open in, the overlord's model and reach (the
    existing setup form), and a pointer to Settings for history folders, MCP
-   tokens and the Igor local server. *That'll do* closes it.
+   tokens and connected devices. *That'll do* closes it.
 
 *Skip setup* is available until he's raised. If you skip, pulling the rope
 later shows his usual setup form.

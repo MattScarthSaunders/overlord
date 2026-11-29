@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { BinaryType, hashTurnId, packAudioOut, type FaceUpdate, type GatewayToDeviceEvent } from '@hand/protocol';
+import { BinaryType, hashTurnId, packAudioOut, type AppToDeviceEvent, type FaceUpdate } from './deviceProtocol.js';
 import type { PairedDevice } from '../personality/PersonalityStore.js';
 import type { ConnectionServer } from './ConnectionServer.js';
 import { OverlordBusyError, type DeviceLink, type OverlordState } from './OverlordBridge.js';
@@ -274,7 +274,7 @@ export class LegacyDeviceLink implements DeviceLink {
         this.send({ type: 'face', face });
     }
 
-    private send(event: GatewayToDeviceEvent) {
+    private send(event: AppToDeviceEvent) {
         if (this.ws.readyState === this.ws.OPEN) {
             this.ws.send(JSON.stringify(event));
         }

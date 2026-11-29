@@ -166,7 +166,6 @@ const cursorApiKey = ref('');
 const claudeEnabled = ref(true);
 const claudeConfigDir = ref('');
 const preferredBrowser = ref('');
-const handStartOnLaunch = ref(false);
 const usageClaude = ref(false);
 const usageCursor = ref(false);
 // What each orb reads now, shown under its toggle.
@@ -184,7 +183,6 @@ onMounted(async () => {
     claudeEnabled.value = settings.claudeEnabled !== false;
     claudeConfigDir.value = settings.claudeConfigDir ?? '';
     preferredBrowser.value = settings.preferredBrowser ?? '';
-    handStartOnLaunch.value = settings.handStartOnLaunch === true;
     usageClaude.value = settings.usageClaude === true;
     usageCursor.value = settings.usageCursor === true;
     openAtLogin.value = await window.agentController.getOpenAtLogin();
@@ -199,7 +197,6 @@ async function save() {
         claudeEnabled: claudeEnabled.value,
         claudeConfigDir: claudeConfigDir.value.trim() || null,
         preferredBrowser: preferredBrowser.value.trim() || null,
-        handStartOnLaunch: handStartOnLaunch.value,
         usageClaude: usageClaude.value,
         usageCursor: usageCursor.value,
     });

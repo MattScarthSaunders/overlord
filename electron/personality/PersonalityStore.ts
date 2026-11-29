@@ -223,7 +223,6 @@ export class PersonalityStore {
                 claudeEnabled: parsed.settings?.claudeEnabled !== false,
                 claudeConfigDir: parsed.settings?.claudeConfigDir ?? null,
                 preferredBrowser: parsed.settings?.preferredBrowser ?? null,
-                handStartOnLaunch: parsed.settings?.handStartOnLaunch === true,
                 // Opt-in only: anything but an explicit true is off.
                 usageClaude: parsed.settings?.usageClaude === true,
                 usageCursor: parsed.settings?.usageCursor === true,
@@ -237,8 +236,8 @@ export class PersonalityStore {
             connections: {
                 ...defaultConnectionsSettings,
                 ...parsed.connections,
-                // Before this existed, "start the local server at launch" meant the same.
-                enabled: parsed.connections?.enabled ?? parsed.settings?.handStartOnLaunch === true,
+                // Before this existed, the old "start the local server at launch" setting meant the same.
+                enabled: parsed.connections?.enabled ?? (parsed.settings as { handStartOnLaunch?: boolean } | undefined)?.handStartOnLaunch === true,
                 voiceApiKey: parsed.connections?.voiceApiKey ?? null,
                 devices: parsed.connections?.devices ?? [],
                 migrated: parsed.connections?.migrated ?? false,
@@ -263,7 +262,6 @@ export class PersonalityStore {
                 claudeEnabled: true,
                 claudeConfigDir: null,
                 preferredBrowser: null,
-                handStartOnLaunch: false,
                 usageClaude: false,
                 usageCursor: false,
             },

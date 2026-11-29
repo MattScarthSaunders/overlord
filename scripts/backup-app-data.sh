@@ -4,11 +4,11 @@
 #   scripts/backup-app-data.sh            -> ~/.agent-controller-backups/<date-time>.tar.gz
 #
 # Covers everything the app writes for itself (see docs/app-data.md):
-#   ~/.agent-controller                                   settings, personalities, overlord, hand-offs
+#   ~/.agent-controller                                   settings, personalities, overlord, progress, hand-offs
 #   ~/Library/Application Support/agent-controller        window state, first-run flags (local storage)
-#   ~/.hand/.env and ~/.hand/data                          local server keys, vault, sessions
-# Browser caches and the local server's installed binaries are left out (rebuilt on demand).
-# Contains secrets (API keys, the vault): the archive is readable by you only.
+#   ~/.hand/.env and ~/.hand/data                          the earlier local server's keys and devices
+# Browser caches are left out (rebuilt on demand).
+# Contains secrets (API keys, device keys): the archive is readable by you only.
 #
 # Restore (with the app closed):  tar -xzpf <archive> -C ~
 set -euo pipefail

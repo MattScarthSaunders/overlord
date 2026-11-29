@@ -4,22 +4,12 @@ import electron from 'vite-plugin-electron/simple';
 import path from 'node:path';
 import { devConfigEnv, readDevConfigFile } from './electron/DevConfig';
 
-const handAliases = {
-    '@hand/protocol': path.resolve(__dirname, 'hand/packages/protocol/src/index.ts'),
-    '@hand/store': path.resolve(__dirname, 'hand/packages/store/src/index.ts'),
-    '@hand/brand': path.resolve(__dirname, 'hand/packages/brand/src/index.ts'),
-};
 
 
 const electronExternal = [
     'electron',
-    '@cursor/sdk',
     'node-pty',
-    'express',
     'ws',
-    'cors',
-    'dotenv',
-    'google-auth-library',
     'bonjour-service',
 ];
 
@@ -54,9 +44,6 @@ export default defineConfig(({ command }) => {
                         ? ({ startup }) => startup([`${electronOut}/Main.js`, '--no-sandbox'])
                         : undefined,
                     vite: {
-                        resolve: {
-                            alias: handAliases,
-                        },
                         build: {
                             outDir: electronOut,
                             rollupOptions: {
@@ -65,13 +52,6 @@ export default defineConfig(({ command }) => {
                                     inlineDynamicImports: true,
                                 },
                             },
-                        },
-                        ssr: {
-                            noExternal: [
-                                '@hand/protocol',
-                                '@hand/store',
-                                '@hand/brand',
-                            ],
                         },
                     },
                 },
@@ -88,7 +68,6 @@ export default defineConfig(({ command }) => {
         resolve: {
             alias: {
                 '@': path.resolve(__dirname, 'src'),
-                ...handAliases,
             },
         },
     };

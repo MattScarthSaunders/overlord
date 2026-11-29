@@ -103,7 +103,6 @@ export const overlordToolDefs: McpToolDef[] = [
             claudeEnabled: { type: 'boolean', description: 'Show Claude Code workspaces' },
             claudeConfigDir: { type: ['string', 'null'], description: 'Claude config folder; null for ~/.claude' },
             preferredBrowser: { type: ['string', 'null'], description: 'Browser id; null for the system default' },
-            handStartOnLaunch: { type: 'boolean', description: 'Start the local Igor server at launch' },
         }),
     },
     {
@@ -481,9 +480,8 @@ const settingKeys = [
     'claudeEnabled',
     'claudeConfigDir',
     'preferredBrowser',
-    'handStartOnLaunch',
 ] as const;
-const booleanKeys = new Set<string>(['claudeEnabled', 'handStartOnLaunch']);
+const booleanKeys = new Set<string>(['claudeEnabled']);
 
 function masked(settings: AppSettings) {
     return { ...settings, cursorApiKey: settings.cursorApiKey ? '(set)' : null };

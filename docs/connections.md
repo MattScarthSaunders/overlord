@@ -8,6 +8,7 @@ and his replies, actions and state go back to it.
 
 Code: `electron/connections/`
 - `ConnectionServer.ts`: HTTP, pairing, devices
+- `phone/page.html`: the phone page (`Tls.ts`: its certificate)
 - `GenericLink.ts`: the generic protocol
 - `LegacyDeviceLink.ts`: the original device protocol
 - `OverlordBridge.ts`: device ↔ overlord
@@ -18,13 +19,13 @@ Code: `electron/connections/`
 | Setting | Default | |
 |---|---|---|
 | Network name | `agent-controller` | Announced as `<name>.local`, with a `_agent-controller._tcp` service whose `path` is `/connect`. |
-| Port | 7801 | |
+| Port | 7801 | Phones use the next port up (7802) for HTTPS. |
 | Who can connect | Devices on this network | Or *only programs on this computer* (listens on 127.0.0.1 only, not announced). |
 | Announce it on the network | on | Bonjour/mDNS. Off: devices need the address. |
 | New devices | Ask me each time | Or *don't accept new ones*: unknown devices are turned away without asking. Paired ones still connect. |
 
 Saving restarts a running server. Fresh mode (`"fresh": true` in `dev.json`) always
-uses port 7821 and doesn't announce itself.
+uses ports 7821 and 7822 and doesn't announce itself.
 
 The overlord answers one request at a time, whether it comes from the app or
 a device. A request that arrives while he's busy is refused with `busy`.
@@ -43,6 +44,46 @@ Requests expire after 5 minutes. Remove a device in Settings to revoke its key.
 
 Scripts that can't pair themselves get a key from Settings → Connections →
 *Keys for scripts*.
+
+## From a phone
+
+The server has its own page for phones: hold to talk to him and hear him
+answer, or type, with his replies written out as they come.
+
+1. Turn on the connection server in Settings → Connections, with **Who can
+   connect** on *Devices on this network*. For his voice, add an OpenAI key
+   under **Speech** (without one he answers in writing, and holding to talk
+   says speech isn't set up).
+2. On the phone, on the same Wi-Fi, scan the QR code under **Where to
+   connect**, or open the **Phones** address: `https://<your Mac's
+   address>:7802/`.
+3. The phone warns that the connection isn't private, because the page's
+   certificate is the app's own and no authority vouches for it. Carry on to
+   the page (Safari: *Show Details* → *visit this website*; Chrome:
+   *Advanced* → *Proceed*).
+4. Name the phone and choose *Ask to connect*. The app asks "Who goes there?":
+   check the codes match and choose **Allow**. The phone remembers its key.
+5. To keep it a tap away, add the page to the home screen (Safari: Share →
+   *Add to Home Screen*; Chrome: ⋮ → *Add to Home screen*).
+
+On the page: hold the microphone button to talk and let go to send, or tap to
+start and tap again to send. **Stop** cuts him off and drops what he was
+doing for you. The speaker button switches his voice off: replies are then
+written only, and longer, since he's no longer keeping them speakable. On an
+iPhone, the ring/silent switch mutes his voice.
+
+Why HTTPS: phone browsers only let a page use the microphone if it's secure.
+The same page over plain HTTP (`http://<address>:7801/`) works for typing,
+and links to the secure one. The certificate is made once, with macOS's
+`openssl`, in the app's data folder (`connections-tls/`, see
+`docs/app-data.md`); delete that folder to have a new one made.
+
+If the page loads but never connects (an iPhone may not carry the warning
+over to the connection the page opens), or the home-screen version won't
+open, trust the certificate for good: open `https://<address>:7802/certificate`
+on the phone and install it (iPhone: Settings → *Profile Downloaded* →
+Install, then Settings → General → About → *Certificate Trust Settings* →
+turn it on). Not needed on most phones.
 
 ## Generic protocol: `ws://<host>:7801/connect`
 
@@ -99,6 +140,8 @@ Responses:
 
 ## The original device protocol: `ws://<host>:7801/device`
 
+What the ESP32-S3 box speaks. Setting one up, start to finish: `docs/esp32-s3-box.md`.
+
 Kept so firmware written for it keeps working, but new devices should use
 `/connect`. It covers:
 - push-to-talk PCM audio
@@ -106,7 +149,7 @@ Kept so firmware written for it keeps working, but new devices should use
 - captions (`say`)
 - binary `AUDIO_OUT` speech and `PING`/`PONG`
 
-The wire format is in `hand/packages/protocol`. Devices are known by their
+The wire format is in `electron/connections/deviceProtocol.ts`. Devices are known by their
 `device_id`. A new one pairs the same way: it gets `pair_code`, then
 `paired` once you allow it. The server also announces a `_<name>._tcp`
 service, which that firmware browses for.
@@ -120,19 +163,15 @@ An OpenAI key is needed for speech:
 Set the key in Settings → Connections. Without a key, devices still work by
 text.
 
+Two names in it are fixed by that firmware: face messages give the
+expression in a field called `igor`, and the server is looked for on the
+network as `hexi` (if devices were carried over, below). Renaming either
+would stop those devices understanding the app.
+
 ## Carried over from the earlier local server
 
 The first time the server starts, it carries over the setup of the app's
-earlier local server (`~/.hand`), once:
+earlier local server (its folder, `~/.hand`, is only ever read), once:
 - devices it had paired, so they reconnect without pairing again
 - its OpenAI key
 - the network name `hexi`, which those devices look for (if any were paired)
-
-### The earlier server itself
-
-The old Igor server is no longer started by the app. That includes its own
-LLM brain, people, vault and its Slack, Calendar and wiki tools. With full
-reach, the overlord can use your Claude or Cursor connectors instead.
-
-Its code (`hand/`, `electron/HandServer.ts` and the `hand*` IPC) is still in
-the repo, unused, until it's deleted.

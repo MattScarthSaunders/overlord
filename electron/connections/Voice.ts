@@ -2,8 +2,6 @@
  * Speech for connected devices: what they hear (speech to text) and what they
  * say (text to speech), both through OpenAI. Audio is raw PCM: signed 16-bit
  * little-endian, mono, 16 kHz, in both directions.
- *
- * Ported from the old Igor gateway (hand/services/gateway/src/voice.ts).
  */
 
 const OPENAI = 'https://api.openai.com/v1';

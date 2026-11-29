@@ -25,7 +25,7 @@ Implemented in `electron/adapters/ClaudeAdapter.ts`.
 - One directory ≈ one workspace; each top-level `.jsonl` file ≈ one thread
 - Last thought: last assistant text in the transcript
 - Activity uses the same rules as Cursor (active / thinking / idle / sleeping / dead). Claude-specific tail parsing: `tool_result` user lines and trailing `thinking` blocks count as working; `end_turn` stop reasons, interrupts and local slash-command output end the turn; `isMeta` and `isSidechain` lines are ignored
-- Open thread: `claude --resume <session-id>` in Terminal (macOS) from the project directory
+- Open thread: `claude --resume <session-id>` from the project directory, in the app's own terminal (`terminalLaunch`); `openThread` does the same in macOS Terminal
 - Settings: enable toggle + optional config dir (`CLAUDE_CONFIG_DIR`)
 
 ## Codex
@@ -45,7 +45,7 @@ Implemented in `electron/adapters/ClaudeAdapter.ts`.
 
 ```
 electron/adapters/
-  AgentAdapter.ts   # already present as types.ts shape
+  types.ts          # the AgentAdapter shape (done)
   CursorAdapter.ts
   ClaudeAdapter.ts  # done
   CodexAdapter.ts

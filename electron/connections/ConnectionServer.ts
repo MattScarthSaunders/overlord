@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import Bonjour from 'bonjour-service';
@@ -16,6 +17,9 @@ import type { ConnectionsFile, PairedDevice } from '../personality/PersonalitySt
 import { GenericLink } from './GenericLink.js';
 import { LegacyDeviceLink } from './LegacyDeviceLink.js';
 import { OverlordBridge, OverlordBusyError, type DeviceLink } from './OverlordBridge.js';
+import { loadOrCreateTls } from './Tls.js';
+import phonePage from './phone/page.html?raw';
+import phoneIcon from './phone/icon.png?inline';
 
 /** Where the connection server keeps its devices and settings (the app's store). */
 export type ConnectionsStore = {
@@ -46,9 +50,15 @@ type Pending = {
  *   ws  /connect          any device (the generic protocol)
  *   ws  /device[/<key>]   the original device protocol, for firmware written for it
  *   POST /v1/message      a script: one message in, his reply out
+ *   GET  /                in a browser: the phone page (talk to him from a phone)
+ *
+ * All of it on the port (plain: devices and scripts), and again over HTTPS on
+ * the next port up, for phones: their browsers only allow the microphone on
+ * secure pages.
  */
 export class ConnectionServer {
     private server: http.Server | null = null;
+    private secure: https.Server | null = null;
     private sockets: WebSocketServer | null = null;
     private stopMdns: (() => void) | null = null;
     private error: string | null = null;
@@ -60,6 +70,8 @@ export class ConnectionServer {
         private readonly store: ConnectionsStore,
         readonly bridge: OverlordBridge,
         private readonly notify: (event: ConnectionsEvent) => void,
+        /** Where its HTTPS certificate is kept (the app's data folder). */
+        private readonly home: string,
     ) {}
 
     /** The settings in effect: the user's, except any fixed for this run. */
@@ -85,8 +97,8 @@ export class ConnectionServer {
         if (name === '') {
             throw new Error('The network name needs letters or numbers.');
         }
-        if (change.port !== undefined && !(Number.isInteger(change.port) && change.port >= 1024 && change.port <= 65535)) {
-            throw new Error('The port must be a whole number from 1024 to 65535.');
+        if (change.port !== undefined && !(Number.isInteger(change.port) && change.port >= 1024 && change.port <= 65534)) {
+            throw new Error('The port must be a whole number from 1024 to 65534 (phones use the one above it).');
         }
         this.store.updateConnections((connections) => {
             Object.assign(connections, change, name === undefined ? {} : { name });
@@ -114,14 +126,15 @@ export class ConnectionServer {
         }
         this.carryOverEarlierSetup();
         const settings = this.settings();
-        const server = http.createServer((req, res) => {
+        const handle = (req: http.IncomingMessage, res: http.ServerResponse) => {
             void this.http(req, res);
-        });
+        };
+        const server = http.createServer(handle);
         const sockets = new WebSocketServer({ noServer: true });
         // Pings keep NAT and Wi-Fi sleep from silently dropping devices: one
         // that hasn't answered the last ping by the next is dropped.
         const alive = new WeakSet<WebSocket>();
-        server.on('upgrade', (req, socket, head) => {
+        const upgrade = (req: http.IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => {
             const url = new URL(req.url ?? '/', 'http://localhost');
             const route = url.pathname === '/connect'
                 ? 'connect'
@@ -141,11 +154,13 @@ export class ConnectionServer {
                     new LegacyDeviceLink(this, ws, url, address);
                 }
             });
-        });
+        };
+        server.on('upgrade', upgrade);
+        const host = settings.reach === 'local' ? '127.0.0.1' : '0.0.0.0';
         try {
             await new Promise<void>((resolve, reject) => {
                 server.once('error', reject);
-                server.listen(settings.port, settings.reach === 'local' ? '127.0.0.1' : '0.0.0.0', () => {
+                server.listen(settings.port, host, () => {
                     server.off('error', reject);
                     resolve();
                 });
@@ -171,6 +186,7 @@ export class ConnectionServer {
         server.on('close', () => clearInterval(pinger));
         this.server = server;
         this.sockets = sockets;
+        this.secure = await this.startSecure(settings, host, handle, upgrade);
         this.error = null;
         this.stopMdns = settings.announce && settings.reach === 'network'
             ? advertise(settings.name, settings.port)
@@ -192,26 +208,53 @@ export class ConnectionServer {
         this.sockets?.close();
         this.sockets = null;
         this.server = null;
+        const secure = this.secure;
+        this.secure = null;
         for (const { decide } of this.pending.values()) {
             decide(false);
         }
         this.pending.clear();
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-        server.closeAllConnections?.();
+        const closed = Promise.all([server, secure].map((each) => each && new Promise<void>((resolve) => {
+            each.close(() => resolve());
+        })));
+        server.closeAllConnections();
+        secure?.closeAllConnections();
+        await closed;
         this.notify({ type: 'changed' });
+    }
+
+    /**
+     * The same server over HTTPS on the next port up, for the phone page.
+     * Without it (no certificate, port taken) phones can still type to him
+     * over plain HTTP, just not talk.
+     */
+    private async startSecure(
+        settings: ConnectionsSettings,
+        host: string,
+        handle: (req: http.IncomingMessage, res: http.ServerResponse) => void,
+        upgrade: (req: http.IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => void,
+    ): Promise<https.Server | null> {
+        try {
+            const secure = https.createServer(await loadOrCreateTls(this.home, this.hosts(settings)), handle);
+            secure.on('upgrade', upgrade);
+            await new Promise<void>((resolve, reject) => {
+                secure.once('error', reject);
+                secure.listen(settings.port + 1, host, () => {
+                    secure.off('error', reject);
+                    resolve();
+                });
+            });
+            return secure;
+        } catch (caught) {
+            console.warn(`[connections] no HTTPS on port ${settings.port + 1}:`, caught instanceof Error ? caught.message : caught);
+            return null;
+        }
     }
 
     status(): ConnectionsStatus {
         const connections = this.store.connections();
         const settings = this.settings();
-        const hosts = settings.reach === 'local'
-            ? ['127.0.0.1']
-            : [
-                ...(settings.announce ? [`${settings.name}.local`] : []),
-                `${os.hostname().replace(/\.local$/, '')}.local`,
-                ...lanAddresses(),
-            ];
-        const unique = [...new Set(hosts)];
+        const unique = this.hosts(settings);
         return {
             enabled: connections.enabled,
             running: this.running,
@@ -224,11 +267,26 @@ export class ConnectionServer {
             addresses: {
                 connect: unique.map((host) => `ws://${host}:${settings.port}/connect`),
                 http: unique.map((host) => `http://${host}:${settings.port}/v1/message`),
+                phone: unique.map((host) => (this.secure || !this.running
+                    ? `https://${host}:${settings.port + 1}/`
+                    : `http://${host}:${settings.port}/`)),
             },
             voice: Boolean(connections.voiceApiKey),
             devices: connections.devices.map((device) => this.describe(device)),
             pending: [...this.pending.values()].map(({ request }) => request),
         };
+    }
+
+    /** The names and addresses it can be reached at, best first. */
+    private hosts(settings: ConnectionsSettings): string[] {
+        const hosts = settings.reach === 'local'
+            ? ['127.0.0.1']
+            : [
+                ...(settings.announce ? [`${settings.name}.local`] : []),
+                `${os.hostname().replace(/\.local$/, '')}.local`,
+                ...lanAddresses(),
+            ];
+        return [...new Set(hosts)];
     }
 
     // ── Devices ──────────────────────────────────────────────────────────
@@ -351,7 +409,7 @@ export class ConnectionServer {
         if (this.store.connections().migrated) {
             return;
         }
-        const home = process.env.HAND_HOME ?? path.join(os.homedir(), '.hand');
+        const home = process.env.AGENT_CONTROLLER_OLD_SERVER_HOME ?? path.join(os.homedir(), '.hand');
         let devices: Array<{ id?: string; person_id?: string | null }> = [];
         try {
             const file = JSON.parse(fs.readFileSync(path.join(home, 'data', 'store.json'), 'utf8')) as {
@@ -428,6 +486,43 @@ export class ConnectionServer {
             res.writeHead(status, { 'content-type': 'application/json' });
             res.end(JSON.stringify(body));
         };
+        if (req.method === 'GET' && url.pathname === '/' && /text\/html/.test(req.headers.accept ?? '')) {
+            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+            res.end(phonePage);
+            return;
+        }
+        if (req.method === 'GET' && url.pathname === '/icon.png') {
+            res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=86400' });
+            res.end(Buffer.from(phoneIcon.slice(phoneIcon.indexOf(',') + 1), 'base64'));
+            return;
+        }
+        if (req.method === 'GET' && url.pathname === '/app.webmanifest') {
+            res.writeHead(200, { 'content-type': 'application/manifest+json' });
+            res.end(JSON.stringify({
+                name: 'The Overlord',
+                short_name: 'Overlord',
+                start_url: '/',
+                display: 'standalone',
+                background_color: '#140e0a',
+                theme_color: '#140e0a',
+                icons: [{ src: '/icon.png', sizes: '180x180', type: 'image/png' }],
+            }));
+            return;
+        }
+        if (req.method === 'GET' && url.pathname === '/certificate') {
+            // For a phone that wants to trust it for good (docs/connections.md).
+            try {
+                const cert = fs.readFileSync(path.join(this.home, 'connections-tls', 'cert.pem'));
+                res.writeHead(200, {
+                    'content-type': 'application/x-x509-ca-cert',
+                    'content-disposition': 'attachment; filename="agent-controller.crt"',
+                });
+                res.end(cert);
+            } catch {
+                reply(404, { error: 'not_found' });
+            }
+            return;
+        }
         if (req.method === 'GET' && url.pathname === '/') {
             reply(200, {
                 service: 'agent-controller-connections',

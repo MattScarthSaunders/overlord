@@ -57,7 +57,7 @@ walking about) are never locked.
 | 2 | Whistling a little tune (idle) |
 | 3 | Reading (work) |
 | 4 | Writing (work) |
-| 5 | Bubble gum (idle); claiming it, the overlord is relieved the boys have gum again |
+| 5 | Bubble gum (idle); claiming it, the overlord is relieved the goblins have gum again |
 | 6 | Chopping (work) |
 | 7 | Anvil (work) |
 | 8 | Welding (work) |

@@ -141,7 +141,8 @@ export type ConnectionsStatus = {
     /** Why it isn't running, when it should be (e.g. the port is taken). */
     error: string | null;
     /** Where devices connect (by name first, then by address). */
-    addresses: { connect: string[]; http: string[] };
+    /** phone: the page a phone opens to talk to him (https unless the certificate failed). */
+    addresses: { connect: string[]; http: string[]; phone: string[] };
     /** Speech is set up (a key is saved). */
     voice: boolean;
     devices: ConnectionDevice[];
@@ -181,7 +182,6 @@ export type AppSettings = {
     claudeEnabled: boolean;
     claudeConfigDir: string | null;
     preferredBrowser: string | null;
-    handStartOnLaunch: boolean;
     /**
      * The usage orbs, each opted into by the user: reading Claude Code's
      * login (keychain) and asking Anthropic for usage; reading the Cursor
@@ -190,50 +190,6 @@ export type AppSettings = {
      */
     usageClaude: boolean;
     usageCursor: boolean;
-};
-
-export type HandEnvField = {
-    key: string;
-    label: string;
-    secret: boolean;
-    required?: boolean;
-    placeholder?: string;
-    value: string;
-    configured: boolean;
-};
-
-export type HandServerStatus = {
-    home: string;
-    envPath: string;
-    logPath: string;
-    hostname: string;
-    running: boolean;
-    gateway: string;
-    deviceGateway: string;
-    lanIps: string[];
-    needsOpenAi: boolean;
-    startOnLaunch: boolean;
-    fields: HandEnvField[];
-    health: unknown;
-    devices: Array<{
-        id: string;
-        online?: boolean;
-        person_id?: string;
-    }>;
-    people: Array<{
-        id: string;
-        name?: string;
-        email?: string;
-    }>;
-    selectedPersonId: string;
-    vault: unknown;
-};
-
-export type HandActionResult = {
-    ok: boolean;
-    already?: boolean;
-    error?: string;
-    message?: string;
 };
 
 export type McpAccessToken = {
@@ -512,24 +468,6 @@ export type AgentControllerApi = {
     revokeMcpToken: (tokenId: string) => Promise<void>;
     /** Open a web or mail link in the user's default app (http, https and mailto only). */
     openExternal: (url: string) => Promise<void>;
-    handGetStatus: () => Promise<HandServerStatus>;
-    handStart: () => Promise<HandActionResult>;
-    handStop: () => Promise<HandActionResult>;
-    handRestart: () => Promise<HandActionResult>;
-    handSaveEnv: (updates: Record<string, string>) => Promise<HandActionResult>;
-    handSelectPerson: (personId: string) => Promise<HandActionResult>;
-    handOnboardPerson: (body: {
-        name: string;
-        email: string;
-        role_group?: string;
-    }) => Promise<unknown>;
-    handBindDevice: (deviceId: string, personId: string) => Promise<unknown>;
-    handSaveVault: (
-        personId: string,
-        tokens: Record<string, string>,
-    ) => Promise<unknown>;
-    handClearVault: (personId: string, service: string) => Promise<unknown>;
-    handOpenPath: (which: 'env' | 'log' | 'home') => Promise<string>;
     getOpenAtLogin: () => Promise<boolean>;
     /** Claude's and Cursor's usage limits, for the orbs in the bottom bar. */
     getUsageLimits: () => Promise<ProviderUsage[]>;

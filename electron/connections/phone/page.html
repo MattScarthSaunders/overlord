@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Overlord">
+<meta name="theme-color" content="#140e0a">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>The Overlord</title>
+<style>
+:root {
+    --bg: #140e0a;
+    --panel: #221812;
+    --line: #3a2a1e;
+    --text: #f1e4cf;
+    --dim: #a8957a;
+    --gold: #e8b64c;
+    --ember: #e0672c;
+    --green: #7fc85a;
+    --red: #e05a4c;
+    color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 16px/1.4 ui-rounded, -apple-system, system-ui, sans-serif; }
+body { display: flex; flex-direction: column; height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+.hidden { display: none !important; }
+
+header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+header h1 { flex: 1; margin: 0; font-size: 18px; letter-spacing: 0.02em; color: var(--gold); }
+.state { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--panel); color: var(--dim); }
+.state[data-state="listening"] { color: var(--green); }
+.state[data-state="thinking"] { color: var(--gold); }
+.state[data-state="talking"] { color: var(--ember); }
+.state[data-state="offline"] { color: var(--red); }
+.icon-btn { width: 36px; height: 36px; border-radius: 10px; background: var(--panel); display: grid; place-items: center; }
+.icon-btn svg { width: 20px; height: 20px; }
+.icon-btn[aria-pressed="false"] { opacity: 0.45; }
+
+main { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 86%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+.msg.you { align-self: flex-end; background: #3b2a1a; border-bottom-right-radius: 4px; }
+.msg.him { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg.him.streaming::after { content: '▍'; color: var(--gold); animation: blink 1s steps(1) infinite; }
+.note { align-self: center; font-size: 13px; color: var(--dim); text-align: center; }
+.note.action { color: var(--gold); }
+.note.error { color: var(--red); }
+@keyframes blink { 50% { opacity: 0; } }
+
+footer { border-top: 1px solid var(--line); padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+form.say { display: flex; gap: 8px; width: 100%; }
+form.say input { flex: 1; min-width: 0; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); font: inherit; outline: none; }
+form.say input:focus { border-color: var(--gold); }
+form.say button { padding: 0 16px; border-radius: 12px; background: var(--gold); color: #241708; font-weight: 600; }
+form.say button:disabled { opacity: 0.4; }
+.talk { width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #f0c35d, #b9781f);
+    color: #241708; display: grid; place-items: center; touch-action: none; user-select: none; -webkit-user-select: none;
+    box-shadow: 0 0 0 0 rgba(232, 182, 76, 0); transition: transform 0.1s, box-shadow 0.2s; }
+.talk svg { width: 38px; height: 38px; pointer-events: none; }
+.talk.on { transform: scale(1.08); background: radial-gradient(circle at 50% 40%, #9be06f, #4f9a2c);
+    box-shadow: 0 0 0 calc(6px + var(--level, 0) * 26px) rgba(127, 200, 90, 0.25); }
+.talk:disabled { opacity: 0.4; }
+.hint { font-size: 13px; color: var(--dim); text-align: center; margin: 0; }
+.stop { padding: 6px 16px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); font-size: 14px; }
+
+.screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 28px; text-align: center; }
+.screen img { width: 120px; height: 120px; border-radius: 26px; image-rendering: pixelated; }
+.screen h2 { margin: 0; color: var(--gold); font-size: 22px; }
+.screen p { margin: 0; color: var(--dim); max-width: 340px; }
+.screen label { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 300px; text-align: left; font-size: 14px; color: var(--dim); }
+.screen input { padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
+.primary { padding: 12px 22px; border-radius: 12px; background: var(--gold); color: #241708; font-weight: 600; }
+.code { font: 600 54px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.18em; color: var(--text); }
+.warn { font-size: 13px; color: var(--gold); }
+.warn a { color: var(--gold); }
+</style>
+</head>
+<body>
+
+<!-- First time: name this phone, then ask the app to let it in. -->
+<section class="screen hidden" id="setup">
+    <img src="/icon.png" alt="">
+    <h2>Speak to the Overlord</h2>
+    <p>This phone isn't known to the camp yet. Name it, ask to come in, and allow it in the app on your Mac.</p>
+    <label>This phone's name<input id="name" maxlength="60" autocomplete="off"></label>
+    <button class="primary" id="ask">Ask to connect</button>
+</section>
+
+<!-- Waiting for "Who goes there?" to be answered in the app. -->
+<section class="screen hidden" id="pairing">
+    <h2>Who goes there?</h2>
+    <p>The app on your Mac is asking about this phone. Check it shows the same code, then choose Allow.</p>
+    <div class="code" id="code">····</div>
+    <p id="pairing-expiry"></p>
+</section>
+
+<!-- Can't get in, or can't reach the app. -->
+<section class="screen hidden" id="problem">
+    <h2 id="problem-title">Can't reach the camp</h2>
+    <p id="problem-text"></p>
+    <button class="primary" id="retry">Try again</button>
+</section>
+
+<section class="hidden" id="chat" style="display:flex; flex-direction:column; flex:1; min-height:0">
+    <header>
+        <h1>The Overlord</h1>
+        <span class="state" id="state" data-state="idle">idle</span>
+        <button class="icon-btn" id="voice" aria-pressed="true" title="Speak his replies">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+        </button>
+    </header>
+    <main id="log"></main>
+    <footer>
+        <p class="warn hidden" id="insecure">
+            Typing only: phones allow the microphone on secure pages.
+            <a id="secure-link" href="#">Open the secure page</a> to talk.
+        </p>
+        <button class="stop hidden" id="stop">Stop</button>
+        <button class="talk" id="talk" aria-label="Hold to talk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg>
+        </button>
+        <p class="hint" id="talk-hint">Hold to talk, or tap to start and tap again to send.</p>
+        <form class="say" id="say">
+            <input id="text" placeholder="Or type to him…" autocomplete="off" enterkeyhint="send">
+            <button id="send" disabled>Send</button>
+        </form>
+    </footer>
+</section>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const store = {
+    get key() { return localStorage.getItem('overlord.key'); },
+    set key(v) { v ? localStorage.setItem('overlord.key', v) : localStorage.removeItem('overlord.key'); },
+    get name() { return localStorage.getItem('overlord.name'); },
+    set name(v) { localStorage.setItem('overlord.name', v); },
+    get voice() { return localStorage.getItem('overlord.voice') !== 'off'; },
+    set voice(v) { localStorage.setItem('overlord.voice', v ? 'on' : 'off'); },
+};
+const AUDIO_IN = 0x01, AUDIO_OUT = 0x02, RATE = 16000;
+const canTalk = window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
+
+let ws = null;
+let ready = false;
+let retryMs = 1000;
+let retryTimer = null;
+let giveUp = false;
+let overlordState = 'idle';
+
+function show(id) {
+    for (const s of ['setup', 'pairing', 'problem', 'chat']) $(s).classList.toggle('hidden', s !== id);
+}
+
+function defaultName() {
+    const ua = navigator.userAgent;
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/iPad/.test(ua)) return 'iPad';
+    if (/Android/.test(ua)) return 'Android phone';
+    return 'Phone';
+}
+
+// ── Connection ─────────────────────────────────────────────────────────
+
+function connect() {
+    clearTimeout(retryTimer);
+    giveUp = false;
+    const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(`${scheme}//${location.host}/connect`);
+    ws = socket;
+    socket.binaryType = 'arraybuffer';
+    socket.onopen = () => {
+        socket.send(JSON.stringify({
+            type: 'hello',
+            name: store.name || defaultName(),
+            kind: 'phone',
+            ...(store.key ? { key: store.key } : {}),
+            capabilities: { text: true, voice_in: canTalk, voice_out: store.voice },
+        }));
+    };
+    socket.onmessage = (event) => {
+        if (socket !== ws) return;
+        if (typeof event.data !== 'string') {
+            const bytes = new Uint8Array(event.data);
+            if (bytes[0] === AUDIO_OUT) play(bytes.subarray(1));
+            return;
+        }
+        let msg;
+        try { msg = JSON.parse(event.data); } catch { return; }
+        onMessage(msg);
+    };
+    socket.onclose = () => {
+        // An old connection closing after a new one started: nothing to do.
+        if (socket !== ws) return;
+        ready = false;
+        stopListening(false);
+        if (giveUp) return;
+        setState('offline');
+        if (!$('chat').classList.contains('hidden')) {
+            // Lost it mid-chat: keep the chat up and quietly try again.
+            retryTimer = setTimeout(connect, retryMs);
+            retryMs = Math.min(retryMs * 2, 15000);
+        } else {
+            problem('Can\'t reach the camp',
+                'Is the app running on your Mac, with the connection server on? This phone needs to be on the same network.');
+            retryTimer = setTimeout(connect, 5000);
+        }
+    };
+}
+
+function onMessage(msg) {
+    switch (msg.type) {
+        case 'pairing':
+            $('code').textContent = msg.code;
+            $('pairing-expiry').textContent = `The code lasts ${Math.round(msg.expires_in / 60)} minutes.`;
+            show('pairing');
+            break;
+        case 'paired':
+            store.key = msg.key;
+            break;
+        case 'welcome':
+            ready = true;
+            retryMs = 1000;
+            show('chat');
+            setState(msg.overlord?.state ?? 'idle');
+            if (!$('log').childElementCount) {
+                note(msg.voice || !store.voice
+                    ? 'The Overlord hears you.'
+                    : 'The Overlord hears you. (Speech isn\'t set up in the app, so he\'ll answer in writing.)');
+            }
+            refreshControls();
+            break;
+        case 'state':
+            setState(msg.state);
+            break;
+        case 'heard':
+            if (msg.text) you(msg.text);
+            else note('Nothing heard. Hold a little longer and speak up.', 'error');
+            break;
+        case 'reply':
+            himDelta(msg.id, msg.delta);
+            break;
+        case 'reply_done':
+            himDone(msg.id, msg.text);
+            break;
+        case 'action':
+            note(msg.text, 'action');
+            break;
+        case 'error':
+            if (msg.code === 'unknown_key' || msg.code === 'denied') {
+                giveUp = true;
+                if (msg.code === 'unknown_key') store.key = null;
+                problem(msg.code === 'denied' ? 'Not let in' : 'This phone was removed', msg.message);
+            } else if (msg.code === 'busy') {
+                note('He\'s busy with something else. Try again in a moment.', 'error');
+            } else {
+                note(msg.message, 'error');
+            }
+            break;
+    }
+}
+
+function problem(title, text) {
+    $('problem-title').textContent = title;
+    $('problem-text').textContent = text;
+    show('problem');
+}
+
+$('retry').onclick = () => {
+    if (!store.key) { setup(); return; }
+    connect();
+};
+
+function setup() {
+    $('name').value = store.name || defaultName();
+    show('setup');
+}
+
+$('ask').onclick = () => {
+    store.name = $('name').value.trim() || defaultName();
+    connect();
+};
+
+// ── The chat ───────────────────────────────────────────────────────────
+
+const replies = new Map();
+
+function append(el) {
+    const log = $('log');
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    log.appendChild(el);
+    if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+function you(text) {
+    const el = document.createElement('div');
+    el.className = 'msg you';
+    el.textContent = text;
+    append(el);
+}
+
+function himDelta(id, delta) {
+    let el = replies.get(id);
+    if (!el) {
+        el = document.createElement('div');
+        el.className = 'msg him streaming';
+        replies.set(id, el);
+        append(el);
+    }
+    el.textContent += delta;
+    const log = $('log');
+    log.scrollTop = log.scrollHeight;
+}
+
+function himDone(id, text) {
+    const el = replies.get(id);
+    if (el) {
+        el.classList.remove('streaming');
+        if (text) el.textContent = text;
+        replies.delete(id);
+    } else if (text) {
+        himDelta(id, text);
+        himDone(id);
+    }
+}
+
+function note(text, kind) {
+    const el = document.createElement('div');
+    el.className = `note ${kind ?? ''}`;
+    el.textContent = text;
+    append(el);
+}
+
+function setState(state) {
+    overlordState = state;
+    const el = $('state');
+    el.dataset.state = state;
+    el.textContent = state === 'offline' ? 'reconnecting…' : state;
+    refreshControls();
+}
+
+function refreshControls() {
+    const busy = overlordState === 'thinking' || overlordState === 'talking';
+    $('stop').classList.toggle('hidden', !(busy || speaking()));
+    $('send').disabled = !ready || !$('text').value.trim();
+    $('talk').disabled = !ready || !canTalk;
+}
+
+$('text').oninput = refreshControls;
+$('say').onsubmit = (event) => {
+    event.preventDefault();
+    const text = $('text').value.trim();
+    if (!text || !ready) return;
+    unlockAudio();
+    stopPlayback();
+    you(text);
+    ws.send(JSON.stringify({ type: 'message', id: crypto.randomUUID?.() ?? String(Date.now()), text }));
+    $('text').value = '';
+    refreshControls();
+};
+
+$('stop').onclick = () => {
+    stopPlayback();
+    if (ready) ws.send(JSON.stringify({ type: 'cancel' }));
+};
+
+$('voice').setAttribute('aria-pressed', String(store.voice));
+$('voice').onclick = () => {
+    store.voice = !store.voice;
+    $('voice').setAttribute('aria-pressed', String(store.voice));
+    note(store.voice ? 'He\'ll speak his replies.' : 'He\'ll answer in writing only.');
+    // The app hears this in hello: reconnect to tell it.
+    if (ws) { giveUp = true; ws.close(); }
+    stopPlayback();
+    connect();
+};
+
+// ── Sound ──────────────────────────────────────────────────────────────
+
+let ctx = null;
+let playHead = 0;
+const playing = new Set();
+
+/** Phones only start audio from a tap: make the audio context on the first one. */
+function unlockAudio() {
+    if (!ctx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        ctx = new Ctx();
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+}
+
+function play(pcm) {
+    if (!ctx || !store.voice) return;
+    const samples = Math.floor(pcm.byteLength / 2);
+    if (!samples) return;
+    const view = new DataView(pcm.buffer, pcm.byteOffset, samples * 2);
+    const buffer = ctx.createBuffer(1, samples, RATE);
+    const out = buffer.getChannelData(0);
+    for (let i = 0; i < samples; i++) out[i] = view.getInt16(i * 2, true) / 32768;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    playHead = Math.max(playHead, ctx.currentTime + 0.05);
+    source.start(playHead);
+    playHead += buffer.duration;
+    playing.add(source);
+    source.onended = () => { playing.delete(source); refreshControls(); };
+    refreshControls();
+}
+
+function speaking() { return playing.size > 0; }
+
+function stopPlayback() {
+    for (const source of playing) { try { source.stop(); } catch {} }
+    playing.clear();
+    playHead = 0;
+    refreshControls();
+}
+
+// ── The microphone ─────────────────────────────────────────────────────
+
+let mic = null;          // { stream, source, node }
+let listening = null;    // { id }
+let pressedAt = 0;
+let latched = false;
+
+async function openMic() {
+    if (mic) return mic;
+    const audio = unlockAudio();
+    const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+    });
+    const source = audio.createMediaStreamSource(stream);
+    const node = audio.createScriptProcessor(4096, 1, 1);
+    const sink = audio.createGain();
+    sink.gain.value = 0;
+    node.onaudioprocess = (event) => {
+        if (!listening || !ready) return;
+        const input = event.inputBuffer.getChannelData(0);
+        sendPcm(input, audio.sampleRate);
+    };
+    source.connect(node);
+    node.connect(sink);
+    sink.connect(audio.destination);
+    mic = { stream, source, node };
+    return mic;
+}
+
+function closeMic() {
+    if (!mic) return;
+    mic.stream.getTracks().forEach((track) => track.stop());
+    mic.source.disconnect();
+    mic.node.disconnect();
+    mic = null;
+}
+
+/** Down to 16 kHz mono 16-bit PCM (averaging each output sample's span), one frame per block. */
+function sendPcm(input, rate) {
+    const ratio = rate / RATE;
+    const count = Math.floor(input.length / ratio);
+    const frame = new Uint8Array(1 + count * 2);
+    const view = new DataView(frame.buffer);
+    frame[0] = AUDIO_IN;
+    let peak = 0;
+    for (let i = 0; i < count; i++) {
+        const from = Math.floor(i * ratio);
+        const to = Math.min(input.length, Math.floor((i + 1) * ratio)) || from + 1;
+        let sum = 0;
+        for (let j = from; j < to; j++) sum += input[j];
+        const v = Math.max(-1, Math.min(1, sum / (to - from)));
+        peak = Math.max(peak, Math.abs(v));
+        view.setInt16(1 + i * 2, v < 0 ? v * 32768 : v * 32767, true);
+    }
+    $('talk').style.setProperty('--level', Math.min(1, peak * 3).toFixed(2));
+    ws.send(frame);
+}
+
+async function startListening() {
+    if (!ready || listening) return;
+    stopPlayback();
+    try {
+        await openMic();
+    } catch (caught) {
+        note('No microphone: allow it for this page in your browser\'s settings.', 'error');
+        return;
+    }
+    listening = { id: crypto.randomUUID?.() ?? String(Date.now()) };
+    ws.send(JSON.stringify({ type: 'listen_start', id: listening.id }));
+    $('talk').classList.add('on');
+    $('talk-hint').textContent = latched ? 'Listening… tap to send.' : 'Listening… let go to send.';
+}
+
+function stopListening(send = true) {
+    if (!listening) return;
+    if (send && ready) ws.send(JSON.stringify({ type: 'listen_end', id: listening.id }));
+    listening = null;
+    latched = false;
+    $('talk').classList.remove('on');
+    $('talk').style.setProperty('--level', 0);
+    $('talk-hint').textContent = 'Hold to talk, or tap to start and tap again to send.';
+}
+
+const talk = $('talk');
+talk.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    talk.setPointerCapture?.(event.pointerId);
+    unlockAudio();
+    if (latched) {
+        // A tap while latched sends it.
+        stopListening();
+        return;
+    }
+    pressedAt = Date.now();
+    startListening();
+});
+const release = () => {
+    if (!listening || latched || !pressedAt) return;
+    if (Date.now() - pressedAt < 300) {
+        // A quick tap: stay open until the next tap.
+        latched = true;
+        $('talk-hint').textContent = 'Listening… tap to send.';
+    } else {
+        stopListening();
+    }
+    pressedAt = 0;
+};
+talk.addEventListener('pointerup', release);
+talk.addEventListener('pointercancel', release);
+talk.addEventListener('contextmenu', (event) => event.preventDefault());
+
+// Let the microphone go while the page is out of sight.
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        stopListening();
+        closeMic();
+    } else if (ws?.readyState !== WebSocket.OPEN && store.key && !giveUp) {
+        connect();
+    }
+});
+
+// ── Start ──────────────────────────────────────────────────────────────
+
+if (!canTalk) {
+    $('talk').classList.add('hidden');
+    $('talk-hint').classList.add('hidden');
+    if (location.protocol === 'http:') {
+        // The secure page is on the next port up.
+        $('secure-link').href = `https://${location.hostname}:${Number(location.port) + 1}/`;
+        $('insecure').classList.remove('hidden');
+    }
+}
+if (store.key) connect();
+else setup();
+</script>
+</body>
+</html>
