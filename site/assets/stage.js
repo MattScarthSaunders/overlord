@@ -1,8 +1,10 @@
 /*
  * The home page's stage. The scenery is painted flats hung from the fly loft:
- * each one is let down on its ropes, lands with a bounce and a sway, stands
- * for a while, then is cranked back up by a hand winch, a ratchet click at a
- * time, and the scene is set again. The title banner is lowered once and stays.
+ * when the page opens, each one is let down on its ropes and lands with a
+ * bounce and a sway, then the title banner comes down with the overlord on his
+ * swing beneath it. Scroll down and the stagehands reel it all back up by hand
+ * winch, a ratchet click at a time, front first; scroll back to the top and
+ * the scene is set again.
  */
 (() => {
     const stage = document.querySelector('.stage');
@@ -33,25 +35,16 @@
     }
 
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    /** Far enough up that a flat is out of sight in the fly loft. */
+    /** Far enough up that a piece is out of sight in the fly loft. */
     const hidden = () => -(stage.offsetHeight * 1.45);
+    /** The banner is centred on the stage, so it moves with that offset kept. */
+    const baseOf = (el) => (el === board ? 'translateX(-50%) ' : '');
 
-    // Only run while the stage can be seen.
-    let visible = true;
-    new IntersectionObserver(([entry]) => {
-        visible = entry.isIntersecting;
-    }).observe(stage);
-    const whenVisible = async () => {
-        while (!visible || document.hidden) {
-            await wait(400);
-        }
-    };
-
-    /** Let a flat down: it falls, the ropes catch it, it bounces and sways. */
-    function lower(el, { base = '', duration = 1500 } = {}) {
+    /** Let a piece down: it falls, the ropes catch it, it bounces and sways. */
+    function lower(el, duration = 1500) {
         const top = hidden();
-        const t = (y, r) => `${base} translateY(${y}px) rotate(${r}deg)`;
-        const anim = el.animate(
+        const t = (y, r) => `${baseOf(el)}translateY(${y}px) rotate(${r}deg)`;
+        return el.animate(
             [
                 { transform: t(top, 0), easing: 'cubic-bezier(.45,0,.9,.6)' },
                 { transform: t(0, 0), offset: 0.62, easing: 'ease-out' },
@@ -61,72 +54,77 @@
                 { transform: t(0, 0) },
             ],
             { duration, fill: 'forwards' },
-        );
-        return anim.finished;
+        ).finished;
     }
 
     /**
-     * Crank a flat back up. Each turn of the winch jerks it up a notch, then
+     * Crank a piece back up. Each turn of the winch jerks it up a notch, then
      * the pawl holds it while the stagehand gets a fresh grip.
      */
-    function raise(el, { duration = 2600 } = {}) {
+    function raise(el, duration = 2200) {
         const top = hidden();
+        const base = baseOf(el);
         const notches = 9;
-        const frames = [{ transform: 'translateY(0) rotate(0deg)' }];
+        const frames = [{ transform: `${base}translateY(0) rotate(0deg)` }];
         for (let i = 1; i <= notches; i += 1) {
             // Slow to start (taking the weight), quicker once it's moving.
             const y = top * (i / notches) ** 1.35;
             const tilt = (i % 2 ? 0.5 : -0.5) * (1 - i / notches);
-            const start = (i - 1) / notches;
-            const pull = start + 0.55 / notches;
-            frames.push({ transform: `translateY(${y}px) rotate(${tilt}deg)`, offset: pull, easing: 'ease-out' });
-            frames.push({ transform: `translateY(${y}px) rotate(${tilt * 0.3}deg)`, offset: i / notches });
+            const pull = (i - 1 + 0.55) / notches;
+            frames.push({ transform: `${base}translateY(${y}px) rotate(${tilt}deg)`, offset: pull, easing: 'ease-out' });
+            frames.push({ transform: `${base}translateY(${y}px) rotate(${tilt * 0.3}deg)`, offset: i / notches });
         }
-        frames[1].offset = Math.max(frames[1].offset, 0.0001);
-        const anim = el.animate(frames, { duration, fill: 'forwards', easing: 'linear' });
-        return anim.finished;
+        return el.animate(frames, { duration, fill: 'forwards', easing: 'linear' }).finished;
     }
 
+    /** Backdrop first, then the trees, the fire, and the title over them. */
     async function setScene() {
+        const drops = [];
         for (const flat of flats) {
-            await whenVisible();
-            lower(flat);
-            await wait(520);
+            drops.push(lower(flat));
+            await wait(420);
         }
-        await wait(1000);
+        if (board) {
+            drops.push(lower(board, 1900));
+        }
+        await Promise.all(drops);
     }
 
+    /** Front first: the title, then the stagehands clear from the audience back. */
     async function strikeScene() {
-        // Front first: the stagehands clear the stage from the audience back.
-        const order = [...flats].reverse();
         const lifts = [];
-        for (const flat of order) {
-            await whenVisible();
-            lifts.push(raise(flat));
-            await wait(380);
+        for (const piece of [board, ...[...flats].reverse()].filter(Boolean)) {
+            lifts.push(raise(piece));
+            await wait(260);
         }
         await Promise.all(lifts);
     }
 
-    async function run() {
-        await wait(350);
-        // The backdrop and the trees go in, then the title comes down over them.
-        const firstFlats = setScene();
-        await wait(1400);
-        if (board) {
-            lower(board, { base: 'translateX(-50%)', duration: 1900 });
+    // The scene follows the scroll: set at the top of the page, struck once
+    // you've scrolled down. A change mid-way waits for the current one to end.
+    let isSet = false;
+    let busy = false;
+    const wanted = () => window.scrollY < 60;
+    async function follow() {
+        if (busy) {
+            return;
         }
-        await firstFlats;
-        for (;;) {
-            await wait(7500);
-            await whenVisible();
-            await strikeScene();
-            await wait(1100);
-            await setScene();
+        busy = true;
+        while (wanted() !== isSet) {
+            if (wanted()) {
+                await setScene();
+                isSet = true;
+            } else {
+                await strikeScene();
+                isSet = false;
+            }
         }
+        busy = false;
     }
 
-    run();
+    window.addEventListener('scroll', follow, { passive: true });
+    // A reload part-way down the page leaves the stage bare until you go back up.
+    setTimeout(follow, 300);
 
     /**
      * The title on a pixel-art cloth banner hanging from a wooden pole, with

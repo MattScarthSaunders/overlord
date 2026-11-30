@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Docs · Overlord</title>
-    <meta name="description" content="How to install and use Overlord: the camp, threads, the overlord, XP and rewards, usage orbs, connected devices and the MCP server.">
+    <meta name="description" content="How to install and use Overlord: the camp, threads, the overlord, XP and rewards, usage tracking, connected devices and the MCP server.">
     <link rel="canonical" href="https://www.overlord-app.com/docs/">
     <link rel="icon" href="/assets/crown.svg" type="image/svg+xml">
     <meta name="theme-color" content="#050806">
@@ -37,7 +37,7 @@
                 <li><a href="#overlord">The overlord</a></li>
                 <li><a href="#progress">XP, levels and rewards</a></li>
                 <li><a href="#hall">The hall of fame</a></li>
-                <li><a href="#usage">Usage orbs</a></li>
+                <li><a href="#usage">Usage tracking</a></li>
                 <li><a href="#devices">Connected devices</a></li>
                 <li><a href="#mcp">The MCP server</a></li>
                 <li><a href="#data">Your data</a></li>
@@ -90,7 +90,7 @@
                 <li><strong>Greeting.</strong> He welcomes the new boss. Choose <em>Show me what they've found</em>.</li>
                 <li><strong>Checklist.</strong> One row each for Claude Code and its login, the Cursor agent and its login, an editor, and any camps you already have. Each row is marked ready, logged out, missing or none yet, with a button to fix it: <em>Install</em> and <em>Log in</em> open Terminal with the right command, <em>Get Cursor</em> and <em>Get VS Code</em> open the download pages. When you come back to the app he checks again.</li>
                 <li><strong>Raise the overlord.</strong> Once at least one agent is ready, pick which one powers him and choose <em>Raise the overlord</em>.</li>
-                <li><strong>Optional extras.</strong> <em>Advanced setup</em> covers the usage orbs, which browser links open in, and his model and reach. <em>That'll do</em> closes it.</li>
+                <li><strong>Optional extras.</strong> <em>Advanced setup</em> covers usage tracking, which browser links open in, and his model and reach. <em>That'll do</em> closes it.</li>
             </ol>
             <p>You can skip setup and come back to it from <strong>Settings → App → Run setup again</strong>.</p>
 
@@ -127,7 +127,7 @@
             <p>A workspace's dead threads become headstones among the trees behind its fire. Click any stone to see the list of the fallen.</p>
 
             <h3>The goblins</h3>
-            <p>Every goblin has a name and a personality of its own. Hover over one for a moment to meet it and read its thread's latest thought. Idle goblins wander off to the fire and huddle round it, then come back when there's work.</p>
+            <p>Hover over a goblin for a moment to read its thread's latest thought. Idle goblins wander off to the fire and huddle round it, then come back when there's work.</p>
 
             <!-- ============================================================ -->
             <h2 id="threads">Threads and the terminal</h2>
@@ -158,8 +158,8 @@
             <h3>How XP is earned</h3>
             <p>XP is the work your agents do, measured by the tokens they use, each priced at its model's list price: <strong>1,000 XP = $1</strong> of tokens. This is only a measure of work. It's the same whatever plan you're on, and it costs nothing extra.</p>
             <ul>
-                <li><strong>Claude:</strong> read from Claude Code's transcripts every 30 seconds, while the Claude usage orb is on.</li>
-                <li><strong>Cursor:</strong> read from Cursor's usage records every 2 minutes, while the Cursor usage orb is on.</li>
+                <li><strong>Claude:</strong> read from Claude Code's transcripts every 30 seconds, while Claude usage tracking is on.</li>
+                <li><strong>Cursor:</strong> read from Cursor's usage records every 2 minutes, while Cursor usage tracking is on.</li>
             </ul>
             <p>Counting starts the first time you run the app; older history doesn't count. Level 1 comes free the first time a thread finishes a task. After that, each level costs more than the last. With heavy daily use, level 25 takes about two days, and level 100 about two months.</p>
 
@@ -203,8 +203,8 @@
             </div>
 
             <!-- ============================================================ -->
-            <h2 id="usage">Usage orbs</h2>
-            <p>Two glowing orbs in the bottom bar show how much of your Claude and Cursor limits you've used. Hover one for the details. They're off by default: switch each on in <strong>Settings</strong>. macOS asks for keychain access when you do, because the orbs use the CLIs' saved logins to ask for your usage. A cracked, empty orb means it couldn't get your usage.</p>
+            <h2 id="usage">Usage tracking</h2>
+            <p>Overlord can track how much of your Claude and Cursor limits you've used, and shows it in the bottom bar. Hover it for the details. It's off by default: switch it on for each agent in <strong>Settings</strong>. macOS asks for keychain access when you do, because it uses the CLIs' saved logins to ask for your usage. Usage tracking is also what counts your <a href="#progress">XP</a>.</p>
 
             <!-- ============================================================ -->
             <h2 id="devices">Connected devices</h2>
@@ -234,7 +234,7 @@
             <h2 id="mcp">The MCP server</h2>
             <p>While the app is running, it serves an MCP endpoint on your Mac only:</p>
             <pre><code>http://127.0.0.1:7810/mcp</code></pre>
-            <p>Other agents can use it to read workspaces and threads, and to open workspaces and threads, regenerate a goblin's personality, or close and reopen threads.</p>
+            <p>Other agents can use it to read workspaces and threads, and to open workspaces and threads, or close and reopen threads.</p>
             <p>Issue one access token per user in <strong>Settings → MCP access tokens</strong>. Once any token exists, every caller must send <code>Authorization: Bearer &lt;token&gt;</code>.</p>
             <div class="table-wrap">
                 <table>
@@ -253,14 +253,14 @@
                 <table>
                     <thead><tr><th>What</th><th>Where</th></tr></thead>
                     <tbody>
-                        <tr><td>Settings, goblin personalities, closed threads, MCP tokens</td><td><code>~/.overlord/store.json</code></td></tr>
+                        <tr><td>Settings, closed threads, MCP tokens</td><td><code>~/.overlord/store.json</code></td></tr>
                         <tr><td>The overlord's setup and chat</td><td><code>~/.overlord/overlord/</code></td></tr>
                         <tr><td>XP, level and claimed rewards</td><td><code>~/.overlord/progress.json</code></td></tr>
                         <tr><td>Window position and first-run flags</td><td><code>~/Library/Application Support/overlord/</code></td></tr>
                     </tbody>
                 </table>
             </div>
-            <p>The only things that ever leave your machine are your conversations with the overlord (sent to whichever agent powers him), the usage orbs' requests to Claude and Cursor (only if you switch them on), and speech sent to OpenAI (only if you add a key).</p>
+            <p>The only things that ever leave your machine are your conversations with the overlord (sent to whichever agent powers him), usage tracking's requests to Claude and Cursor (only if you switch them on), and speech sent to OpenAI (only if you add a key).</p>
 
             <!-- ============================================================ -->
             <h2 id="updating">Updating</h2>

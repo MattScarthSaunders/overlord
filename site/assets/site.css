@@ -504,7 +504,74 @@ pre {
     text-shadow: 6px 6px 0 #3b1208;
 }
 
+/* The overlord on his swing, hanging from the banner's hem: the app's
+   OverlordSwing, ropes continued in CSS with his golden twist. */
+.swing {
+    --s: 3px;
+    position: absolute;
+    top: calc(100% - 4 * var(--s));
+    left: 80%;
+    z-index: -1;
+    width: calc(80 * var(--s));
+    margin-left: calc(-40 * var(--s));
+    padding-top: clamp(20px, 6cqh, 60px);
+    transform-origin: 50% 0;
+    animation: swing-sway 3.4s ease-in-out infinite alternate;
+    filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.4));
+}
+
+.swing img {
+    display: block;
+    width: calc(80 * var(--s));
+    height: calc(90 * var(--s));
+}
+
+.swing-rope {
+    position: absolute;
+    top: 0;
+    height: calc(100% - 80 * var(--s));
+    width: calc(4 * var(--s));
+    border-left: var(--s) solid #5a3a10;
+    border-right: var(--s) solid #5a3a10;
+    background: repeating-linear-gradient(#f2cf6b 0 calc(2 * var(--s)), #c48f2e calc(2 * var(--s)) calc(3 * var(--s)));
+}
+
+.swing-rope.l {
+    left: calc(16 * var(--s));
+}
+
+.swing-rope.r {
+    left: calc(60 * var(--s));
+}
+
+@keyframes swing-sway {
+    from { transform: rotate(-2deg); }
+    to { transform: rotate(2deg); }
+}
+
+@media (max-width: 900px) {
+    .swing {
+        --s: 2px;
+        left: 72%;
+    }
+}
+
+@media (max-width: 480px) {
+    .swing {
+        --s: 1.5px;
+        left: 66%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .swing {
+        animation: none;
+    }
+}
+
 .title-tag {
+    position: relative;
+    z-index: 1;
     margin: 18px 0 0;
     padding: 6px 18px;
     background: var(--vellum);
