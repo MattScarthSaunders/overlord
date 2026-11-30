@@ -775,6 +775,17 @@ h3 {
     color: var(--p-ink-soft);
 }
 
+.coffee {
+    margin: 18px 0 0;
+    padding: 10px 14px;
+    border: 3px dashed rgba(217, 164, 65, 0.45);
+    color: #e8dcc0;
+}
+
+.coffee a {
+    color: var(--trim-light);
+}
+
 .checklist {
     margin: 0;
     padding: 0;
