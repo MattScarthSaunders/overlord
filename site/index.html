@@ -143,45 +143,124 @@
         <section class="section" id="features" aria-labelledby="features-title">
             <div class="wrap">
                 <p class="kicker">What you get</p>
-                <h2 id="features-title">The camp, and everything round it</h2>
-                <p class="lede">One app watching every agent on your machine. Here's the tour. The <a href="/docs/">docs</a> cover each part in detail.</p>
+                <h2 id="features-title">Everything round the campfire</h2>
 
-                <div class="features">
-                    <article class="feature">
-                        <h3>The camp</h3>
-                        <p>A campfire for each workspace, a goblin for each thread. The fire shows the camp's mood at a glance: roaring, low, smoking, or burnt down to charcoal and skeletons when only dead threads remain.</p>
+                <!-- 1. Visualised workspaces -->
+                <article class="showcase">
+                    <div class="scene camp-scene" aria-hidden="true">
+                        <div class="camp">
+                            <span class="pennant">shop-api</span>
+                            <span class="fire roaring"></span>
+                            <span class="gob anvil" style="left: -6%;"></span>
+                            <span class="gob weld flip" style="left: 58%;"></span>
+                        </div>
+                        <div class="camp">
+                            <span class="pennant">website</span>
+                            <span class="fire small"></span>
+                            <span class="gob whistle" style="left: -4%;"></span>
+                            <span class="gob wave flip" style="left: 56%;"></span>
+                        </div>
+                        <div class="camp">
+                            <span class="pennant">old-idea</span>
+                            <span class="fire charcoal"></span>
+                            <span class="gob dead" style="left: 0%;"></span>
+                            <span class="gob sleeping flip" style="left: 56%;"></span>
+                        </div>
+                    </div>
+                    <div class="showcase-text">
+                        <h3><span class="num">1</span> Visualised workspaces</h3>
+                        <p>Every workspace is a campfire and every thread a goblin sitting round it, so you can read the state of all your agents at a glance.</p>
+                        <ul class="checklist">
+                            <li>A roaring fire means something's working; a low one, idle</li>
+                            <li>Smoke for sleeping threads, charcoal and skeletons for long-dead ones</li>
+                            <li>A goblin that's just finished stands up and waves until you look</li>
+                            <li>Hover over a goblin to read its thread's latest thought</li>
+                        </ul>
                         <a class="more" href="/docs/#camp">How the camp works</a>
-                    </article>
-                    <article class="feature">
-                        <h3>Open threads</h3>
-                        <p>Every live thread, from every workspace, round one big fire in the forest. Open a goblin to carry on its thread in the built-in terminal, or press + to start a new one.</p>
+                    </div>
+                </article>
+
+                <!-- 2. In-app cross-provider threads -->
+                <article class="showcase is-flipped">
+                    <div class="scene term-scene" aria-hidden="true">
+                        <div class="term">
+                            <div class="term-tabs">
+                                <span class="tab is-on">Claude · shop-api</span>
+                                <span class="tab">Cursor · website</span>
+                                <span class="tab add">+</span>
+                            </div>
+                            <div class="term-body">
+                                <p><span class="you">&gt;</span> make the checkout tests pass</p>
+                                <p class="dim">● Read tests/checkout.spec.ts</p>
+                                <p class="dim">● Edit src/cart/total.ts (+4 −2)</p>
+                                <p class="dim">● Bash npm test -- checkout</p>
+                                <p class="ok">✓ 14 passed</p>
+                                <p>All green. The total was rounding before tax.</p>
+                                <p><span class="you">&gt;</span> <span class="caret"></span></p>
+                            </div>
+                            <div class="term-usage">
+                                <span>Claude <i class="meter"><b style="width: 62%;"></b></i> 62%</span>
+                                <span>Cursor <i class="meter"><b style="width: 31%;"></b></i> 31%</span>
+                            </div>
+                        </div>
+                        <span class="gob write peek"></span>
+                    </div>
+                    <div class="showcase-text">
+                        <h3><span class="num">2</span> Every thread, every agent</h3>
+                        <p>Claude Code and Cursor threads from every workspace, side by side. Open any goblin to carry on its thread in the app's own terminal, or press + to start a new one with either agent.</p>
+                        <p>Switch on <strong>usage tracking</strong> to see how much of your Claude and Cursor limits you've used, right in the bottom bar.</p>
                         <a class="more" href="/docs/#threads">Threads and the terminal</a>
-                    </article>
-                    <article class="feature">
-                        <h3>The overlord</h3>
-                        <p>An agent of your own that keeps watch over all the others. Pull his rope and ask him where a thread went, what's finished or who's waiting on you, and he'll open workspaces and threads for you. He runs on Claude or Cursor, with the model and permissions you choose, and you can talk to him from your phone too.</p>
+                    </div>
+                </article>
+
+                <!-- 3. Your own controller agent -->
+                <article class="showcase">
+                    <div class="scene lord-scene" aria-hidden="true">
+                        <div class="lord-swing">
+                            <span class="swing-rope l"></span><span class="swing-rope r"></span>
+                            <img src="/assets/sprites/overlord.png" alt="" width="80" height="90">
+                        </div>
+                        <div class="lord-talk">
+                            <p class="said">"Two lads hard at work in shop-api, boss, and one in website's finished and waiting on you. Shall I open it?"</p>
+                            <div class="lord-config">
+                                <span>Claude or Cursor</span>
+                                <span>Your model</span>
+                                <span>Your rules</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="showcase-text">
+                        <h3><span class="num">3</span> Your own controller agent</h3>
+                        <p>The overlord is an agent of your own that keeps watch over all the others. Pull his rope and ask him where a thread went, what's finished or who's waiting on you, and he'll open workspaces and threads for you.</p>
+                        <p>He runs on Claude or Cursor, with the model and permissions you choose.</p>
                         <a class="more" href="/docs/#overlord">Talking to the overlord</a>
-                    </article>
-                    <article class="feature">
-                        <h3>XP, levels and rewards</h3>
-                        <p>Finished work earns XP. Levels unlock new goblin animations, finery for the overlord, a golden cursor gauntlet, a hall of fame and, at level 100, a statue.</p>
-                    </article>
-                    <article class="feature">
-                        <h3>Usage tracking</h3>
-                        <p>See how much of your Claude and Cursor limits you've used, right in the bottom bar. It's off until you switch it on in Settings.</p>
-                        <a class="more" href="/docs/#usage">Usage tracking</a>
-                    </article>
-                    <article class="feature">
-                        <h3>Talk from your phone</h3>
-                        <p>Scan a QR code and talk to the overlord from your phone: hold to speak and hear him answer. A desk gadget or a script can talk to him too.</p>
-                        <a class="more" href="/docs/#devices">Connected devices</a>
-                    </article>
-                    <article class="feature">
-                        <h3>An MCP server</h3>
-                        <p>Other agents can read and steer the camp through a local MCP endpoint, protected by access tokens you issue.</p>
-                        <a class="more" href="/docs/#mcp">The MCP server</a>
-                    </article>
-                </div>
+                    </div>
+                </article>
+
+                <!-- 4. External connectivity -->
+                <article class="showcase is-flipped">
+                    <div class="scene link-scene" aria-hidden="true">
+                        <div class="phone">
+                            <div class="phone-screen">
+                                <p class="bubble me">Which goblins are busy?</p>
+                                <p class="bubble him">Three, boss. Two in shop-api, one in website.</p>
+                                <span class="mic">Hold to talk</span>
+                            </div>
+                        </div>
+                        <div class="mcp-card">
+                            <p class="mcp-title">MCP · 127.0.0.1:7810</p>
+<pre>tools/call list_threads
+{ "workspaceId": "shop-api" }
+→ 3 threads: 2 working, 1 idle</pre>
+                        </div>
+                    </div>
+                    <div class="showcase-text">
+                        <h3><span class="num">4</span> Connect from anywhere</h3>
+                        <p>Scan a QR code and talk to the overlord from your phone: hold to speak and hear him answer. A desk gadget or a script can pair with him over your network too, each one allowed by you first.</p>
+                        <p>Other agents can read and steer the camp through a local <strong>MCP server</strong>, with access tokens you issue.</p>
+                        <a class="more" href="/docs/#devices">Connected devices</a> · <a class="more" href="/docs/#mcp">The MCP server</a>
+                    </div>
+                </article>
             </div>
         </section>
 

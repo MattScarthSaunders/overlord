@@ -16,7 +16,10 @@ python3 -m http.server -d site 8000   # http://localhost:8000
 The art comes from the app: the forest flats are `src/assets/forestBackground/`,
 the fire is the loading screen's (`public/loading/`,
 built by `scripts/build-loading-screen.py`). Copy them across again if they
-change. `assets/sprites/overlord.png` is the overlord in every reward
+change. The "What you get" scenes step through the goblin and campfire
+sheets (`src/assets/goblin-scout/sheet.png` → `assets/sprites/goblins.png`,
+`src/assets/campfire/sheet.png` → `assets/sprites/campfire.png`) in CSS.
+`assets/sprites/overlord.png` is the overlord in every reward
 (`src/components/overlord/OverlordGoblin.vue` with every `dress` item on and
 `still`, at scale 1, exported from its canvas). The stage's choreography is in
 `assets/stage.js`: the scene is set when the page opens and reeled in when you
