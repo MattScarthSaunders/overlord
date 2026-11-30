@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="/assets/sprites/loading.css">
     <link rel="stylesheet" href="/assets/site.css">
     <script src="/assets/stage.js" defer></script>
+    <script src="/assets/camps.js" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#why">Skip to content</a>
@@ -147,24 +148,12 @@
 
                 <!-- 1. Visualised workspaces -->
                 <article class="showcase">
+                    <!-- Camps laid out as the app draws them (assets/camps.js). -->
                     <div class="scene camp-scene" aria-hidden="true">
-                        <div class="camp">
-                            <span class="pennant">shop-api</span>
-                            <span class="fire roaring"></span>
-                            <span class="gob anvil" style="left: -6%;"></span>
-                            <span class="gob weld flip" style="left: 58%;"></span>
-                        </div>
-                        <div class="camp">
-                            <span class="pennant">website</span>
-                            <span class="fire small"></span>
-                            <span class="gob whistle" style="left: -4%;"></span>
-                            <span class="gob wave flip" style="left: 56%;"></span>
-                        </div>
-                        <div class="camp">
-                            <span class="pennant">old-idea</span>
-                            <span class="fire charcoal"></span>
-                            <span class="gob dead" style="left: 0%;"></span>
-                            <span class="gob sleeping flip" style="left: 56%;"></span>
+                        <div class="ws-row">
+                            <div class="ws-camp" data-name="shop-api" data-fire="roaring" data-goblins="anvil:navy weld:ochre read:oxblood fidget:grey" data-counts="active:3 thinking:1"></div>
+                            <div class="ws-camp" data-name="website" data-fire="small" data-goblins="whistle:black wave:grey sit:navy" data-counts="idle:3"></div>
+                            <div class="ws-camp" data-name="old-idea" data-fire="smoking" data-goblins="sleeping:ochre sleeping:oxblood" data-counts="sleeping:2"></div>
                         </div>
                     </div>
                     <div class="showcase-text">
