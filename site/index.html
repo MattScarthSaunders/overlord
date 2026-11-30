@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="/assets/site.css">
     <script src="/assets/stage.js" defer></script>
     <script src="/assets/camps.js" defer></script>
+    <script src="/assets/lightbox.js" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#why">Skip to content</a>
@@ -171,28 +172,9 @@
 
                 <!-- 2. In-app cross-provider threads -->
                 <article class="showcase is-flipped">
-                    <div class="scene term-scene" aria-hidden="true">
-                        <div class="term">
-                            <div class="term-tabs">
-                                <span class="tab is-on">Claude · shop-api</span>
-                                <span class="tab">Cursor · website</span>
-                                <span class="tab add">+</span>
-                            </div>
-                            <div class="term-body">
-                                <p><span class="you">&gt;</span> make the checkout tests pass</p>
-                                <p class="dim">● Read tests/checkout.spec.ts</p>
-                                <p class="dim">● Edit src/cart/total.ts (+4 −2)</p>
-                                <p class="dim">● Bash npm test -- checkout</p>
-                                <p class="ok">✓ 14 passed</p>
-                                <p>All green. The total was rounding before tax.</p>
-                                <p><span class="you">&gt;</span> <span class="caret"></span></p>
-                            </div>
-                            <div class="term-usage">
-                                <span>Claude <i class="meter"><b style="width: 62%;"></b></i> 62%</span>
-                                <span>Cursor <i class="meter"><b style="width: 31%;"></b></i> 31%</span>
-                            </div>
-                        </div>
-                        <span class="gob write peek"></span>
+                    <div class="scene shot" role="button" tabindex="0" aria-label="See it full size">
+                        <img src="/assets/shots/threads.webp" width="1280" height="800" loading="lazy" alt="Overlord with a Claude Code thread open on a parchment scroll, its goblin's name and task on a banner above, and the Claude and Cursor usage orbs at either end of the bar.">
+                        <span class="zoom-hint" aria-hidden="true">Click to enlarge</span>
                     </div>
                     <div class="showcase-text">
                         <h3><span class="num">2</span> Every thread, every agent</h3>
@@ -204,19 +186,9 @@
 
                 <!-- 3. Your own controller agent -->
                 <article class="showcase">
-                    <div class="scene lord-scene" aria-hidden="true">
-                        <div class="lord-swing">
-                            <span class="swing-rope l"></span><span class="swing-rope r"></span>
-                            <img src="/assets/sprites/overlord.png" alt="" width="80" height="90">
-                        </div>
-                        <div class="lord-talk">
-                            <p class="said">"Two lads hard at work in shop-api, boss, and one in website's finished and waiting on you. Shall I open it?"</p>
-                            <div class="lord-config">
-                                <span>Claude or Cursor</span>
-                                <span>Your model</span>
-                                <span>Your rules</span>
-                            </div>
-                        </div>
+                    <div class="scene shot" role="button" tabindex="0" aria-label="See it full size">
+                        <img src="/assets/shots/overlord.webp" width="1280" height="800" loading="lazy" alt="The overlord on his golden swing beside his scroll, summing up what the goblins in each workspace are doing and opening a thread when asked.">
+                        <span class="zoom-hint" aria-hidden="true">Click to enlarge</span>
                     </div>
                     <div class="showcase-text">
                         <h3><span class="num">3</span> Your own controller agent</h3>
@@ -228,20 +200,10 @@
 
                 <!-- 4. External connectivity -->
                 <article class="showcase is-flipped">
-                    <div class="scene link-scene" aria-hidden="true">
-                        <div class="phone">
-                            <div class="phone-screen">
-                                <p class="bubble me">Which goblins are busy?</p>
-                                <p class="bubble him">Three, boss. Two in shop-api, one in website.</p>
-                                <span class="mic">Hold to talk</span>
-                            </div>
-                        </div>
-                        <div class="mcp-card">
-                            <p class="mcp-title">MCP · 127.0.0.1:7810</p>
-<pre>tools/call list_threads
-{ "workspaceId": "shop-api" }
-→ 3 threads: 2 working, 1 idle</pre>
-                        </div>
+                    <div class="scene shot" role="button" tabindex="0" aria-label="See it full size">
+                        <img src="/assets/shots/connections.webp" width="1280" height="800" loading="lazy" alt="Settings, Connections: the addresses devices, scripts and phones connect to, a QR code for a phone, and the paired devices.">
+                        <img class="phone-shot" src="/assets/shots/phone.webp" width="390" height="760" loading="lazy" alt="The phone page: asking the overlord which goblins are busy, his answer, and the hold-to-talk button.">
+                        <span class="zoom-hint" aria-hidden="true">Click to enlarge</span>
                     </div>
                     <div class="showcase-text">
                         <h3><span class="num">4</span> Connect from anywhere</h3>
@@ -302,6 +264,10 @@
             </div>
         </section>
     </main>
+
+    <dialog class="lightbox" aria-label="Full size">
+        <img src="/assets/shots/threads.webp" width="1280" height="800" alt="">
+    </dialog>
 
     <footer class="footer">
         <div class="wrap">

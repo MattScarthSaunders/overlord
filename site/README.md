@@ -21,6 +21,12 @@ sheets (`src/assets/goblin-scout/sheet.png` → `assets/sprites/goblins.png`,
 `src/assets/campfire/sheet.png` → `assets/sprites/campfire.png`). The camps
 (`assets/camps.js`) copy the app's `CampfirePresenter`: its seats, ground
 line, tunic colours and clip timings.
+Features 2-4 are screenshots of the real app (`assets/shots/`), taken with
+made-up workspaces and threads so no one's own work shows: the renderer was run
+in a browser through Vite with a stand-in for the preload API
+(`window.overlordApp`), and the phone page with a stand-in connection server.
+Retake them the same way when the UI changes. Clicking one opens it full size
+(`assets/lightbox.js`).
 `assets/sprites/overlord.png` is the overlord in every reward
 (`src/components/overlord/OverlordGoblin.vue` with every `dress` item on and
 `still`, at scale 1, exported from its canvas). The stage's choreography is in
