@@ -1,0 +1,33 @@
+# Checks the website (site/). Render deploys www.overlord-app.com from main
+# only once these checks have passed on the commit (auto-deploy trigger:
+# "checks pass"), and only when something under site/ changed.
+name: Site
+
+on:
+    pull_request:
+        paths:
+            - "site/**"
+            - ".github/workflows/site.yml"
+            - ".github/scripts/check-site-links.mjs"
+    push:
+        branches: [main]
+        paths:
+            - "site/**"
+            - ".github/workflows/site.yml"
+            - ".github/scripts/check-site-links.mjs"
+
+permissions:
+    contents: read
+
+jobs:
+    check:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+            - name: Validate HTML
+              run: npx --yes html-validate@9 --preset standard "site/**/*.html"
+            - name: Check local links
+              run: node .github/scripts/check-site-links.mjs site

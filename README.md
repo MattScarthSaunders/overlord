@@ -82,3 +82,7 @@ must send `Authorization: Bearer <token>`; any issued token is accepted.
 - [Connections: talking to the overlord from other devices](docs/connections.md)
 - [Setting up an ESP32-S3 box](docs/esp32-s3-box.md)
 - [Adapters (Claude, Cursor, Codex later)](docs/future-adapters.md)
+
+## License
+
+MIT, see [LICENSE](LICENSE).

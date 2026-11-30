@@ -1,0 +1,50 @@
+# Builds the Mac app and publishes it as a GitHub release when a version tag
+# is pushed:
+#
+#   npm version patch          # bumps package.json and tags v<version>
+#   git push --follow-tags
+#
+# The website's download button points at
+# releases/latest/download/Overlord-arm64.dmg, so each release also carries
+# the installer under that fixed name.
+name: Release
+
+on:
+    push:
+        tags: ["v*"]
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: "Existing tag to build and release (e.g. v0.1.0)"
+                required: true
+
+permissions:
+    contents: write
+
+jobs:
+    mac:
+        runs-on: macos-14 # Apple silicon
+        env:
+            TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: ${{ env.TAG }}
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+            - run: npm ci
+            - name: Build the app
+              run: npm run dist
+            - name: Publish the release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  cp release/Overlord-*-arm64.dmg release/Overlord-arm64.dmg
+                  gh release view "$TAG" >/dev/null 2>&1 \
+                      || gh release create "$TAG" --title "Overlord ${TAG#v}" --generate-notes
+                  gh release upload "$TAG" --clobber \
+                      release/Overlord-arm64.dmg \
+                      release/Overlord-*-arm64.dmg \
+                      release/Overlord-*-arm64.zip
