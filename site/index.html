@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Overlord: a camp for your coding agents</title>
+    <meta name="description" content="Overlord is a free, open-source Mac app that keeps watch over your Claude Code and Cursor agents. Every workspace is a campfire, every thread a goblin, and the overlord keeps them all in line.">
+    <link rel="canonical" href="https://www.overlord-app.com/">
+    <link rel="icon" href="/assets/crown.svg" type="image/svg+xml">
+    <meta property="og:title" content="Overlord: a camp for your coding agents">
+    <meta property="og:description" content="See every Claude Code and Cursor thread at a glance, as goblins round a campfire. Free and open source, for macOS.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://www.overlord-app.com/">
+    <meta property="og:image" content="https://www.overlord-app.com/assets/forest/4.png">
+    <meta name="theme-color" content="#050806">
+    <link rel="preload" href="/assets/fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/assets/sprites/loading.css">
+    <link rel="stylesheet" href="/assets/site.css">
+    <script src="/assets/stage.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#why">Skip to content</a>
+
+    <header class="topbar">
+        <a class="brand" href="/"><img src="/assets/crown.svg" alt="">Overlord</a>
+        <nav class="topnav" aria-label="Main">
+            <a class="wide-only" href="#why">Why</a>
+            <a class="wide-only" href="#features">Features</a>
+            <a href="/docs/">Docs</a>
+            <a href="#download">Download</a>
+            <a href="https://github.com/MattScarthSaunders/overlord">GitHub</a>
+        </nav>
+    </header>
+
+    <!-- The stage: painted flats let down from the fly loft (assets/stage.js). -->
+    <section class="stage" aria-labelledby="title">
+        <div class="stage-back"></div>
+        <div class="scenery" aria-hidden="true">
+            <div class="flat is-backdrop" style="--rope-l: 22%; --rope-r: 78%;">
+                <img src="/assets/forest/4.png" alt="" width="1800" height="1000">
+                <span class="rope l"></span><span class="rope r"></span>
+            </div>
+            <div class="flat" style="--rope-l: 26%; --rope-r: 74%;">
+                <img src="/assets/forest/3.png" alt="" width="1800" height="1000">
+                <span class="rope l"></span><span class="rope r"></span>
+            </div>
+            <div class="flat" style="--rope-l: 16%; --rope-r: 84%;">
+                <img src="/assets/forest/2.png" alt="" width="1800" height="1000">
+                <span class="rope l"></span><span class="rope r"></span>
+            </div>
+            <div class="flat" style="--attach: 79%; --rope-l: 12%; --rope-r: 88%;">
+                <img src="/assets/forest/1.png" alt="" width="1800" height="1000">
+                <span class="rope l"></span><span class="rope r"></span>
+            </div>
+            <div class="flat fire-flat" style="--attach: 69%; --rope-l: 46.5%; --rope-r: 53.5%;">
+                <span class="rope l"></span><span class="rope r"></span>
+                <div class="fire-anchor">
+                    <div class="ls-stage">
+                        <div class="ls-glow"></div>
+                        <div class="ls-fire"></div>
+                        <div class="ls-dancer ls-d0"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+                        <div class="ls-dancer ls-d1"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+                        <div class="ls-dancer ls-d2"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+                        <div class="ls-dancer ls-d3"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+                        <div class="ls-dancer ls-d4"><div class="ls-x"><div class="ls-y"><div class="ls-depth"><div class="ls-face"><div class="ls-sprite"></div></div></div></div></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="title-board">
+            <span class="rope l" aria-hidden="true"></span><span class="rope r" aria-hidden="true"></span>
+            <div class="title-banner">
+                <canvas aria-hidden="true"></canvas>
+                <h1 id="title">OVERLORD</h1>
+            </div>
+            <p class="title-tag">A camp for your coding agents</p>
+        </div>
+
+        <div class="footlights" aria-hidden="true"></div>
+        <div class="curtain left" aria-hidden="true"></div>
+        <div class="curtain right" aria-hidden="true"></div>
+        <div class="valance" aria-hidden="true"></div>
+        <div class="boards" aria-hidden="true"></div>
+
+        <div class="stage-cta">
+            <a class="btn is-primary is-big" href="#download">Download for Mac</a>
+            <a class="btn is-big" href="/docs/">Read the docs</a>
+        </div>
+        <p class="stage-hint" aria-hidden="true">Free &amp; open source</p>
+    </section>
+
+    <main>
+        <section class="section forest" id="why" aria-labelledby="why-title">
+            <div class="wrap">
+                <p class="kicker">Why this exists</p>
+                <h2 id="why-title">Your agents are everywhere. You can't see any of them.</h2>
+                <p class="lede">
+                    Coding agents got good enough to run several at once. So now you do: a
+                    Claude Code session refactoring one repo, two Cursor chats in another, a
+                    third agent "just checking something" in a terminal you've lost behind
+                    eleven other windows. Running them is easy. Keeping track of them isn't.
+                </p>
+
+                <div class="problem-grid">
+                    <article class="problem">
+                        <h3>Which ones are working?</h3>
+                        <p>Each agent lives in its own terminal tab or editor window. To find out what's still running, you go round them all, one by one.</p>
+                    </article>
+                    <article class="problem">
+                        <h3>Which ones are waiting on you?</h3>
+                        <p>An agent that needs an answer just sits there. It finished twenty minutes ago and has been politely idle ever since, while you were busy in another window.</p>
+                    </article>
+                    <article class="problem">
+                        <h3>Where was that thread?</h3>
+                        <p>Yesterday's conversation is buried in a history folder, under a workspace you don't have open. Picking it up again means hunting for it.</p>
+                    </article>
+                    <article class="problem">
+                        <h3>It's a chore</h3>
+                        <p>Babysitting agents is admin. The usual answer is a dashboard: another grid of rows and status dots that you won't look at either.</p>
+                    </article>
+                </div>
+
+                <div class="scroll" style="margin-top: 40px;">
+                    <p>
+                        <strong>Overlord makes them visible, and makes the job fun.</strong>
+                        It reads the history Claude Code and Cursor already keep on your Mac,
+                        and turns it into a camp in the woods. Every workspace is a campfire.
+                        Every thread is a goblin sitting round it. The fire roars while anything
+                        is working, burns low when the goblins are idle, and smokes over sleeping
+                        ones. When a goblin finishes its task it stands up and waves.
+                    </p>
+                    <p>
+                        So you can tell what every agent is doing from across the room. Click a
+                        goblin to carry on its thread in the app's own terminal, or start a new
+                        one at any fire. Overlord never changes what your agents can do, and
+                        nothing leaves your machine unless you connect a device to it.
+                    </p>
+                </div>
+
+                <div class="overlord-says">
+                    <div class="scroll">
+                        <p>"Right then, boss. Forty-odd lads out there, half of 'em asleep on the job and one's been staring at a stack trace since Tuesday. Pull my rope and I'll sort 'em out."</p>
+                        <cite>The Overlord, on his swing</cite>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="features" aria-labelledby="features-title">
+            <div class="wrap">
+                <p class="kicker">What you get</p>
+                <h2 id="features-title">The camp, and everything round it</h2>
+                <p class="lede">One app watching every agent on your machine. Here's the tour. The <a href="/docs/">docs</a> cover each part in detail.</p>
+
+                <div class="features">
+                    <article class="feature">
+                        <h3>The camp</h3>
+                        <p>A campfire for each workspace, a goblin for each thread. The fire shows the camp's mood at a glance: roaring, low, smoking, or burnt down to charcoal and skeletons when only dead threads remain.</p>
+                        <a class="more" href="/docs/#camp">How the camp works</a>
+                    </article>
+                    <article class="feature">
+                        <h3>Open threads</h3>
+                        <p>Every live thread, from every workspace, round one big fire in the forest. Open a goblin to carry on its thread in the built-in terminal, or press + to start a new one.</p>
+                        <a class="more" href="/docs/#threads">Threads and the terminal</a>
+                    </article>
+                    <article class="feature">
+                        <h3>The overlord</h3>
+                        <p>He hangs above the camp on a swing. Pull his rope to talk to him. He runs on Claude or Cursor (your choice) and can find threads, open workspaces and steer the app for you.</p>
+                        <a class="more" href="/docs/#overlord">Talking to the overlord</a>
+                    </article>
+                    <article class="feature">
+                        <h3>Goblin personalities</h3>
+                        <p>Every goblin has a name and a personality. Hover over one for a moment to meet it, and see its thread's latest thought.</p>
+                        <a class="more" href="/docs/#camp">Meet the goblins</a>
+                    </article>
+                    <article class="feature">
+                        <h3>XP, levels and rewards</h3>
+                        <p>Finished work earns XP. Levels unlock new goblin animations, finery for the overlord, a golden cursor gauntlet, a hall of fame and, at level 100, a statue.</p>
+                        <a class="more" href="/docs/#progress">Levels and unlocks</a>
+                    </article>
+                    <article class="feature">
+                        <h3>Usage orbs</h3>
+                        <p>Two glowing orbs show how much of your Claude and Cursor limits you've used. They're off until you switch them on in Settings.</p>
+                        <a class="more" href="/docs/#usage">Usage orbs</a>
+                    </article>
+                    <article class="feature">
+                        <h3>Talk from your phone</h3>
+                        <p>Scan a QR code and talk to the overlord from your phone: hold to speak and hear him answer. A desk gadget or a script can talk to him too.</p>
+                        <a class="more" href="/docs/#devices">Connected devices</a>
+                    </article>
+                    <article class="feature">
+                        <h3>An MCP server</h3>
+                        <p>Other agents can read and steer the camp through a local MCP endpoint, protected by access tokens you issue.</p>
+                        <a class="more" href="/docs/#mcp">The MCP server</a>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section class="section forest" id="download" aria-labelledby="download-title">
+            <div class="wrap">
+                <p class="kicker">Download</p>
+                <h2 id="download-title">Pitch camp on your Mac</h2>
+
+                <div class="download">
+                    <div>
+                        <p class="lede">Overlord is free. Download the installer, drag it into Applications and open it. On first launch the overlord checks your machine and walks you through setup.</p>
+                        <div class="actions">
+                            <a class="btn is-primary is-big" href="https://github.com/MattScarthSaunders/overlord/releases/latest/download/Overlord-arm64.dmg">
+                                <svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M7 1h2v8h2v-1h1v1h1v1h-1v1h-1v1h-1v1H7v-1H6v-1H5v-1H4V9h1V8h1v1h1zM1 13h2v1h10v-1h2v2H1z"/></svg>
+                                Download .dmg
+                            </a>
+                            <a class="btn" href="https://github.com/MattScarthSaunders/overlord/releases">All releases</a>
+                        </div>
+                        <p class="small">macOS on Apple silicon (M1 or later). Intel Macs can <a href="/docs/#build">build it from source</a>.</p>
+                    </div>
+
+                    <div class="scroll">
+                        <p><strong>You'll need</strong></p>
+                        <ul class="checklist">
+                            <li>At least one agent CLI, signed in: <code>claude</code> (Claude Code) or <code>cursor-agent</code> (Cursor)</li>
+                            <li>Cursor or VS Code, for opening workspaces</li>
+                        </ul>
+                        <p class="small" style="margin-top: 12px;">
+                            The app isn't notarised by Apple yet, so the first time you open it macOS
+                            will refuse. Go to <strong>System Settings → Privacy &amp; Security</strong> and
+                            choose <strong>Open Anyway</strong>. <a href="/docs/#install">More on installing</a>.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="oss">
+                    <div>
+                        <h3>Open source</h3>
+                        <p>Overlord's code is public on GitHub. Read it, build it, file an issue, or send a pull request.</p>
+                    </div>
+                    <a class="btn" href="https://github.com/MattScarthSaunders/overlord">
+                        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+                        View on GitHub
+                    </a>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="wrap">
+            <span>Overlord · free and open source · made for people who run too many agents</span>
+            <nav aria-label="Footer">
+                <a href="/docs/">Docs</a>
+                <a href="#download">Download</a>
+                <a href="https://github.com/MattScarthSaunders/overlord">GitHub</a>
+                <a href="https://github.com/MattScarthSaunders/overlord/issues">Report a problem</a>
+            </nav>
+        </div>
+    </footer>
+</body>
+</html>

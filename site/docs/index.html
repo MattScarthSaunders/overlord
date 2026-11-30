@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Docs · Overlord</title>
+    <meta name="description" content="How to install and use Overlord: the camp, threads, the overlord, XP and rewards, usage orbs, connected devices and the MCP server.">
+    <link rel="canonical" href="https://www.overlord-app.com/docs/">
+    <link rel="icon" href="/assets/crown.svg" type="image/svg+xml">
+    <meta name="theme-color" content="#050806">
+    <link rel="preload" href="/assets/fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/assets/site.css">
+    <script src="/assets/docs.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#doc">Skip to content</a>
+
+    <header class="topbar is-solid">
+        <a class="brand" href="/"><img src="/assets/crown.svg" alt="">Overlord</a>
+        <nav class="topnav" aria-label="Main">
+            <a class="wide-only" href="/#why">Why</a>
+            <a class="wide-only" href="/#features">Features</a>
+            <a href="/docs/" aria-current="page">Docs</a>
+            <a href="/#download">Download</a>
+            <a href="https://github.com/MattScarthSaunders/overlord">GitHub</a>
+        </nav>
+    </header>
+
+    <div class="docs-layout">
+        <nav class="docs-nav" aria-label="Documentation">
+            <h2>Contents</h2>
+            <ol>
+                <li><a href="#install">Installing</a></li>
+                <li><a href="#first-launch">First launch</a></li>
+                <li><a href="#camp">The camp</a></li>
+                <li><a href="#threads">Threads and the terminal</a></li>
+                <li><a href="#overlord">The overlord</a></li>
+                <li><a href="#progress">XP, levels and rewards</a></li>
+                <li><a href="#hall">The hall of fame</a></li>
+                <li><a href="#usage">Usage orbs</a></li>
+                <li><a href="#devices">Connected devices</a></li>
+                <li><a href="#mcp">The MCP server</a></li>
+                <li><a href="#data">Your data</a></li>
+                <li><a href="#updating">Updating</a></li>
+                <li><a href="#build">Building from source</a></li>
+                <li><a href="#trouble">Troubleshooting</a></li>
+            </ol>
+        </nav>
+
+        <main class="doc" id="doc">
+            <h1>Overlord docs</h1>
+            <p>
+                Overlord is a Mac app that watches over your coding agents. It reads the
+                history that Claude Code and Cursor already keep on your machine and shows
+                it as a camp: one campfire per workspace, one goblin per thread. It never
+                changes what your agents can do.
+            </p>
+
+            <!-- ============================================================ -->
+            <h2 id="install">Installing</h2>
+            <p>Overlord runs on macOS. The downloadable build is for Apple silicon (M1 and later); on an Intel Mac, <a href="#build">build it from source</a>.</p>
+            <ol>
+                <li><a href="https://github.com/MattScarthSaunders/overlord/releases/latest/download/Overlord-arm64.dmg">Download the latest <code>.dmg</code></a> (or pick a version from <a href="https://github.com/MattScarthSaunders/overlord/releases">all releases</a>).</li>
+                <li>Open it and drag <strong>Overlord</strong> onto <strong>Applications</strong>.</li>
+                <li>Open Overlord from Applications.</li>
+            </ol>
+            <div class="note">
+                <p><strong>"Overlord can't be opened" / "Apple could not verify…"</strong></p>
+                <p>The app isn't notarised by Apple yet, so macOS blocks a downloaded copy the first time. After that first try, go to <strong>System Settings → Privacy &amp; Security</strong> and choose <strong>Open Anyway</strong>. Or, in Terminal:</p>
+                <pre><code>xattr -dr com.apple.quarantine "/Applications/Overlord.app"</code></pre>
+            </div>
+
+            <h3>What it needs</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Needed for</th><th>What</th></tr></thead>
+                    <tbody>
+                        <tr><td>Claude Code threads, or a Claude-powered overlord</td><td>The <code>claude</code> CLI, signed in</td></tr>
+                        <tr><td>Cursor threads, or a Cursor-powered overlord</td><td>The <code>cursor-agent</code> CLI, signed in (<code>cursor-agent login</code>)</td></tr>
+                        <tr><td>Opening workspaces, focusing editor threads</td><td>Cursor or VS Code</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>You need at least one of the two agents. The first-launch setup checks for all of these and helps you install whatever is missing.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="first-launch">First launch</h2>
+            <p>The first time Overlord opens, the overlord greets you on his scroll. While he talks, the goblins sniff round your machine:</p>
+            <ol>
+                <li><strong>Greeting.</strong> He welcomes the new boss. Choose <em>Show me what they've found</em>.</li>
+                <li><strong>Checklist.</strong> One row each for Claude Code and its login, the Cursor agent and its login, an editor, and any camps you already have. Each row is marked ready, logged out, missing or none yet, with a button to fix it: <em>Install</em> and <em>Log in</em> open Terminal with the right command, <em>Get Cursor</em> and <em>Get VS Code</em> open the download pages. When you come back to the app he checks again.</li>
+                <li><strong>Raise the overlord.</strong> Once at least one agent is ready, pick which one powers him and choose <em>Raise the overlord</em>.</li>
+                <li><strong>Optional extras.</strong> <em>Advanced setup</em> covers the usage orbs, which browser links open in, and his model and reach. <em>That'll do</em> closes it.</li>
+            </ol>
+            <p>You can skip setup and come back to it from <strong>Settings → App → Run setup again</strong>.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="camp">The camp</h2>
+            <p>Each workspace (a folder an agent has worked in) is a campfire. Up to five of its threads sit round it as goblins, the busiest first. Click a campfire to walk up to it and see all of its threads.</p>
+
+            <h3>Reading the fire</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Fire</th><th>Means</th><th>Goblins</th></tr></thead>
+                    <tbody>
+                        <tr><td>Roaring, bright glow</td><td>A thread is working or waiting on a reply</td><td>Working: reading, writing, chopping, at the anvil…</td></tr>
+                        <tr><td>Small, soft glow</td><td>Threads are idle</td><td>Idling about. One that has just finished waves until you open it</td></tr>
+                        <tr><td>Smoking embers</td><td>Threads are asleep</td><td>Asleep</td></tr>
+                        <tr><td>Charcoal</td><td>Only dead threads left</td><td>Skeletons</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>Thread states</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>State</th><th>When</th></tr></thead>
+                    <tbody>
+                        <tr><td>Working</td><td>The agent is still writing output</td></tr>
+                        <tr><td>Thinking</td><td>You've sent a message and it hasn't answered yet</td></tr>
+                        <tr><td>Idle</td><td>Quiet, but active in the last 2 hours</td></tr>
+                        <tr><td>Asleep</td><td>No activity for 2 hours to a day</td></tr>
+                        <tr><td>Dead</td><td>No activity for more than a day</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>A workspace's dead threads become headstones among the trees behind its fire. Click any stone to see the list of the fallen.</p>
+
+            <h3>The goblins</h3>
+            <p>Every goblin has a name and a personality of its own. Hover over one for a moment to meet it and read its thread's latest thought. Idle goblins wander off to the fire and huddle round it, then come back when there's work.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="threads">Threads and the terminal</h2>
+            <p>The app opens on <strong>Open threads</strong>: every live thread from every workspace, round one big fire in the forest. Drag, scroll or swipe sideways to move along the row.</p>
+            <ul>
+                <li><strong>Carry on a thread:</strong> click its goblin to open it in the app's own terminal.</li>
+                <li><strong>Start a new one:</strong> press <kbd>+</kbd>, pick the workspace and the agent (Claude Code or Cursor).</li>
+                <li><strong>Close a thread:</strong> closed threads leave the open view. You can reopen them later.</li>
+            </ul>
+            <p>For threads that live in an editor window, Overlord installs a small "focus" extension into Cursor and VS Code so it can bring the right window forward.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="overlord">The overlord</h2>
+            <p>The overlord hangs above the camp on a swing. <strong>Pull his rope</strong> to bring him down and talk to him on his scroll.</p>
+            <p>He runs on Claude or Cursor, whichever you chose at setup, and you can change his model and how much he's allowed to do in Settings. He can:</p>
+            <ul>
+                <li>find threads ("where was I fixing the login bug?")</li>
+                <li>open workspaces and threads</li>
+                <li>tell you which goblins are busy, waiting or asleep</li>
+                <li>steer the app for you</li>
+            </ul>
+            <p>He answers one request at a time, whether it comes from the app or a <a href="#devices">connected device</a>.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="progress">XP, levels and rewards</h2>
+            <p>A thin bar along the bottom of the window shows your level, from 0 to 100. Hover it to see your XP and each agent's share.</p>
+
+            <h3>How XP is earned</h3>
+            <p>XP is the work your agents do, measured by the tokens they use, each priced at its model's list price: <strong>1,000 XP = $1</strong> of tokens. This is only a measure of work. It's the same whatever plan you're on, and it costs nothing extra.</p>
+            <ul>
+                <li><strong>Claude:</strong> read from Claude Code's transcripts every 30 seconds, while the Claude usage orb is on.</li>
+                <li><strong>Cursor:</strong> read from Cursor's usage records every 2 minutes, while the Cursor usage orb is on.</li>
+            </ul>
+            <p>Counting starts the first time you run the app; older history doesn't count. Level 1 comes free the first time a thread finishes a task. After that, each level costs more than the last. With heavy daily use, level 25 takes about two days, and level 100 about two months.</p>
+
+            <h3>Unlocks</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Level</th><th>Unlocks</th></tr></thead>
+                    <tbody>
+                        <tr><td>1</td><td>The overlord comes down to congratulate you</td></tr>
+                        <tr><td>2–8</td><td>New goblin animations: whistling, reading, writing, bubble gum, chopping, the anvil, welding</td></tr>
+                        <tr><td>9</td><td>Sleeping bags for sleeping goblins</td></tr>
+                        <tr><td>10</td><td>The overlord's cushion</td></tr>
+                        <tr><td>16</td><td>Marshmallows on sticks (now and then one catches fire)</td></tr>
+                        <tr><td>20</td><td>A golden gauntlet for your mouse cursor</td></tr>
+                        <tr><td>25</td><td>His scarf, and the <a href="#hall">hall of fame</a></td></tr>
+                        <tr><td>40</td><td>A pet bat</td></tr>
+                        <tr><td>50</td><td>His cape</td></tr>
+                        <tr><td>60</td><td>Golden ropes with tassels</td></tr>
+                        <tr><td>75</td><td>His crown</td></tr>
+                        <tr><td>90</td><td>A sceptre to point with</td></tr>
+                        <tr><td>100</td><td>A stone statue of him as he sees himself, and a closing speech</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>Rewards have to be claimed. When one is ready, a gift box turns up under the top-left banner; it's also always reachable from the gift rune in the bottom bar. Once claimed, any reward can be switched off and on again with its checkbox.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="hall">The hall of fame</h2>
+            <p>Unlocked at level 25. The trophy rune in the bottom bar shows five awards, each given to one thread's goblin:</p>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Title</th><th>For</th></tr></thead>
+                    <tbody>
+                        <tr><td>Old Ironbottom</td><td>The longest-running thread</td></tr>
+                        <tr><td>The Golden Gullet</td><td>The most expensive thread (Claude only)</td></tr>
+                        <tr><td>Speedy Blinkwick</td><td>The shortest thread that got a reply</td></tr>
+                        <tr><td>Chatterfangs the Gabbler</td><td>The most back-and-forths</td></tr>
+                        <tr><td>The Spider</td><td>The most workspaces and folders touched</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- ============================================================ -->
+            <h2 id="usage">Usage orbs</h2>
+            <p>Two glowing orbs in the bottom bar show how much of your Claude and Cursor limits you've used. Hover one for the details. They're off by default: switch each on in <strong>Settings</strong>. macOS asks for keychain access when you do, because the orbs use the CLIs' saved logins to ask for your usage. A cracked, empty orb means it couldn't get your usage.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="devices">Connected devices</h2>
+            <p>You can talk to the overlord from your phone, a desk gadget or a script, over your own network. Turn on the connection server in <strong>Settings → Connections</strong>.</p>
+
+            <h3>From your phone</h3>
+            <ol>
+                <li>In <strong>Settings → Connections</strong>, turn the server on with <strong>Who can connect</strong> set to <em>Devices on this network</em>. For his voice, add an OpenAI key under <strong>Speech</strong>. Without one, he answers in writing.</li>
+                <li>On your phone, on the same Wi-Fi, scan the QR code under <strong>Where to connect</strong>.</li>
+                <li>The phone warns that the connection isn't private: the page uses the app's own certificate. Carry on to the page (Safari: <em>Show Details → visit this website</em>; Chrome: <em>Advanced → Proceed</em>).</li>
+                <li>Name the phone and choose <em>Ask to connect</em>. The app asks "Who goes there?". Check the codes match and choose <strong>Allow</strong>.</li>
+                <li>To keep it a tap away, add the page to your home screen.</li>
+            </ol>
+            <p>Hold the microphone button to talk and let go to send, or type. <strong>Stop</strong> cuts him off.</p>
+
+            <h3>Pairing and keys</h3>
+            <p>Every device has to be allowed in the app before it can talk to him. Once allowed, it gets a key and uses it from then on. Remove a device in Settings to revoke its key. Scripts that can't pair themselves can get a key from <strong>Settings → Connections → Keys for scripts</strong>.</p>
+
+            <h3>From a script</h3>
+<pre><code>curl -s http://&lt;your-mac&gt;.local:7801/v1/message \
+  -H "Authorization: Bearer $KEY" \
+  -d '{"text":"Show me every open thread"}'
+# → {"reply":"…","actions":["Showed the open threads"]}</code></pre>
+            <p>Devices that want to stream can use the WebSocket protocol at <code>ws://&lt;host&gt;:7801/connect</code>, with text and push-to-talk audio. The full protocol, and a guide to building an ESP32-S3 desk device, are in the repository's <a href="https://github.com/MattScarthSaunders/overlord/blob/main/docs/connections.md">connections doc</a>.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="mcp">The MCP server</h2>
+            <p>While the app is running, it serves an MCP endpoint on your Mac only:</p>
+            <pre><code>http://127.0.0.1:7810/mcp</code></pre>
+            <p>Other agents can use it to read workspaces and threads, and to open workspaces and threads, regenerate a goblin's personality, or close and reopen threads.</p>
+            <p>Issue one access token per user in <strong>Settings → MCP access tokens</strong>. Once any token exists, every caller must send <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Environment variable</th><th>Default</th><th>Meaning</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>OVERLORD_MCP_PORT</code></td><td><code>7810</code></td><td>The port to listen on (127.0.0.1 only)</td></tr>
+                        <tr><td><code>OVERLORD_MCP_TOKEN</code></td><td>unset</td><td>An extra token accepted alongside the issued ones</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- ============================================================ -->
+            <h2 id="data">Your data</h2>
+            <p>Everything stays on your Mac. Overlord reads Claude Code's history (<code>~/.claude</code>) and Cursor's local storage, and never changes either. Its own things live here:</p>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>What</th><th>Where</th></tr></thead>
+                    <tbody>
+                        <tr><td>Settings, goblin personalities, closed threads, MCP tokens</td><td><code>~/.overlord/store.json</code></td></tr>
+                        <tr><td>The overlord's setup and chat</td><td><code>~/.overlord/overlord/</code></td></tr>
+                        <tr><td>XP, level and claimed rewards</td><td><code>~/.overlord/progress.json</code></td></tr>
+                        <tr><td>Window position and first-run flags</td><td><code>~/Library/Application Support/overlord/</code></td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>The only things that ever leave your machine are your conversations with the overlord (sent to whichever agent powers him), the usage orbs' requests to Claude and Cursor (only if you switch them on), and speech sent to OpenAI (only if you add a key).</p>
+
+            <!-- ============================================================ -->
+            <h2 id="updating">Updating</h2>
+            <ol>
+                <li>Quit Overlord.</li>
+                <li>Download the new <code>.dmg</code>, open it, and drag <strong>Overlord</strong> onto <strong>Applications</strong>. Choose <strong>Replace</strong>.</li>
+                <li>Open it again.</li>
+            </ol>
+            <p>An update only replaces the app. Your settings, goblins, XP and rewards stay where they are and the new version picks them up.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="build">Building from source</h2>
+            <p>Overlord is open source. To run it from a checkout:</p>
+<pre><code>git clone https://github.com/MattScarthSaunders/overlord.git
+cd overlord
+npm install
+npm start</code></pre>
+            <p>To build your own installer into <code>release/</code>:</p>
+<pre><code>npm run dist              # this Mac's architecture
+npm run dist:universal    # one app for Apple silicon and Intel</code></pre>
+            <p>The repository's <a href="https://github.com/MattScarthSaunders/overlord/tree/main/docs"><code>docs/</code></a> folder covers the internals: packaging, the character system, onboarding, progress and connections.</p>
+
+            <!-- ============================================================ -->
+            <h2 id="trouble">Troubleshooting</h2>
+            <h3>The camp is empty</h3>
+            <p>Overlord shows the history your agents have already written. If you've never used Claude Code or the Cursor agent on this Mac, start a thread with <kbd>+</kbd>. If you keep Claude's history somewhere other than <code>~/.claude</code>, set the folder in Settings.</p>
+            <h3>"Is the claude CLI installed?"</h3>
+            <p>The app looks for <code>claude</code> and <code>cursor-agent</code> on your login shell's PATH. Check that <code>claude --version</code> works in a new Terminal window, then run setup again from <strong>Settings → App</strong>.</p>
+            <h3>My phone loads the page but never connects</h3>
+            <p>Some iPhones don't carry the certificate warning over to the live connection. Open <code>https://&lt;your-mac&gt;:7802/certificate</code> on the phone and install it, then turn it on under <strong>Settings → General → About → Certificate Trust Settings</strong>.</p>
+            <h3>Something else</h3>
+            <p><a href="https://github.com/MattScarthSaunders/overlord/issues">Open an issue on GitHub</a>.</p>
+        </main>
+    </div>
+
+    <footer class="footer">
+        <div class="wrap">
+            <span>Overlord · free and open source</span>
+            <nav aria-label="Footer">
+                <a href="/">Home</a>
+                <a href="/#download">Download</a>
+                <a href="https://github.com/MattScarthSaunders/overlord">GitHub</a>
+                <a href="https://github.com/MattScarthSaunders/overlord/issues">Report a problem</a>
+            </nav>
+        </div>
+    </footer>
+</body>
+</html>

@@ -14,3 +14,4 @@ dev.json
 .playwright-mcp/
 __pycache__/
 release/
+.env
