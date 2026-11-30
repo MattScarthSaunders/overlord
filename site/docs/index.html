@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Docs · Overlord</title>
-    <meta name="description" content="How to install and use Overlord: the camp, threads, the overlord, XP and rewards, usage tracking, connected devices and the MCP server.">
+    <meta name="description" content="How to install and use Overlord: the camp, threads, the overlord, usage tracking, connected devices and the MCP server.">
     <link rel="canonical" href="https://www.overlord-app.com/docs/">
     <link rel="icon" href="/assets/crown.svg" type="image/svg+xml">
     <meta name="theme-color" content="#050806">
@@ -35,8 +35,6 @@
                 <li><a href="#camp">The camp</a></li>
                 <li><a href="#threads">Threads and the terminal</a></li>
                 <li><a href="#overlord">The overlord</a></li>
-                <li><a href="#progress">XP, levels and rewards</a></li>
-                <li><a href="#hall">The hall of fame</a></li>
                 <li><a href="#usage">Usage tracking</a></li>
                 <li><a href="#devices">Connected devices</a></li>
                 <li><a href="#mcp">The MCP server</a></li>
@@ -152,59 +150,8 @@
             <p>He answers one request at a time, whether it comes from the app or a <a href="#devices">connected device</a>.</p>
 
             <!-- ============================================================ -->
-            <h2 id="progress">XP, levels and rewards</h2>
-            <p>A thin bar along the bottom of the window shows your level, from 0 to 100. Hover it to see your XP and each agent's share.</p>
-
-            <h3>How XP is earned</h3>
-            <p>XP is the work your agents do, measured by the tokens they use, each priced at its model's list price: <strong>1,000 XP = $1</strong> of tokens. This is only a measure of work. It's the same whatever plan you're on, and it costs nothing extra.</p>
-            <ul>
-                <li><strong>Claude:</strong> read from Claude Code's transcripts every 30 seconds, while Claude usage tracking is on.</li>
-                <li><strong>Cursor:</strong> read from Cursor's usage records every 2 minutes, while Cursor usage tracking is on.</li>
-            </ul>
-            <p>Counting starts the first time you run the app; older history doesn't count. Level 1 comes free the first time a thread finishes a task. After that, each level costs more than the last. With heavy daily use, level 25 takes about two days, and level 100 about two months.</p>
-
-            <h3>Unlocks</h3>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Level</th><th>Unlocks</th></tr></thead>
-                    <tbody>
-                        <tr><td>1</td><td>The overlord comes down to congratulate you</td></tr>
-                        <tr><td>2–8</td><td>New goblin animations: whistling, reading, writing, bubble gum, chopping, the anvil, welding</td></tr>
-                        <tr><td>9</td><td>Sleeping bags for sleeping goblins</td></tr>
-                        <tr><td>10</td><td>The overlord's cushion</td></tr>
-                        <tr><td>16</td><td>Marshmallows on sticks (now and then one catches fire)</td></tr>
-                        <tr><td>20</td><td>A golden gauntlet for your mouse cursor</td></tr>
-                        <tr><td>25</td><td>His scarf, and the <a href="#hall">hall of fame</a></td></tr>
-                        <tr><td>40</td><td>A pet bat</td></tr>
-                        <tr><td>50</td><td>His cape</td></tr>
-                        <tr><td>60</td><td>Golden ropes with tassels</td></tr>
-                        <tr><td>75</td><td>His crown</td></tr>
-                        <tr><td>90</td><td>A sceptre to point with</td></tr>
-                        <tr><td>100</td><td>A stone statue of him as he sees himself, and a closing speech</td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <p>Rewards have to be claimed. When one is ready, a gift box turns up under the top-left banner; it's also always reachable from the gift rune in the bottom bar. Once claimed, any reward can be switched off and on again with its checkbox.</p>
-
-            <!-- ============================================================ -->
-            <h2 id="hall">The hall of fame</h2>
-            <p>Unlocked at level 25. The trophy rune in the bottom bar shows five awards, each given to one thread's goblin:</p>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Title</th><th>For</th></tr></thead>
-                    <tbody>
-                        <tr><td>Old Ironbottom</td><td>The longest-running thread</td></tr>
-                        <tr><td>The Golden Gullet</td><td>The most expensive thread (Claude only)</td></tr>
-                        <tr><td>Speedy Blinkwick</td><td>The shortest thread that got a reply</td></tr>
-                        <tr><td>Chatterfangs the Gabbler</td><td>The most back-and-forths</td></tr>
-                        <tr><td>The Spider</td><td>The most workspaces and folders touched</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- ============================================================ -->
             <h2 id="usage">Usage tracking</h2>
-            <p>Overlord can track how much of your Claude and Cursor limits you've used, and shows it in the bottom bar. Hover it for the details. It's off by default: switch it on for each agent in <strong>Settings</strong>. macOS asks for keychain access when you do, because it uses the CLIs' saved logins to ask for your usage. Usage tracking is also what counts your <a href="#progress">XP</a>.</p>
+            <p>Overlord can track how much of your Claude and Cursor limits you've used, and shows it in the bottom bar. Hover it for the details. It's off by default: switch it on for each agent in <strong>Settings</strong>. macOS asks for keychain access when you do, because it uses the CLIs' saved logins to ask for your usage.</p>
 
             <!-- ============================================================ -->
             <h2 id="devices">Connected devices</h2>
