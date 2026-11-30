@@ -52,7 +52,7 @@ export function useHoverInfo() {
         loading.value = true;
         summary.value = null;
         feed.value = null;
-        const next = await window.agentController.getWorkspaceHoverSummary(
+        const next = await window.overlordApp.getWorkspaceHoverSummary(
             workspaceId,
             workspacePath,
             workspaceName,
@@ -74,7 +74,7 @@ export function useHoverInfo() {
             loading.value = true;
         }
         try {
-            const next = await window.agentController.getThreadFeed(threadId, threadName);
+            const next = await window.overlordApp.getThreadFeed(threadId, threadName);
             if (id !== requestId) {
                 return;
             }

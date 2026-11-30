@@ -205,7 +205,7 @@ async function saveSettings() {
     saving.value = true;
     settingsError.value = '';
     try {
-        status.value = await window.agentController.connectionsConfigure({ ...draft });
+        status.value = await window.overlordApp.connectionsConfigure({ ...draft });
         Object.assign(draft, status.value.settings);
     } catch (caught) {
         const message = caught instanceof Error ? caught.message : String(caught);
@@ -216,7 +216,7 @@ async function saveSettings() {
 }
 
 onMounted(async () => {
-    unsubscribe = window.agentController.onConnectionsEvent(() => {
+    unsubscribe = window.overlordApp.onConnectionsEvent(() => {
         void refresh();
     });
     await refresh();
@@ -226,7 +226,7 @@ onBeforeUnmount(() => unsubscribe?.());
 
 async function refresh() {
     const wasDirty = dirty.value;
-    status.value = await window.agentController.connectionsStatus();
+    status.value = await window.overlordApp.connectionsStatus();
     // Keep edits in progress; otherwise show what's saved.
     if (!wasDirty) {
         Object.assign(draft, status.value.settings);
@@ -236,30 +236,30 @@ async function refresh() {
 async function setEnabled(event: Event) {
     busy.value = true;
     try {
-        status.value = await window.agentController.connectionsSetEnabled((event.target as HTMLInputElement).checked);
+        status.value = await window.overlordApp.connectionsSetEnabled((event.target as HTMLInputElement).checked);
     } finally {
         busy.value = false;
     }
 }
 
 async function approve(requestId: string) {
-    await window.agentController.connectionsApprove(requestId);
+    await window.overlordApp.connectionsApprove(requestId);
     await refresh();
 }
 
 async function deny(requestId: string) {
-    await window.agentController.connectionsDeny(requestId);
+    await window.overlordApp.connectionsDeny(requestId);
     await refresh();
 }
 
 async function remove(deviceId: string) {
-    await window.agentController.connectionsRemoveDevice(deviceId);
+    await window.overlordApp.connectionsRemoveDevice(deviceId);
     await refresh();
 }
 
 async function createKey() {
     const name = keyName.value.trim() || 'Script';
-    const created = await window.agentController.connectionsCreateKey(name);
+    const created = await window.overlordApp.connectionsCreateKey(name);
     newKey.value = { name: created.device.name, key: created.key };
     keyName.value = '';
     await refresh();
@@ -274,7 +274,7 @@ async function copy(text: string) {
 }
 
 async function saveVoiceKey(key: string | null) {
-    status.value = await window.agentController.connectionsSetVoiceKey(key);
+    status.value = await window.overlordApp.connectionsSetVoiceKey(key);
     voiceKey.value = '';
 }
 

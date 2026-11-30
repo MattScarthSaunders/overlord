@@ -18,7 +18,7 @@ Code: `electron/connections/`
 
 | Setting | Default | |
 |---|---|---|
-| Network name | `agent-controller` | Announced as `<name>.local`, with a `_agent-controller._tcp` service whose `path` is `/connect`. |
+| Network name | `overlord` | Announced as `<name>.local`, with a `_overlord-app._tcp` service whose `path` is `/connect`. |
 | Port | 7801 | Phones use the next port up (7802) for HTTPS. |
 | Who can connect | Devices on this network | Or *only programs on this computer* (listens on 127.0.0.1 only, not announced). |
 | Announce it on the network | on | Bonjour/mDNS. Off: devices need the address. |
@@ -113,7 +113,7 @@ pairing are dropped.
 | `{"type":"state","state":"idle" \| "listening" \| "thinking" \| "talking"}` | What he's doing, for any request, the app's included. |
 | `{"type":"heard","id":"v1","text":"…"}` | What he heard on a voice request (`""`: nothing). |
 | `{"type":"reply","id":"m1","delta":"…"}` | His reply, streamed. |
-| `{"type":"action","id":"m1","text":"Opened agent-controller"}` | Something he did in the app along the way. |
+| `{"type":"action","id":"m1","text":"Opened the camp"}` | Something he did in the app along the way. |
 | `{"type":"reply_done","id":"m1","text":"…"}` | The whole reply. |
 | `{"type":"say","text":"…"}`, then binary `0x02` + PCM | Only with `voice_out`. Each spoken sentence: its caption, then its audio, paced in real time. |
 | `{"type":"error","code":"busy" \| "failed" \| "unknown_key" \| "denied" \| "no_voice" \| …,"message":"…","id":"…"}` | |

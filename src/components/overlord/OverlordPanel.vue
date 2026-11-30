@@ -160,7 +160,7 @@ const emit = defineEmits<{ close: []; openSettings: [] }>();
 const examples = [
     'Show me every open thread',
     'Which goblins are busy right now?',
-    'Open the newest thread in agent-controller',
+    'Open my newest thread',
     'Turn off Claude workspaces',
 ];
 
@@ -239,11 +239,11 @@ onMounted(async () => {
         void arriveOverlord(layerEl.value);
     }
     poke();
-    unsubscribe = window.agentController.onOverlordEvent(onEvent);
+    unsubscribe = window.overlordApp.onOverlordEvent(onEvent);
     const [config, history, pending] = await Promise.all([
-        window.agentController.overlordGetConfig(),
-        window.agentController.overlordHistory(),
-        window.agentController.onboardingPending(),
+        window.overlordApp.overlordGetConfig(),
+        window.overlordApp.overlordHistory(),
+        window.overlordApp.onboardingPending(),
     ]);
     greeting.value = pending;
     configured.value = config.configured;
@@ -305,7 +305,7 @@ async function send() {
     }
     draft.value = '';
     try {
-        await window.agentController.overlordSend(text);
+        await window.overlordApp.overlordSend(text);
     } catch (caught) {
         const message = caught instanceof Error ? caught.message : String(caught);
         entries.value.push({
@@ -319,18 +319,18 @@ async function send() {
 }
 
 async function stop() {
-    await window.agentController.overlordStop();
+    await window.overlordApp.overlordStop();
 }
 
 async function reset() {
     confirmingReset.value = false;
-    await window.agentController.overlordReset();
+    await window.overlordApp.overlordReset();
     await nextTick();
     inputEl.value?.focus();
 }
 
 async function openHarness() {
-    await window.agentController.overlordOpenHarness();
+    await window.overlordApp.overlordOpenHarness();
 }
 
 /**
@@ -356,7 +356,7 @@ function openLink(event: MouseEvent) {
         return;
     }
     event.preventDefault();
-    void window.agentController.openExternal(link.getAttribute('href') ?? '');
+    void window.overlordApp.openExternal(link.getAttribute('href') ?? '');
 }
 </script>
 

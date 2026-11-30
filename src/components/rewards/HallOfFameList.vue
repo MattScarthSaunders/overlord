@@ -54,7 +54,7 @@ const poses: Record<AwardId, GoblinClipId> = {
 
 onMounted(async () => {
     try {
-        result.value = await window.agentController.hallOfFame();
+        result.value = await window.overlordApp.hallOfFame();
     } catch {
         failed.value = true;
     } finally {

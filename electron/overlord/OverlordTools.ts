@@ -7,7 +7,7 @@ import type {
     WorkspaceCatalogEntry,
 } from '../Api.js';
 import type { ControllerService } from '../ControllerService.js';
-import type { McpToolDef } from '../mcp/AgentControllerTools.js';
+import type { McpToolDef } from '../mcp/AppTools.js';
 import type { TerminalManager } from '../TerminalManager.js';
 
 export type OverlordToolDeps = {

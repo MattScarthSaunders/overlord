@@ -1,9 +1,12 @@
-# Agent Controller
+# Overlord
 
 A whimsical desktop camp over your coding agents. Every Claude Code and Cursor
 workspace is a campfire, every thread a goblin sat round it, and the overlord
 swings overhead keeping them all in line. It never changes what the agents can
 do: it's a fun way to see and steer them.
+
+Formerly Agent Controller. Overlord moves its data across the first time it
+opens ([docs/packaging.md](docs/packaging.md#from-agent-controller-before-the-rename)).
 
 ## Run
 
@@ -11,6 +14,9 @@ do: it's a fun way to see and steer them.
 npm install
 npm start          # or npm run dev
 ```
+
+To build an installable Mac app (`.dmg`) and update it without losing
+anything: `npm run dist`, see [docs/packaging.md](docs/packaging.md).
 
 macOS. The app reads Claude Code's history (`~/.claude`) and Cursor's local
 storage (`~/Library/Application Support/Cursor/User`). On first launch the
@@ -41,7 +47,7 @@ walks you through setting himself up (`docs/onboarding.md`).
   (`docs/connections.md`, `docs/esp32-s3-box.md`).
 - **MCP server** so other agents can read and steer the camp (below).
 
-Personalities and settings live in `~/.agent-controller/store.json`. Where
+Personalities and settings live in `~/.overlord/store.json`. Where
 everything else is kept: `docs/app-data.md`.
 
 ## MCP
@@ -57,16 +63,17 @@ workspace and thread reads plus actions like open workspace/thread,
 regenerate personality, and close/reopen threads.
 
 Issue **one access token per user** in Settings → MCP access tokens. Tokens
-live in `~/.agent-controller/store.json`. Once any token exists, every caller
+live in `~/.overlord/store.json`. Once any token exists, every caller
 must send `Authorization: Bearer <token>`; any issued token is accepted.
 
 | Env | Default | Meaning |
 | --- | --- | --- |
-| `AGENT_CONTROLLER_MCP_PORT` | `7810` | Listen port (`127.0.0.1` only) |
-| `AGENT_CONTROLLER_MCP_TOKEN` | unset | Optional bootstrap token accepted in addition to issued ones |
+| `OVERLORD_MCP_PORT` | `7810` | Listen port (`127.0.0.1` only) |
+| `OVERLORD_MCP_TOKEN` | unset | Optional bootstrap token accepted in addition to issued ones |
 
 ## Docs
 
+- [Building the Mac app, and updating it](docs/packaging.md)
 - [App data, fresh mode and backups](docs/app-data.md)
 - [Dev config (`dev.json`)](docs/dev-config.md)
 - [Onboarding](docs/onboarding.md)

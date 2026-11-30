@@ -5,7 +5,7 @@ import {
     TOOL_DEFS,
     callTool,
     toolResult,
-} from './AgentControllerTools.js';
+} from './AppTools.js';
 
 export type McpHttpServerOptions = {
     port: number;
@@ -164,7 +164,7 @@ export class McpHttpServer {
             writeJsonRpc(res, id, {
                 protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-03-26',
                 capabilities: { tools: {} },
-                serverInfo: { name: 'agent-controller-overlord', version: '0.1.0' },
+                serverInfo: { name: 'overlord-overlord', version: '0.1.0' },
             });
             return;
         }
@@ -212,7 +212,7 @@ export class McpHttpServer {
                     tools: {},
                 },
                 serverInfo: {
-                    name: 'agent-controller',
+                    name: 'overlord',
                     version: '0.1.0',
                 },
             };

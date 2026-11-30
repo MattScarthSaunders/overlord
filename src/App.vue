@@ -185,7 +185,7 @@ import ThreadScene from './scenes/ThreadScene.vue';
 import WorkspaceScene from './scenes/WorkspaceScene.vue';
 import { appRevealed, dismissLoadingScreen } from './loading/LoadingScreen.js';
 
-const hasApi = typeof window !== 'undefined' && Boolean(window.agentController);
+const hasApi = typeof window !== 'undefined' && Boolean(window.overlordApp);
 // Every open thread is the most useful view, so the app opens on it.
 const view = ref<'workspaces' | 'threads' | 'open'>('open');
 const settingsOpen = ref(false);
@@ -295,7 +295,7 @@ function onThreadStarted(result: StartThreadResult) {
 }
 
 async function openBrowser() {
-    await window.agentController.openBrowser();
+    await window.overlordApp.openBrowser();
 }
 
 async function onSettingsSaved() {
@@ -403,7 +403,7 @@ function reportUi() {
         return;
     }
     const workspace = view.value === 'threads' ? activeWorkspace.value : null;
-    void window.agentController.overlordReportUi({
+    void window.overlordApp.overlordReportUi({
         view: view.value,
         workspaceId: workspace?.id ?? null,
         workspaceName: workspace?.label ?? null,
@@ -421,27 +421,27 @@ onMounted(async () => {
         dismissLoadingScreen();
         return;
     }
-    unsubscribers.push(window.agentController.onOverlordCommand((command) => {
+    unsubscribers.push(window.overlordApp.onOverlordCommand((command) => {
         void onOverlordCommand(command);
     }));
-    unsubscribers.push(window.agentController.onOverlordEvent(onOverlordEvent));
-    unsubscribers.push(window.agentController.onProgressEvent((event) => {
+    unsubscribers.push(window.overlordApp.onOverlordEvent(onOverlordEvent));
+    unsubscribers.push(window.overlordApp.onProgressEvent((event) => {
         // Some levels bring the overlord down to say something (he speaks from
         // the main process); not while he's still greeting a new boss.
         if (event.type === 'level-up' && speechBetween(event.from, event.level) && appRevealed.value) {
-            void window.agentController.onboardingPending().then((pending) => {
+            void window.overlordApp.onboardingPending().then((pending) => {
                 if (!pending) {
                     overlordOpen.value = true;
                 }
             });
         }
     }));
-    unsubscribers.push(window.agentController.onConnectionsEvent((event) => {
+    unsubscribers.push(window.overlordApp.onConnectionsEvent((event) => {
         if (event.type === 'pair-request') {
             pairRequest.value = event.request;
         } else if (pairRequest.value) {
             // Decided elsewhere (Settings, or it timed out): drop the prompt.
-            void window.agentController.connectionsStatus().then((status) => {
+            void window.overlordApp.connectionsStatus().then((status) => {
                 if (!status.pending.some((request) => request.id === pairRequest.value?.id)) {
                     pairRequest.value = null;
                 }
@@ -450,8 +450,8 @@ onMounted(async () => {
     }));
     reportUi();
     const [history, onboarding] = await Promise.all([
-        window.agentController.overlordHistory(),
-        window.agentController.onboardingPending(),
+        window.overlordApp.overlordHistory(),
+        window.overlordApp.onboardingPending(),
     ]);
     overlordBusy.value = history.busy;
     // First launch: the overlord greets the new boss and sets things up.
@@ -467,7 +467,7 @@ function openSettingsFromOverlord() {
 
 /** Settings' "Run setup again": the overlord greets you as if for the first time. */
 async function restartSetup() {
-    await window.agentController.restartOnboarding();
+    await window.overlordApp.restartOnboarding();
     settingsOpen.value = false;
     overlordOpen.value = true;
 }

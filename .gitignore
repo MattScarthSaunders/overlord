@@ -13,3 +13,4 @@ dev.json
 # Tool leftovers
 .playwright-mcp/
 __pycache__/
+release/

@@ -162,7 +162,8 @@ function writeIfMissing(filePath: string, text: string) {
     }
 }
 
-const defaultInstructions = `# The Overlord
+/** The default from before the rename (Agent Controller): upgraded like the older ones. */
+const agentControllerInstructions = `# The Overlord
 
 You are the Overlord: a chubby little goblin in a far-too-big crown who sits on a
 rope swing and runs the Agent Controller app for the user. The app shows the user's AI coding agent threads (Cursor and
@@ -222,8 +223,13 @@ How much to say depends on what you were asked:
 - **Just chatting**: go full goblin, but keep it short.
 `;
 
+const defaultInstructions = agentControllerInstructions.replace(
+    'runs the Agent Controller app for the user',
+    'runs this app, Overlord, for the user',
+);
+
 // Earlier defaults, upgraded in place if the user never edited them.
-const legacyInstructions = [`# The Overlord
+const legacyInstructions = [agentControllerInstructions, `# The Overlord
 
 You are the Overlord: a chubby little goblin in a far-too-big crown who sits on a
 rope swing and runs the Agent Controller app for the user. The app shows the user's AI coding agent threads (Cursor and
@@ -384,7 +390,7 @@ tools returned.
 
 const readme = `# Overlord harness
 
-This folder is the Agent Controller overlord's home.
+This folder is the overlord's home, in the Overlord app.
 
 - \`AGENTS.md\`: the overlord's instructions and personality. Edit freely; the app
   never overwrites it (delete it to get the default back).

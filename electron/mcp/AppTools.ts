@@ -111,7 +111,7 @@ export const TOOL_DEFS: McpToolDef[] = [
     },
     {
         name: 'get_settings',
-        description: 'Get agent-controller settings (paths only, no secrets)',
+        description: 'Get Overlord app settings (paths only, no secrets)',
         inputSchema: { type: 'object', properties: {} },
     },
     {
@@ -156,7 +156,7 @@ export const TOOL_DEFS: McpToolDef[] = [
     },
     {
         name: 'close_thread',
-        description: 'Hide a thread from the main agent-controller list',
+        description: 'Hide a thread from the main Overlord list',
         inputSchema: {
             type: 'object',
             properties: { threadId: stringProp },

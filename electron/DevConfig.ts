@@ -5,7 +5,7 @@
  *
  * vite.config.ts reads the file when the dev server starts: `fresh` picks the
  * build output, so it has to be known before Electron is built. It hands the
- * rest to Electron in AGENT_CONTROLLER_DEV_CONFIG, read below.
+ * rest to Electron in OVERLORD_DEV_CONFIG, read below.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,7 @@ export type DevConfig = {
 };
 
 export const devConfigFile = 'dev.json';
-export const devConfigEnv = 'AGENT_CONTROLLER_DEV_CONFIG';
+export const devConfigEnv = 'OVERLORD_DEV_CONFIG';
 
 const maxLevel = 100;
 

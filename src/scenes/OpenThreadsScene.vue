@@ -119,11 +119,11 @@ async function refresh(showLoading = true) {
     if (showLoading) {
         loading.value = true;
     }
-    const workspaces = await window.agentController.listWorkspaces();
+    const workspaces = await window.overlordApp.listWorkspaces();
     const [personalities, threadLists] = await Promise.all([
-        window.agentController.getPersonalities(workspaces.map((workspace) => workspace.id)),
+        window.overlordApp.getPersonalities(workspaces.map((workspace) => workspace.id)),
         Promise.all(
-            workspaces.map((workspace) => window.agentController.listThreads(workspace.id)),
+            workspaces.map((workspace) => window.overlordApp.listThreads(workspace.id)),
         ),
     ]);
     const counts: ThreadCounts = {
@@ -184,7 +184,7 @@ function openInEditor() {
     if (!entity?.workspacePath) {
         return;
     }
-    void window.agentController.openThread(entity.id, entity.workspacePath);
+    void window.overlordApp.openThread(entity.id, entity.workspacePath);
 }
 
 defineExpose({ refresh });

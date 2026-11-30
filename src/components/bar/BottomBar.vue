@@ -190,11 +190,11 @@ function usageFor(provider: AgentProvider): ProviderUsage | null {
 }
 
 async function load() {
-    if (!window.agentController) {
+    if (!window.overlordApp) {
         return;
     }
     try {
-        usage.value = await window.agentController.getUsageLimits();
+        usage.value = await window.overlordApp.getUsageLimits();
     } catch {
         // Keep showing the last reading.
     }
@@ -220,7 +220,7 @@ onMounted(() => {
     }
     drawWall();
     // Settings turned an orb on or off.
-    window.addEventListener('agent-controller:usage-settings', load);
+    window.addEventListener('overlord:usage-settings', load);
 });
 
 onMounted(() => {
@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
     wallObserver?.disconnect();
     cancelAnimationFrame(wallFrame);
     document.removeEventListener('visibilitychange', onVisible);
-    window.removeEventListener('agent-controller:usage-settings', load);
+    window.removeEventListener('overlord:usage-settings', load);
 });
 </script>
 

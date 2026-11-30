@@ -113,7 +113,7 @@ const saved = ref(false);
 const error = ref('');
 
 onMounted(async () => {
-    const config = await window.agentController.overlordGetConfig();
+    const config = await window.overlordApp.overlordGetConfig();
     provider.value = config.provider;
     model.value = config.configured ? config.model : 'haiku';
     access.value = config.access;
@@ -132,7 +132,7 @@ async function save() {
     saving.value = true;
     error.value = '';
     try {
-        const config = await window.agentController.overlordConfigure(provider.value, model.value, access.value);
+        const config = await window.overlordApp.overlordConfigure(provider.value, model.value, access.value);
         configured.value = true;
         saved.value = true;
         setTimeout(() => {
@@ -148,7 +148,7 @@ async function save() {
 }
 
 async function openHarness() {
-    await window.agentController.overlordOpenHarness();
+    await window.overlordApp.overlordOpenHarness();
 }
 </script>
 

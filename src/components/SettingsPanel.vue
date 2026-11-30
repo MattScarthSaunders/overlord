@@ -71,7 +71,7 @@
 
             <label class="toggle">
                 <input v-model="openAtLogin" type="checkbox" @change="saveOpenAtLogin" />
-                Open Agent Controller at login
+                Open Overlord at login
             </label>
             <div class="row">
                 <button type="button" @click="openLoginItems">Open Login Items in System Settings</button>
@@ -177,7 +177,7 @@ const mcpTokens = ref<McpAccessToken[]>([]);
 const copyNotice = ref('');
 
 onMounted(async () => {
-    const settings = await window.agentController.getSettings();
+    const settings = await window.overlordApp.getSettings();
     cursorUserDir.value = settings.cursorUserDir ?? '';
     cursorApiKey.value = settings.cursorApiKey ?? '';
     claudeEnabled.value = settings.claudeEnabled !== false;
@@ -185,13 +185,13 @@ onMounted(async () => {
     preferredBrowser.value = settings.preferredBrowser ?? '';
     usageClaude.value = settings.usageClaude === true;
     usageCursor.value = settings.usageCursor === true;
-    openAtLogin.value = await window.agentController.getOpenAtLogin();
-    browsers.value = await window.agentController.listBrowsers();
-    mcpTokens.value = await window.agentController.listMcpTokens();
+    openAtLogin.value = await window.overlordApp.getOpenAtLogin();
+    browsers.value = await window.overlordApp.listBrowsers();
+    mcpTokens.value = await window.overlordApp.listMcpTokens();
 });
 
 async function save() {
-    await window.agentController.saveSettings({
+    await window.overlordApp.saveSettings({
         cursorUserDir: cursorUserDir.value.trim() || null,
         cursorApiKey: cursorApiKey.value.trim() || null,
         claudeEnabled: claudeEnabled.value,
@@ -206,17 +206,17 @@ async function save() {
 
 /** The usage toggles take effect at once (the user's explicit opt-in). */
 async function saveUsage() {
-    const settings = await window.agentController.getSettings();
-    await window.agentController.saveSettings({
+    const settings = await window.overlordApp.getSettings();
+    await window.overlordApp.saveSettings({
         ...settings,
         usageClaude: usageClaude.value,
         usageCursor: usageCursor.value,
     });
     // The bar refreshes its orbs; show what they found here too.
-    window.dispatchEvent(new Event('agent-controller:usage-settings'));
+    window.dispatchEvent(new Event('overlord:usage-settings'));
     usageStatus.claude = usageClaude.value ? 'Checking…' : '';
     usageStatus.cursor = usageCursor.value ? 'Checking…' : '';
-    const usage = await window.agentController.getUsageLimits();
+    const usage = await window.overlordApp.getUsageLimits();
     for (const entry of usage) {
         const on = entry.provider === 'claude' ? usageClaude.value : usageCursor.value;
         const text = !on
@@ -229,11 +229,11 @@ async function saveUsage() {
 }
 
 async function saveOpenAtLogin() {
-    openAtLogin.value = await window.agentController.setOpenAtLogin(openAtLogin.value);
+    openAtLogin.value = await window.overlordApp.setOpenAtLogin(openAtLogin.value);
 }
 
 async function openLoginItems() {
-    await window.agentController.openLoginItemsSettings();
+    await window.overlordApp.openLoginItemsSettings();
 }
 
 async function createToken() {
@@ -241,14 +241,14 @@ async function createToken() {
     if (!label) {
         return;
     }
-    const created = await window.agentController.createMcpToken(label);
+    const created = await window.overlordApp.createMcpToken(label);
     mcpTokens.value = [...mcpTokens.value, created];
     tokenLabel.value = '';
     await copyToken(created.token);
 }
 
 async function revokeToken(tokenId: string) {
-    await window.agentController.revokeMcpToken(tokenId);
+    await window.overlordApp.revokeMcpToken(tokenId);
     mcpTokens.value = mcpTokens.value.filter((entry) => entry.id !== tokenId);
 }
 

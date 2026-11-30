@@ -78,10 +78,10 @@ export class ConnectionServer {
     settings(): ConnectionsSettings {
         const { name, port, reach, announce, newDevices } = this.store.connections();
         const settings = { name, port, reach, announce, newDevices };
-        if (process.env.AGENT_CONTROLLER_CONNECT_PORT) {
-            settings.port = Number(process.env.AGENT_CONTROLLER_CONNECT_PORT);
+        if (process.env.OVERLORD_CONNECT_PORT) {
+            settings.port = Number(process.env.OVERLORD_CONNECT_PORT);
         }
-        if (process.env.AGENT_CONTROLLER_MDNS === '0') {
+        if (process.env.OVERLORD_MDNS === '0') {
             settings.announce = false;
         }
         return settings;
@@ -260,8 +260,8 @@ export class ConnectionServer {
             running: this.running,
             settings,
             fixed: [
-                ...(process.env.AGENT_CONTROLLER_CONNECT_PORT ? ['port' as const] : []),
-                ...(process.env.AGENT_CONTROLLER_MDNS === '0' ? ['announce' as const] : []),
+                ...(process.env.OVERLORD_CONNECT_PORT ? ['port' as const] : []),
+                ...(process.env.OVERLORD_MDNS === '0' ? ['announce' as const] : []),
             ],
             error: this.error,
             addresses: {
@@ -409,7 +409,7 @@ export class ConnectionServer {
         if (this.store.connections().migrated) {
             return;
         }
-        const home = process.env.AGENT_CONTROLLER_OLD_SERVER_HOME ?? path.join(os.homedir(), '.hand');
+        const home = process.env.OVERLORD_OLD_SERVER_HOME ?? path.join(os.homedir(), '.hand');
         let devices: Array<{ id?: string; person_id?: string | null }> = [];
         try {
             const file = JSON.parse(fs.readFileSync(path.join(home, 'data', 'store.json'), 'utf8')) as {
@@ -436,7 +436,7 @@ export class ConnectionServer {
                     lastSeenAt: null,
                 });
             }
-            if (paired.length && connections.name === 'agent-controller') {
+            if (paired.length && (connections.name === 'overlord' || connections.name === 'agent-controller')) {
                 connections.name = 'hexi';
             }
             connections.voiceApiKey ??= voiceKey;
@@ -515,7 +515,7 @@ export class ConnectionServer {
                 const cert = fs.readFileSync(path.join(this.home, 'connections-tls', 'cert.pem'));
                 res.writeHead(200, {
                     'content-type': 'application/x-x509-ca-cert',
-                    'content-disposition': 'attachment; filename="agent-controller.crt"',
+                    'content-disposition': 'attachment; filename="overlord.crt"',
                 });
                 res.end(cert);
             } catch {
@@ -525,11 +525,11 @@ export class ConnectionServer {
         }
         if (req.method === 'GET' && url.pathname === '/') {
             reply(200, {
-                service: 'agent-controller-connections',
+                service: 'overlord-connections',
                 connect: '/connect',
                 device_protocol: '/device',
                 message: 'POST /v1/message',
-                docs: 'docs/connections.md in the agent-controller repo',
+                docs: 'docs/connections.md in the overlord repo',
             });
             return;
         }
@@ -632,7 +632,8 @@ function cleanName(name: string): string {
 
 /**
  * Let devices find the server by name: <name>.local, and the
- * _agent-controller._tcp service. Also _<name>._tcp for the original device
+ * _overlord-app._tcp service (not _overlord._tcp: with the default
+ * network name that's the device protocol's). Also _<name>._tcp for the original device
  * protocol, which is how firmware written for it looks for its server.
  */
 function advertise(name: string, port: number): () => void {
@@ -640,7 +641,7 @@ function advertise(name: string, port: number): () => void {
         console.warn(`[connections] mdns: ${caught.message}`);
     });
     const host = `${name}.local`;
-    bonjour.publish({ name, type: 'agent-controller', protocol: 'tcp', port, host, txt: { path: '/connect' } });
+    bonjour.publish({ name, type: 'overlord-app', protocol: 'tcp', port, host, txt: { path: '/connect' } });
     // Service types are at most 15 characters.
     bonjour.publish({ name: `${name} (device protocol)`, type: name.slice(0, 15), protocol: 'tcp', port, host, txt: { path: '/device' } });
     return () => {

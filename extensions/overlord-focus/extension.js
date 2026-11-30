@@ -3,7 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const vscode = require('vscode');
 
-const requestPath = path.join(os.homedir(), '.agent-controller', 'focus-request.json');
+const requestPath = path.join(os.homedir(), '.overlord', 'focus-request.json');
 let focusInFlight = Promise.resolve();
 
 function activate(context) {
@@ -21,7 +21,7 @@ function activate(context) {
         },
     });
     context.subscriptions.push(
-        vscode.commands.registerCommand('agentController.focusTerminal', () => {
+        vscode.commands.registerCommand('overlord.focusTerminal', () => {
             queueFocus();
         }),
     );

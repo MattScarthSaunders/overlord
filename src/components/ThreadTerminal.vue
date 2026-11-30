@@ -266,7 +266,7 @@ onMounted(async () => {
     term.attachCustomKeyEventHandler((event) => {
         if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
             if (event.type === 'keydown' && phase.value === 'open') {
-                void window.agentController.terminalWrite(activeThreadId.value, '\x1b\r');
+                void window.overlordApp.terminalWrite(activeThreadId.value, '\x1b\r');
             }
             event.preventDefault();
             return false;
@@ -275,7 +275,7 @@ onMounted(async () => {
     });
     term.onData((data) => {
         if (phase.value === 'open') {
-            void window.agentController.terminalWrite(activeThreadId.value, data);
+            void window.overlordApp.terminalWrite(activeThreadId.value, data);
         }
     });
     // Wind the scroll as the text moves, whether from new output or from the
@@ -287,10 +287,10 @@ onMounted(async () => {
     });
     term.onResize(({ cols, rows }) => {
         if (phase.value === 'open') {
-            void window.agentController.terminalResize(activeThreadId.value, cols, rows);
+            void window.overlordApp.terminalResize(activeThreadId.value, cols, rows);
         }
     });
-    cleanups.push(window.agentController.onTerminalData((event) => {
+    cleanups.push(window.overlordApp.onTerminalData((event) => {
         if (event.threadId !== activeThreadId.value) {
             return;
         }
@@ -303,7 +303,7 @@ onMounted(async () => {
             term?.write(ink(event.data));
         }
     }));
-    cleanups.push(window.agentController.onTerminalExit((event) => {
+    cleanups.push(window.overlordApp.onTerminalExit((event) => {
         if (event.threadId === activeThreadId.value) {
             phase.value = 'exited';
         }
@@ -386,7 +386,7 @@ async function connect(force: boolean) {
     ink = createDimToInk();
     fitNow();
     try {
-        const result = await window.agentController.terminalOpen(
+        const result = await window.overlordApp.terminalOpen(
             activeThreadId.value,
             props.workspacePath,
             term.cols,
@@ -435,7 +435,7 @@ async function connect(force: boolean) {
 async function continueFromTranscript() {
     phase.value = 'connecting';
     try {
-        const { threadId } = await window.agentController.continueThread(
+        const { threadId } = await window.overlordApp.continueThread(
             activeThreadId.value,
             props.workspacePath,
             props.title,
@@ -450,7 +450,7 @@ async function continueFromTranscript() {
 }
 
 async function stop() {
-    await window.agentController.terminalClose(activeThreadId.value);
+    await window.overlordApp.terminalClose(activeThreadId.value);
     phase.value = 'exited';
 }
 </script>

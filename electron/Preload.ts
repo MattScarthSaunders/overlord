@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
     AgentChange,
-    AgentControllerApi,
+    OverlordAppApi,
     AppSettings,
     ConnectionsEvent,
     OverlordCommand,
@@ -21,7 +21,7 @@ function subscribe<T>(channel: string, listener: (event: T) => void): () => void
     };
 }
 
-const api: AgentControllerApi = {
+const api: OverlordAppApi = {
     overlordGetConfig: () => ipcRenderer.invoke('overlordGetConfig'),
     overlordConfigure: (provider, model, access) => ipcRenderer.invoke('overlordConfigure', provider, model, access),
     overlordOpenHarness: () => ipcRenderer.invoke('overlordOpenHarness'),
@@ -115,4 +115,4 @@ const api: AgentControllerApi = {
     restartOnboarding: () => ipcRenderer.invoke('restartOnboarding'),
 };
 
-contextBridge.exposeInMainWorld('agentController', api);
+contextBridge.exposeInMainWorld('overlordApp', api);

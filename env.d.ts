@@ -12,5 +12,5 @@ declare module '*.png' {
 }
 
 interface Window {
-    agentController: import('./electron/Api').AgentControllerApi;
+    overlordApp: import('./electron/Api').OverlordAppApi;
 }

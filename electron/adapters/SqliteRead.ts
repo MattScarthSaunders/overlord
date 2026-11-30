@@ -68,7 +68,7 @@ function resolveReadablePath(dbPath: string): { path: string; temporary: boolean
         }
         const copyPath = path.join(
             os.tmpdir(),
-            `agent-controller-${path.basename(dbPath)}-${process.pid}-${Date.now()}.db`,
+            `overlord-${path.basename(dbPath)}-${process.pid}-${Date.now()}.db`,
         );
         fs.copyFileSync(dbPath, copyPath);
         const walPath = `${dbPath}-wal`;

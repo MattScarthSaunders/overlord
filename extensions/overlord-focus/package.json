@@ -1,0 +1,25 @@
+{
+    "name": "overlord-focus",
+    "displayName": "Overlord Focus",
+    "description": "Focuses the integrated terminal that owns an Overlord thread",
+    "version": "0.1.0",
+    "publisher": "overlord",
+    "engines": {
+        "vscode": "^1.80.0"
+    },
+    "categories": [
+        "Other"
+    ],
+    "activationEvents": [
+        "onStartupFinished"
+    ],
+    "main": "./extension.js",
+    "contributes": {
+        "commands": [
+            {
+                "command": "overlord.focusTerminal",
+                "title": "Overlord: Focus Thread Terminal"
+            }
+        ]
+    }
+}

@@ -161,8 +161,8 @@ async function refresh(showLoading = true) {
     if (showLoading) {
         loading.value = true;
     }
-    const workspaces = await window.agentController.listWorkspaces();
-    const personalities = await window.agentController.getPersonalities(
+    const workspaces = await window.overlordApp.listWorkspaces();
+    const personalities = await window.overlordApp.getPersonalities(
         workspaces.map((workspace) => workspace.id),
     );
     personalityById.clear();
@@ -170,7 +170,7 @@ async function refresh(showLoading = true) {
     for (const workspace of workspaces) {
         const nextPersonality = personalities[workspace.id]!;
         personalityById.set(workspace.id, nextPersonality);
-        const threads = await window.agentController.listThreads(workspace.id);
+        const threads = await window.overlordApp.listThreads(workspace.id);
         for (const thread of threads) {
             noteThreadActivity(thread.id, workspace.id, thread.activity);
         }

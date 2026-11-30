@@ -32,9 +32,9 @@ const emit = defineEmits<{ close: [] }>();
 
 async function decide(allow: boolean) {
     if (allow) {
-        await window.agentController.connectionsApprove(props.request.id);
+        await window.overlordApp.connectionsApprove(props.request.id);
     } else {
-        await window.agentController.connectionsDeny(props.request.id);
+        await window.overlordApp.connectionsDeny(props.request.id);
     }
     emit('close');
 }

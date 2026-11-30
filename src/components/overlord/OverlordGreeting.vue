@@ -306,7 +306,7 @@ const checklist = computed<CheckItem[]>(() => {
 
 onMounted(async () => {
     // The goblins set off at once; he talks while they sniff.
-    pending = window.agentController.checkSetup();
+    pending = window.overlordApp.checkSetup();
     dotsTimer = window.setInterval(() => {
         dots.value = (dots.value % 3) + 1;
     }, 400);
@@ -421,7 +421,7 @@ async function recheck(quiet = false) {
     rechecking.value = true;
     const before = readyProviders.value.length;
     try {
-        setup.value = await window.agentController.checkSetup();
+        setup.value = await window.overlordApp.checkSetup();
         choosePreferred();
         if (!quiet || readyProviders.value.length !== before) {
             ranInTerminal.value = false;
@@ -445,7 +445,7 @@ function onFocus() {
 async function run(action: SetupAction) {
     error.value = '';
     try {
-        await window.agentController.runSetupAction(action);
+        await window.overlordApp.runSetupAction(action);
         ranInTerminal.value = !action.startsWith('download');
     } catch (caught) {
         error.value = message(caught);
@@ -456,12 +456,12 @@ async function raise() {
     raising.value = true;
     error.value = '';
     try {
-        await window.agentController.overlordConfigure(
+        await window.overlordApp.overlordConfigure(
             provider.value,
             provider.value === 'claude' ? 'haiku' : 'auto',
             'full',
         );
-        await window.agentController.finishOnboarding();
+        await window.overlordApp.finishOnboarding();
         lines.value = [];
         await speech(async () => {
             stage.value = 'raised';
@@ -482,8 +482,8 @@ async function raise() {
 
 async function toAdvanced() {
     const [settings, options] = await Promise.all([
-        window.agentController.getSettings(),
-        window.agentController.listBrowsers(),
+        window.overlordApp.getSettings(),
+        window.overlordApp.listBrowsers(),
     ]);
     usageClaude.value = settings.usageClaude;
     usageCursor.value = settings.usageCursor;
@@ -497,8 +497,8 @@ async function toAdvanced() {
 }
 
 async function saveExtras() {
-    const settings = await window.agentController.getSettings();
-    await window.agentController.saveSettings({
+    const settings = await window.overlordApp.getSettings();
+    await window.overlordApp.saveSettings({
         ...settings,
         usageClaude: usageClaude.value,
         usageCursor: usageCursor.value,
@@ -507,7 +507,7 @@ async function saveExtras() {
 }
 
 async function skip() {
-    await window.agentController.finishOnboarding();
+    await window.overlordApp.finishOnboarding();
     emit('done');
 }
 

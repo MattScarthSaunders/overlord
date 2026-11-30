@@ -52,7 +52,7 @@ export type ConnectionsFile = ConnectionsSettings & {
 };
 
 export const defaultConnectionsSettings: ConnectionsSettings = {
-    name: 'agent-controller',
+    name: 'overlord',
     port: 7801,
     reach: 'network',
     announce: true,

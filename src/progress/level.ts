@@ -22,26 +22,26 @@ function take(status: ProgressStatus) {
 
 /** Switch a claimed reward off, or back on. */
 export async function setRewardEnabled(id: UnlockId, enabled: boolean) {
-    take(await window.agentController.progressSetEnabled(id, enabled));
+    take(await window.overlordApp.progressSetEnabled(id, enabled));
 }
 
 /** Claim a reward (it's in use from then on). */
 export async function claimReward(id: UnlockId) {
-    take(await window.agentController.progressClaim(id));
+    take(await window.overlordApp.progressClaim(id));
 }
 
 let tracking = false;
 
 /** Start following the level (once, at startup). */
 export function trackLevel() {
-    if (tracking || !window.agentController) {
+    if (tracking || !window.overlordApp) {
         return;
     }
     tracking = true;
-    window.agentController.onProgressEvent((event) => {
+    window.overlordApp.onProgressEvent((event) => {
         take(event.status);
     });
-    void window.agentController.progressStatus().then(take);
+    void window.overlordApp.progressStatus().then(take);
 }
 
 /** Unlocked, claimed, and not switched off. */

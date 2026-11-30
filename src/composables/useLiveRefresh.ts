@@ -60,7 +60,7 @@ export function useLiveRefresh(
             return;
         }
         active = true;
-        unsubscribe = window.agentController.onAgentChange((change) => {
+        unsubscribe = window.overlordApp.onAgentChange((change) => {
             if (options.accept && !options.accept(change)) {
                 return;
             }

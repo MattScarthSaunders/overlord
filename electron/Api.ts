@@ -379,7 +379,7 @@ export type OverlordCommand =
     /** Threads changed (hidden, restored, started): refresh what's shown. */
     | { type: 'refresh' };
 
-export type AgentControllerApi = {
+export type OverlordAppApi = {
     overlordGetConfig: () => Promise<OverlordConfig>;
     /** Choose the overlord's provider and model and (re)write its harness. */
     overlordConfigure: (provider: OverlordProvider, model: string, access: OverlordAccess) => Promise<OverlordConfig>;

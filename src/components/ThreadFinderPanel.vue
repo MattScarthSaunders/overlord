@@ -48,13 +48,13 @@ onMounted(async () => {
 
 async function refresh() {
     loading.value = true;
-    threads.value = await window.agentController.listWorkspaceThreads(props.workspaceId);
+    threads.value = await window.overlordApp.listWorkspaceThreads(props.workspaceId);
     loading.value = false;
 }
 
 async function restore(threadId: string) {
     restoringId.value = threadId;
-    await window.agentController.reopenThread(threadId);
+    await window.overlordApp.reopenThread(threadId);
     await refresh();
     restoringId.value = null;
     emit('restored');

@@ -15,7 +15,7 @@ export interface DeviceLink {
     /** More of his reply to this device's request. */
     replyDelta(turnId: string, text: string): void;
     replyDone(turnId: string, text: string): void;
-    /** Something he did in the app along the way ("Opened agent-controller"). */
+    /** Something he did in the app along the way ("Opened the camp"). */
     action(turnId: string, text: string): void;
     failed(turnId: string, message: string): void;
 }

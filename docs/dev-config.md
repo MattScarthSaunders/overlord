@@ -25,6 +25,6 @@ with a message saying what's wrong. The settings in use are printed as
 `[dev.json] {...}` when it starts.
 
 Code: `electron/DevConfig.ts` (reads and checks the file), `vite.config.ts`
-(hands it to Electron in `AGENT_CONTROLLER_DEV_CONFIG`, and switches the
+(hands it to Electron in `OVERLORD_DEV_CONFIG`, and switches the
 profile for `fresh`), `electron/progress/Progress.ts` (the level),
 `src/loading/LoadingScreen.ts` (the load time).

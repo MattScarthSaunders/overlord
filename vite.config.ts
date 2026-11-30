@@ -23,9 +23,9 @@ export default defineConfig(({ command }) => {
     // restarting) that one's Electron.
     const fresh = dev.fresh === true;
     if (fresh) {
-        process.env.AGENT_CONTROLLER_PROFILE = 'fresh';
+        process.env.OVERLORD_PROFILE = 'fresh';
     } else {
-        delete process.env.AGENT_CONTROLLER_PROFILE;
+        delete process.env.OVERLORD_PROFILE;
     }
     const electronOut = fresh ? 'dist-electron-fresh' : 'dist-electron';
     if (command === 'serve' && Object.keys(dev).length) {

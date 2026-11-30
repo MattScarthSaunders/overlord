@@ -142,8 +142,8 @@ const filtered = computed(() => {
 
 onMounted(async () => {
     const [settings, catalog] = await Promise.all([
-        window.agentController.getSettings(),
-        window.agentController.listCatalogWorkspaces(),
+        window.overlordApp.getSettings(),
+        window.overlordApp.listCatalogWorkspaces(),
     ]);
     claudeEnabled.value = settings.claudeEnabled;
     choices.value = catalog
@@ -160,7 +160,7 @@ onMounted(async () => {
 });
 
 async function chooseFolder() {
-    const folder = await window.agentController.chooseDirectory();
+    const folder = await window.overlordApp.chooseDirectory();
     if (folder) {
         await add(folder);
     }
@@ -172,7 +172,7 @@ async function add(directory: string) {
         return;
     }
     await attempt(async () => {
-        workspace.value = await window.agentController.addWorkspace(directory);
+        workspace.value = await window.overlordApp.addWorkspace(directory);
     });
 }
 
@@ -182,7 +182,7 @@ async function startThread(provider: AgentProvider) {
         return;
     }
     await attempt(async () => {
-        emit('started', await window.agentController.startThread(provider, chosen.workspacePath));
+        emit('started', await window.overlordApp.startThread(provider, chosen.workspacePath));
     });
 }
 

@@ -17,8 +17,8 @@ export const appRevealed = readonly(revealed);
 
 // In dev, dev.json's loadTime can hold the screen up for a while (ms since the
 // page started), or for good (0).
-const held: Promise<void> = window.agentController
-    ? window.agentController.devConfig().then((config) => {
+const held: Promise<void> = window.overlordApp
+    ? window.overlordApp.devConfig().then((config) => {
         if (config.loadTime === undefined) {
             return;
         }

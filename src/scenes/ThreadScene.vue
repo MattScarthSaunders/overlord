@@ -262,9 +262,9 @@ async function refresh(showLoading = true) {
         loading.value = true;
     }
     if (!personality.value) {
-        personality.value = await window.agentController.getPersonality(props.workspaceId);
+        personality.value = await window.overlordApp.getPersonality(props.workspaceId);
     }
-    const listed = await window.agentController.listThreads(props.workspaceId);
+    const listed = await window.overlordApp.listThreads(props.workspaceId);
     const counts = {
         active: 0,
         thinking: 0,
@@ -359,11 +359,11 @@ async function refresh(showLoading = true) {
 }
 
 async function openThread(threadId: string) {
-    await window.agentController.openThread(threadId, props.workspacePath);
+    await window.overlordApp.openThread(threadId, props.workspacePath);
 }
 
 async function goToWorkspace() {
-    await window.agentController.openWorkspace(props.workspacePath);
+    await window.overlordApp.openWorkspace(props.workspacePath);
 }
 
 function openFinder() {

@@ -31,8 +31,10 @@ import type {
 } from './types.js';
 
 const execFileAsync = promisify(execFile);
-const focusExtensionId = 'agent-controller.agent-controller-focus';
-const focusRequestPath = path.join(os.homedir(), '.agent-controller', 'focus-request.json');
+const focusExtensionId = 'overlord.overlord-focus';
+/** The extension under the app's old name (Agent Controller): removed when the new one goes in. */
+const oldFocusExtensionPrefix = 'agent-controller.agent-controller-focus-';
+const focusRequestPath = path.join(os.homedir(), '.overlord', 'focus-request.json');
 const editorApps = ['Visual Studio Code', 'Cursor'] as const;
 
 type ComposerEntry = {
@@ -953,6 +955,11 @@ export class CursorAdapter implements AgentAdapter {
             return;
         }
         fs.mkdirSync(extensionsRoot, { recursive: true });
+        for (const entry of fs.readdirSync(extensionsRoot)) {
+            if (entry.startsWith(oldFocusExtensionPrefix)) {
+                fs.rmSync(path.join(extensionsRoot, entry), { recursive: true, force: true });
+            }
+        }
         const target = path.join(
             extensionsRoot,
             `${focusExtensionId}-${version}`,
@@ -981,9 +988,9 @@ export class CursorAdapter implements AgentAdapter {
     private focusExtensionDir(): string {
         const here = path.dirname(fileURLToPath(import.meta.url));
         const candidates = [
-            path.join(process.cwd(), 'extensions', 'agent-controller-focus'),
-            path.join(here, '..', 'extensions', 'agent-controller-focus'),
-            path.join(here, '..', '..', 'extensions', 'agent-controller-focus'),
+            path.join(process.cwd(), 'extensions', 'overlord-focus'),
+            path.join(here, '..', 'extensions', 'overlord-focus'),
+            path.join(here, '..', '..', 'extensions', 'overlord-focus'),
         ];
         for (const candidate of candidates) {
             if (fs.existsSync(path.join(candidate, 'package.json'))) {

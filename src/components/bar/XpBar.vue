@@ -136,10 +136,10 @@ function share(provider: ProgressProvider): string {
 }
 
 onMounted(async () => {
-    if (!window.agentController) {
+    if (!window.overlordApp) {
         return;
     }
-    unsubscribe = window.agentController.onProgressEvent((event) => {
+    unsubscribe = window.overlordApp.onProgressEvent((event) => {
         status.value = event.status;
         if (event.type === 'level-up') {
             levelling.value = true;
@@ -150,7 +150,7 @@ onMounted(async () => {
             emit('levelUp', event.level, event.from);
         }
     });
-    status.value = await window.agentController.progressStatus();
+    status.value = await window.overlordApp.progressStatus();
 });
 
 onBeforeUnmount(() => {

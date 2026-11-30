@@ -35,7 +35,7 @@ export async function loadOrCreateTls(dir: string, hosts: string[]): Promise<Tls
         '-days', '825',
         '-keyout', keyPath,
         '-out', certPath,
-        '-subj', '/CN=Agent Controller',
+        '-subj', '/CN=Overlord',
         '-addext', `subjectAltName=${san}`,
         '-addext', 'extendedKeyUsage=serverAuth',
     ]);
