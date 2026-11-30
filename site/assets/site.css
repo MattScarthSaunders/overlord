@@ -750,26 +750,6 @@ h3 {
     color: #c7d2c4;
 }
 
-.overlord-says {
-    display: flex;
-    gap: 18px;
-    align-items: flex-start;
-    margin-top: 34px;
-}
-
-.overlord-says .scroll {
-    flex: 1;
-    margin: 12px 0;
-    font-size: 1.35rem;
-}
-
-.overlord-says cite {
-    display: block;
-    margin-top: 8px;
-    font-style: normal;
-    color: var(--p-ink-soft);
-}
-
 /* Features: one pennant-headed card each. */
 .features {
     display: grid;
