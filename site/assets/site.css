@@ -504,17 +504,15 @@ pre {
     text-shadow: 6px 6px 0 #3b1208;
 }
 
-/* The overlord on his swing, hanging from the banner's hem: the app's
-   OverlordSwing, ropes continued in CSS with his golden twist. */
+/* The overlord on his swing, hanging from the middle of the banner's hem:
+   the app's OverlordSwing, ropes continued in CSS with his golden twist. */
 .swing {
     --s: 3px;
-    position: absolute;
-    top: calc(100% - 4 * var(--s));
-    left: 80%;
+    position: relative;
     z-index: -1;
     width: calc(80 * var(--s));
-    margin-left: calc(-40 * var(--s));
-    padding-top: clamp(20px, 6cqh, 60px);
+    margin-top: calc(-4 * var(--s));
+    padding-top: clamp(14px, 3cqh, 36px);
     transform-origin: 50% 0;
     animation: swing-sway 3.4s ease-in-out infinite alternate;
     filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.4));
@@ -552,14 +550,12 @@ pre {
 @media (max-width: 900px) {
     .swing {
         --s: 2px;
-        left: 72%;
     }
 }
 
 @media (max-width: 480px) {
     .swing {
         --s: 1.5px;
-        left: 66%;
     }
 }
 
@@ -572,7 +568,7 @@ pre {
 .title-tag {
     position: relative;
     z-index: 1;
-    margin: 18px 0 0;
+    margin: 10px 0 0;
     padding: 6px 18px;
     background: var(--vellum);
     color: var(--p-ink);

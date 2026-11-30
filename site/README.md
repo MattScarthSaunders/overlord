@@ -14,7 +14,7 @@ python3 -m http.server -d site 8000   # http://localhost:8000
 | Not found | `404.html` |
 
 The art comes from the app: the forest flats are `src/assets/forestBackground/`,
-the fire and dancing goblins are the loading screen's (`public/loading/`,
+the fire is the loading screen's (`public/loading/`,
 built by `scripts/build-loading-screen.py`). Copy them across again if they
 change. `assets/sprites/overlord.png` is the overlord in every reward
 (`src/components/overlord/OverlordGoblin.vue` with every `dress` item on and
