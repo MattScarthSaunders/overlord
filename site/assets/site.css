@@ -721,21 +721,6 @@ h3 {
     background: rgba(59, 36, 18, 0.1);
 }
 
-/* A command to copy, on the parchment. */
-.scroll-pre {
-    margin: 8px 0 12px;
-    padding: 10px 12px;
-    overflow-x: auto;
-    background: #2a1b0e;
-    color: #f6ead0;
-    border: 3px solid var(--p-ink);
-    line-height: 1.5;
-}
-
-.scroll .scroll-pre code {
-    padding: 0;
-    background: none;
-}
 
 .problem-grid {
     display: grid;
@@ -1082,6 +1067,69 @@ h3 {
 @media (max-width: 820px) {
     .download {
         grid-template-columns: 1fr;
+    }
+}
+
+/* Its scroll's top roller level with the lede's first line. */
+.download .scroll {
+    margin: 12px 0 0;
+}
+
+/* Opening it past Gatekeeper: under both columns, full width. */
+.first-open {
+    margin-top: 40px;
+    padding: 22px 24px;
+    border-left: 6px solid var(--trim);
+    background: rgba(0, 0, 0, 0.35);
+}
+
+.first-open h3 {
+    margin: 0 0 8px;
+    font-size: 1.6rem;
+    color: #fbf0cc;
+}
+
+.first-open p {
+    max-width: 52em;
+    margin: 0 0 12px;
+    font-size: 1.2rem;
+    color: #d9e2d4;
+}
+
+.first-open .small {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.first-open a {
+    color: var(--trim-light);
+}
+
+.command {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+    margin: 0 0 12px;
+}
+
+/* Wraps rather than running out of the box on narrow screens. */
+.command pre.terminal {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.command-copy {
+    flex: none;
+    min-height: 0;
+    font-size: 1.15rem;
+}
+
+@media (max-width: 520px) {
+    .command {
+        flex-direction: column;
     }
 }
 

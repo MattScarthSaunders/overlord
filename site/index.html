@@ -19,6 +19,7 @@
     <script src="/assets/stage.js" defer></script>
     <script src="/assets/camps.js" defer></script>
     <script src="/assets/lightbox.js" defer></script>
+    <script src="/assets/copy.js" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#why">Skip to content</a>
@@ -240,14 +241,21 @@
                             <li>At least one agent, signed in: <code>claude</code> (Claude Code), <code>cursor-agent</code> (Cursor), the Codex app or CLI, or the Antigravity app</li>
                             <li>Cursor or VS Code, for opening workspaces</li>
                         </ul>
-                        <p class="small" style="margin-top: 12px;">
-                            The app isn't notarised by Apple yet, so the first time you open it macOS
-                            will refuse. Go to <strong>System Settings → Privacy &amp; Security</strong> and
-                            choose <strong>Open Anyway</strong>. Or run this in Terminal:
-                        </p>
-                        <pre class="scroll-pre"><code>xattr -dr com.apple.quarantine "/Applications/Overlord.app"</code></pre>
-                        <p class="small"><a href="/docs/#install">More on installing</a>.</p>
                     </div>
+                </div>
+
+                <div class="first-open">
+                    <h3>Opening it the first time</h3>
+                    <p>
+                        The app isn't notarised by Apple yet, so macOS refuses to open it the first
+                        time, and again after each update. Go to <strong>System Settings → Privacy &amp;
+                        Security</strong> and choose <strong>Open Anyway</strong>, or run this in Terminal:
+                    </p>
+                    <div class="command">
+                        <pre class="terminal"><code>xattr -dr com.apple.quarantine "/Applications/Overlord.app"</code></pre>
+                        <button class="btn command-copy" type="button" data-copy='xattr -dr com.apple.quarantine "/Applications/Overlord.app"'>Copy</button>
+                    </div>
+                    <p class="small"><a href="/docs/#install">More on installing</a></p>
                 </div>
 
                 <div class="oss">
