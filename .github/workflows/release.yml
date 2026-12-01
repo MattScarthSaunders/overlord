@@ -1,8 +1,8 @@
 # Builds the Mac app and publishes it as a GitHub release when a version tag
 # is pushed:
 #
-#   npm version patch          # bumps package.json and tags v<version>
-#   git push --follow-tags
+#   npm version patch   # on main: typechecks, bumps package.json, tags
+#                       # v<version> and pushes main with the tag
 #
 # The website's download button points at
 # releases/latest/download/Overlord-arm64.dmg, so each release also carries

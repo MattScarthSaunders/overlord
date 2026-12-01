@@ -79,8 +79,9 @@ const wallEl = ref<HTMLCanvasElement | null>(null);
 const middleEl = ref<HTMLElement | null>(null);
 // The wall keeps a fixed stretch clear round the middle, wide enough for the
 // most runes the bar ever has (this view's, the five that are always there,
-// and the hall of fame's once claimed: a 42px stone and a 9px gap each).
-const middleKeepPx = 483;
+// the hall of fame's once claimed and the update's while one's out: a 42px
+// stone and a 9px gap each).
+const middleKeepPx = 534;
 // Between the view's runes and the permanent ones: the divider and a gap either side.
 const dividerSpan = 27;
 const viewEl = ref<HTMLElement | null>(null);

@@ -35,6 +35,7 @@ import { Progress } from './progress/Progress.js';
 import { devConfig } from './DevConfig.js';
 import { HallOfFame } from './progress/HallOfFame.js';
 import { speechBetween } from './progress/Unlocks.js';
+import { UpdateCheck } from './update/UpdateCheck.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mcpPort = Number(process.env.OVERLORD_MCP_PORT ?? 7810);
@@ -101,6 +102,14 @@ const progress = new Progress(
         }
     },
     devConfig.level ?? null,
+);
+// Newer releases: looked for now and then in the built app, or from Settings.
+const updateCheck = new UpdateCheck(
+    app.getVersion(),
+    () => app.isPackaged && service.getSettings().checkUpdates !== false,
+    (status) => mainWindow?.webContents.send('updateStatus', status),
+    process.arch,
+    devConfig.updateAvailable === true,
 );
 let overlordUi: OverlordUiState = {
     view: 'workspaces',
@@ -464,6 +473,8 @@ function registerIpc() {
     ipcMain.handle('progressClaim', (_event, id: string) => progress.claim(String(id ?? '')));
     ipcMain.handle('progressSetEnabled', (_event, id: string, enabled: boolean) => progress.setEnabled(String(id ?? ''), enabled === true));
     ipcMain.handle('hallOfFame', () => hallOfFame.get());
+    ipcMain.handle('updateStatus', () => updateCheck.get());
+    ipcMain.handle('checkForUpdates', () => updateCheck.check());
     ipcMain.handle('devConfig', () => devConfig);
     ipcMain.handle('getOpenAtLogin', () => {
         return app.getLoginItemSettings().openAtLogin;
@@ -529,6 +540,7 @@ app.whenReady().then(async () => {
     watchResyncTimer = setInterval(syncLiveWatcher, watchResyncMs);
     await mcpServer.start();
     progress.start();
+    updateCheck.start();
     if (service.connectionsStore().connections().enabled) {
         await connections.start().catch((caught: unknown) => {
             console.warn('[connections] start on launch failed:', caught instanceof Error ? caught.message : caught);
@@ -571,6 +583,7 @@ app.on('before-quit', () => {
     service.stopCursorWorkers();
     overlord.stop();
     progress.stop();
+    updateCheck.stop();
     void mcpServer.stop();
     void connections.stop();
 });

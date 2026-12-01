@@ -182,6 +182,40 @@
             <p v-else class="hint">No tokens yet — MCP stays open on localhost.</p>
             <p v-if="copyNotice" class="msg ok">{{ copyNotice }}</p>
 
+            <h3 ref="updatesEl">Updates</h3>
+            <p v-if="update?.available" class="msg ok">
+                Version {{ update.latest }} is out (you have {{ update.current }}).
+            </p>
+            <p v-else class="hint">
+                You have version {{ update?.current ?? '…' }}.
+                <template v-if="update?.checking">Looking for a newer one…</template>
+                <template v-else-if="update?.error">{{ update.error }}</template>
+                <template v-else-if="update?.checkedAt">It's the latest (looked {{ lastLooked }}).</template>
+            </p>
+            <div class="row">
+                <button
+                    v-if="update?.available && update.downloadUrl"
+                    type="button"
+                    class="is-primary"
+                    @click="openLink(update.downloadUrl)"
+                >
+                    Download {{ update.latest }}
+                </button>
+                <button v-if="update?.available && update.releaseUrl" type="button" @click="openLink(update.releaseUrl)">
+                    What's new
+                </button>
+                <button type="button" :disabled="update?.checking" @click="checkNow">Check now</button>
+            </div>
+            <p v-if="update?.available" class="hint">
+                Once it's downloaded, quit Overlord, open the .dmg, drag Overlord onto
+                Applications and choose Replace, then open it again. Your settings, goblins,
+                XP and rewards stay as they are.
+            </p>
+            <label class="toggle">
+                <input v-model="checkUpdates" type="checkbox" @change="saveCheckUpdates" />
+                Check for updates every few hours
+            </label>
+
             <h3>First-run setup</h3>
             <p class="hint">
                 The overlord's welcome: checks for Claude Code, the Cursor agent and an
@@ -201,15 +235,47 @@ import RuneButton from './scroll/RuneButton.vue';
 import ScrollPanel from './scroll/ScrollPanel.vue';
 import OverlordSetupForm from './overlord/OverlordSetupForm.vue';
 import ConnectionsTab from './ConnectionsTab.vue';
-import { onMounted, reactive, ref } from 'vue';
-import type { AgentProvider, BrowserOption, McpAccessToken } from '../../electron/Api';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import type { AgentProvider, BrowserOption, McpAccessToken, UpdateStatus } from '../../electron/Api';
 import { agentProviders, providerLabel } from '../../electron/adapters/types';
+
+const props = defineProps<{
+    /** Open scrolled to this section. */
+    section?: 'updates' | null;
+}>();
 
 const emit = defineEmits<{
     close: [];
     saved: [];
     restartSetup: [];
 }>();
+
+const updatesEl = ref<HTMLElement | null>(null);
+const update = ref<UpdateStatus | null>(null);
+const checkUpdates = ref(true);
+let stopUpdates: (() => void) | null = null;
+const lastLooked = computed(() => {
+    const at = update.value?.checkedAt;
+    if (!at) {
+        return '';
+    }
+    const minutes = Math.round((Date.now() - at) / 60_000);
+    return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`;
+});
+
+async function checkNow() {
+    update.value = await window.overlordApp.checkForUpdates();
+}
+
+async function saveCheckUpdates() {
+    await window.overlordApp.saveSettings({ checkUpdates: checkUpdates.value });
+}
+
+async function openLink(url: string) {
+    await window.overlordApp.openExternal(url);
+}
+
+onBeforeUnmount(() => stopUpdates?.());
 
 const tab = ref<'app' | 'connections' | 'overlord'>('app');
 const cursorUserDir = ref('');
@@ -253,6 +319,15 @@ onMounted(async () => {
     usageAntigravity.value = settings.usageAntigravity === true;
     orbLeft.value = settings.orbs?.left ?? '';
     orbRight.value = settings.orbs?.right ?? '';
+    checkUpdates.value = settings.checkUpdates !== false;
+    stopUpdates = window.overlordApp.onUpdateStatus((status) => {
+        update.value = status;
+    });
+    update.value = await window.overlordApp.updateStatus();
+    if (props.section === 'updates') {
+        await nextTick();
+        updatesEl.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
     openAtLogin.value = await window.overlordApp.getOpenAtLogin();
     browsers.value = await window.overlordApp.listBrowsers();
     mcpTokens.value = await window.overlordApp.listMcpTokens();

@@ -70,6 +70,7 @@
             <Transition :css="false" @leave="rollAway">
                 <SettingsPanel
                     v-if="settingsOpen"
+                    :section="settingsSection"
                     @close="settingsOpen = false"
                     @saved="onSettingsSaved"
                     @restart-setup="restartSetup"
@@ -154,7 +155,15 @@
                 :disabled="!hasApi"
                 @click="openHall"
             />
-            <RuneButton icon="cog" label="Settings" :disabled="!hasApi" @click="settingsOpen = true" />
+            <RuneButton icon="cog" label="Settings" :disabled="!hasApi" @click="openSettings()" />
+            <!-- A newer release is out: Settings shows how to get it. -->
+            <RuneButton
+                v-if="update?.available"
+                icon="download"
+                tone="gold"
+                :label="`Version ${update.latest} is out`"
+                @click="openSettings('updates')"
+            />
         </BottomBar>
     </div>
 </template>
@@ -163,7 +172,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import '@fontsource/vt323/400.css';
 import type { CharacterEntity } from './characters/types.js';
-import type { AddedWorkspace, OverlordCommand, OverlordEvent, StartThreadResult } from '../electron/Api.js';
+import type { AddedWorkspace, OverlordCommand, OverlordEvent, StartThreadResult, UpdateStatus } from '../electron/Api.js';
 import BottomBar from './components/bar/BottomBar.vue';
 import ForestBackdrop from './components/ForestBackdrop.vue';
 import CreatePanel from './components/CreatePanel.vue';
@@ -189,6 +198,14 @@ import WorkspaceScene from './scenes/WorkspaceScene.vue';
 import { appRevealed, dismissLoadingScreen } from './loading/LoadingScreen.js';
 
 const hasApi = typeof window !== 'undefined' && Boolean(window.overlordApp);
+// Settings, opened at a section (the update rune opens it at Updates).
+const settingsSection = ref<'updates' | null>(null);
+function openSettings(section: 'updates' | null = null) {
+    settingsSection.value = section;
+    settingsOpen.value = true;
+}
+// The last look for a newer release (a rune shows while one's out).
+const update = ref<UpdateStatus | null>(null);
 // Every open thread is the most useful view, so the app opens on it.
 const view = ref<'workspaces' | 'threads' | 'open'>('open');
 const settingsOpen = ref(false);
@@ -359,7 +376,7 @@ async function onOverlordCommand(command: OverlordCommand) {
     if (command.type === 'showSettings') {
         turnNavigated = true;
         createOpen.value = false;
-        settingsOpen.value = true;
+        openSettings();
         return;
     }
     if (command.type === 'settingsChanged') {
@@ -431,6 +448,12 @@ onMounted(async () => {
         void onOverlordCommand(command);
     }));
     unsubscribers.push(window.overlordApp.onOverlordEvent(onOverlordEvent));
+    unsubscribers.push(window.overlordApp.onUpdateStatus((status) => {
+        update.value = status;
+    }));
+    void window.overlordApp.updateStatus().then((status) => {
+        update.value = status;
+    });
     unsubscribers.push(window.overlordApp.onProgressEvent((event) => {
         // Some levels bring the overlord down to say something (he speaks from
         // the main process); not while he's still greeting a new boss.
@@ -468,7 +491,7 @@ onMounted(async () => {
 
 function openSettingsFromOverlord() {
     overlordOpen.value = false;
-    settingsOpen.value = true;
+    openSettings();
 }
 
 /** Settings' "Run setup again": the overlord greets you as if for the first time. */

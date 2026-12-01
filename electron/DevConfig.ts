@@ -17,6 +17,8 @@ export type DevConfig = {
     fresh?: boolean;
     /** Keep the loading screen up for this long (ms) at least; 0 keeps it up for good. */
     loadTime?: number;
+    /** Pretend a newer version is out: the update rune shows from the start. */
+    updateAvailable?: boolean;
 };
 
 export const devConfigFile = 'dev.json';
@@ -62,8 +64,13 @@ export function readDevConfigFile(root: string): DevConfig {
                 throw new Error(`${devConfigFile}: "loadTime" should be milliseconds (0 or more; 0 keeps it up for good).`);
             }
             config.loadTime = value;
+        } else if (key === 'updateAvailable') {
+            if (typeof value !== 'boolean') {
+                throw new Error(`${devConfigFile}: "updateAvailable" should be true or false.`);
+            }
+            config.updateAvailable = value;
         } else {
-            throw new Error(`${devConfigFile}: unknown setting "${key}" (known: level, fresh, loadTime).`);
+            throw new Error(`${devConfigFile}: unknown setting "${key}" (known: level, fresh, loadTime, updateAvailable).`);
         }
     }
     return config;

@@ -7,6 +7,7 @@ import type {
     OverlordCommand,
     OverlordEvent,
     ProgressEvent,
+    UpdateStatus,
     TerminalDataEvent,
     TerminalExitEvent,
 } from './Api.js';
@@ -97,6 +98,9 @@ const api: OverlordAppApi = {
     hallOfFame: () => ipcRenderer.invoke('hallOfFame'),
     devConfig: () => ipcRenderer.invoke('devConfig'),
     onProgressEvent: (listener) => subscribe<ProgressEvent>('progressEvent', listener),
+    updateStatus: () => ipcRenderer.invoke('updateStatus'),
+    checkForUpdates: () => ipcRenderer.invoke('checkForUpdates'),
+    onUpdateStatus: (listener) => subscribe<UpdateStatus>('updateStatus', listener),
     setOpenAtLogin: (enabled) => ipcRenderer.invoke('setOpenAtLogin', enabled),
     openLoginItemsSettings: () => ipcRenderer.invoke('openLoginItemsSettings'),
     connectionsStatus: () => ipcRenderer.invoke('connectionsStatus'),

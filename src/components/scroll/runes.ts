@@ -287,6 +287,17 @@ export const runeGlyphs = {
         '..###....',
         '...#.....',
     ],
+    download: [
+        '...###...',
+        '...###...',
+        '...###...',
+        '.#######.',
+        '..#####..',
+        '...###...',
+        '....#....',
+        '#.......#',
+        '#########',
+    ],
 } satisfies Record<string, string[]>;
 
 export type RuneIcon = keyof typeof runeGlyphs;

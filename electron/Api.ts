@@ -206,6 +206,25 @@ export type AppSettings = {
      * empty orb with nothing on it.
      */
     orbs: { left: AgentProvider | null; right: AgentProvider | null };
+    /** Look for a newer release on GitHub now and then (on unless turned off). */
+    checkUpdates: boolean;
+};
+
+/** What the last look for a newer release found (electron/update/UpdateCheck.ts). */
+export type UpdateStatus = {
+    /** This app's version. */
+    current: string;
+    /** The latest release's version, once looked. */
+    latest: string | null;
+    /** The latest release is newer than this one. */
+    available: boolean;
+    /** Its installer (or, on Intel Macs, its release page), to download. */
+    downloadUrl: string | null;
+    /** Its release page: what's new. */
+    releaseUrl: string | null;
+    checkedAt: number | null;
+    checking: boolean;
+    error: string | null;
 };
 
 export type McpAccessToken = {
@@ -509,6 +528,12 @@ export type OverlordAppApi = {
     /** dev.json's settings in `npm run dev` (docs/dev-config.md); empty otherwise. */
     devConfig: () => Promise<DevConfig>;
     onProgressEvent: (listener: (event: ProgressEvent) => void) => () => void;
+    /** What the last look for a newer release found. */
+    updateStatus: () => Promise<UpdateStatus>;
+    /** Look for a newer release now. */
+    checkForUpdates: () => Promise<UpdateStatus>;
+    /** Pushed whenever a look starts or finishes. */
+    onUpdateStatus: (listener: (status: UpdateStatus) => void) => () => void;
     setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
     openLoginItemsSettings: () => Promise<void>;
     connectionsStatus: () => Promise<ConnectionsStatus>;

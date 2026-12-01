@@ -9,7 +9,8 @@ each of us keeps our own.
 {
     "level": 25,
     "fresh": true,
-    "loadTime": 5000
+    "loadTime": 5000,
+    "updateAvailable": true
 }
 ```
 
@@ -17,6 +18,7 @@ each of us keeps our own.
 |---|---|
 | `level` | Pretend to be at this level (0-100), whatever the XP says. XP still counts, but the level stays put and no level-ups fire. Rewards claimed meanwhile are kept apart (`devClaimed` in `progress.json`), so the real claims are untouched; take `level` out and they're back. The XP bar's tooltip says the level is from here. |
 | `fresh` | Run as a first-time user, with its own data that's wiped every run. See `docs/app-data.md`. |
+| `updateAvailable` | Pretend a newer version is out (the next patch after `package.json`'s): the gold update rune shows in the bar from the start, and Settings → Updates offers it. Nothing is asked of GitHub; the buttons open the latest real release. |
 | `loadTime` | Keep the loading screen up for at least this many milliseconds from the page starting, then lift it as soon as the app is ready. `0` keeps it up for good. Leave it out for the normal behaviour. |
 
 It's read when the dev server starts: restart `npm run dev` after changing it.
@@ -27,4 +29,5 @@ with a message saying what's wrong. The settings in use are printed as
 Code: `electron/DevConfig.ts` (reads and checks the file), `vite.config.ts`
 (hands it to Electron in `OVERLORD_DEV_CONFIG`, and switches the
 profile for `fresh`), `electron/progress/Progress.ts` (the level),
-`src/loading/LoadingScreen.ts` (the load time).
+`src/loading/LoadingScreen.ts` (the load time),
+`electron/update/UpdateCheck.ts` (the pretend update).
