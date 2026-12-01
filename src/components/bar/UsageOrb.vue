@@ -201,6 +201,7 @@
 import { computed, onMounted, ref } from 'vue';
 import HangingBanner from '../scroll/HangingBanner.vue';
 import { claudeCloth, cursorCloth } from '../scroll/bannerCloth.js';
+import { crestField, crestMark, crestOutline, crestTrim, drawPixelArt, type Crest } from '../crest/crestArt.js';
 import type { ProviderUsage } from '../../../electron/Api.js';
 
 const props = defineProps<{
@@ -211,7 +212,7 @@ const props = defineProps<{
     /** Liquid colours, one per limit (light top, dark bottom). */
     tones: Array<{ light: string; dark: string }>;
     /** The mark on its shield. */
-    crest: 'claude' | 'cursor';
+    crest: Crest;
 }>();
 
 const size = 124;
@@ -276,61 +277,30 @@ const shieldScale = 2;
 // Leans its top in towards the orb.
 const shieldTilt = 12;
 
-function shieldArt(crest: 'claude' | 'cursor'): string {
+function shieldArt(crest: Crest): string {
     const outline = 'M 2 2 H 32 V 17 C 32 29 24 35 17 38.5 C 10 35 2 29 2 17 Z';
-    const field = crest === 'claude' ? '#efe4cf' : '#1d1d22';
-    let mark: string;
-    if (crest === 'claude') {
-        // Claude's spark: rays of uneven length round a point.
-        const rays = Array.from({ length: 8 }, (_, index) => {
-            const angle = ((index * 45 + 10) * Math.PI) / 180;
-            const length = [11, 8, 10.5, 8.5][index % 4]!;
-            return `<line x1="0" y1="0" x2="${(Math.cos(angle) * length).toFixed(2)}" y2="${(Math.sin(angle) * length).toFixed(2)}"/>`;
-        }).join('');
-        mark = `<g transform="translate(17 18)" stroke="#d97757" stroke-width="2.4" stroke-linecap="square">${rays}</g>`;
-    } else {
-        // Cursor's cube.
-        mark = '<g transform="translate(17 18.5) scale(1.1)">'
-            + '<polygon points="0,-10 8.7,-5 0,0 -8.7,-5" fill="#f2f2f2"/>'
-            + '<polygon points="-8.7,-5 0,0 0,10 -8.7,5" fill="#a9a9ad"/>'
-            + '<polygon points="8.7,-5 8.7,5 0,10 0,0" fill="#5c5c63"/>'
-            + '</g>';
-    }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 40" width="34" height="40">`
-        + `<path d="${outline}" fill="${field}" stroke="#c9a24a" stroke-width="3.2"/>`
-        + mark
-        + `<path d="${outline}" fill="none" stroke="#16110b" stroke-width="1.2"/>`
+        + `<path d="${outline}" fill="${crestField[crest]}" stroke="${crestTrim}" stroke-width="3.2"/>`
+        + crestMark(crest, 17, 18)
+        + `<path d="${outline}" fill="none" stroke="${crestOutline}" stroke-width="1.2"/>`
         + '</svg>';
 }
 
 function drawShield() {
     const canvas = shieldEl.value;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) {
+    if (!canvas) {
         return;
     }
     canvas.width = shieldPixels.width;
     canvas.height = shieldPixels.height;
     canvas.style.width = `${shieldPixels.width * shieldScale}px`;
     canvas.style.height = `${shieldPixels.height * shieldScale}px`;
-    const image = new Image();
-    image.onload = () => {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.save();
+    drawPixelArt(canvas, shieldArt(props.crest), (ctx, image) => {
         ctx.translate(canvas.width / 2, canvas.height / 2);
         ctx.rotate(((props.side === 'left' ? -shieldTilt : shieldTilt) * Math.PI) / 180);
         // The artwork is 34×40; at half size it's 17×20 pixels.
         ctx.drawImage(image, -8.5, -10, 17, 20);
-        ctx.restore();
-        // Hard edges: every pixel is either there or not.
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const data = pixels.data;
-        for (let i = 3; i < data.length; i += 4) {
-            data[i] = data[i]! >= 110 ? 255 : 0;
-        }
-        ctx.putImageData(pixels, 0, 0);
-    };
-    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(shieldArt(props.crest))}`;
+    });
 }
 
 onMounted(drawShield);

@@ -103,6 +103,11 @@ export class CampLife {
     private sleepHeapId: string | null = null;
     /** Gathered round the fire, or scattered back to the row. */
     private gathered = true;
+    /**
+     * Whether there's a fire to sit by. A horde gathers round its banner
+     * instead (same spots), where nobody toasts marshmallows.
+     */
+    private hasFire = true;
     private started = false;
     private lastActivity = performance.now();
     private raf = 0;
@@ -120,6 +125,14 @@ export class CampLife {
             window.addEventListener(type, this.onActivity, { capture: true, passive: true });
         }
         this.timer = window.setInterval(() => this.checkIdle(), 1000);
+    }
+
+    /** A real fire (a campfire), or a horde's banner in its place. */
+    setHasFire(hasFire: boolean) {
+        this.hasFire = hasFire;
+        for (const walker of this.walkers.values()) {
+            this.stage.setFlag(walker.id, 'is-by-fire', hasFire && walker.mode === 'huddled');
+        }
     }
 
     destroy() {
@@ -385,8 +398,8 @@ export class CampLife {
         this.stage.setFlag(walker.id, 'is-moving', Boolean(motion));
         this.stage.setFlag(walker.id, 'is-huddled', walker.mode === 'huddled' || (walker.mode === 'moving' && walker.goal === 'huddle'));
         // Sat at the fire (not on the way): pastimes that need the fire, like
-        // toasting marshmallows, can happen.
-        this.stage.setFlag(walker.id, 'is-by-fire', walker.mode === 'huddled');
+        // toasting marshmallows, can happen. Never round a horde's banner.
+        this.stage.setFlag(walker.id, 'is-by-fire', this.hasFire && walker.mode === 'huddled');
     }
 
     /** Where this goblin sits round the fire. */

@@ -982,6 +982,79 @@ input:focus-visible {
     color: var(--accent);
 }
 
+/* ------------------------------------------------------------------ band */
+/* A provider's folderless threads: goblins huddled round a little banner on
+   a pole (BannerPresenter). Sized and scaled like a campfire. */
+
+.banner-presenter {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+}
+
+.band-scene {
+    position: relative;
+    transform: scale(2.4);
+    transform-origin: center bottom;
+    overflow: visible;
+}
+
+.band-banner,
+.band-goblin {
+    position: absolute;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+}
+
+.band-goblin {
+    width: 64px;
+    height: 64px;
+    background-repeat: no-repeat;
+}
+
+.band-goblin.faces-left {
+    transform: scaleX(-1);
+}
+
+.banner-presenter.band-smoking .band-scene {
+    filter: brightness(0.88);
+}
+
+.banner-presenter.band-charcoal .band-scene {
+    filter: saturate(0.6) brightness(0.8);
+}
+
+.banner-presenter .cube-label,
+.banner-presenter .cube-counts {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translateX(-50%);
+    width: max-content;
+    line-height: 1.25;
+}
+
+.banner-presenter .cube-label {
+    margin-top: -14px;
+}
+
+.banner-presenter .cube-counts {
+    margin-top: 16px;
+}
+
+.banner-presenter.is-hover .band-scene {
+    filter:
+        drop-shadow(0 0 1px rgba(61, 180, 255, 0.95))
+        drop-shadow(0 0 3px rgba(61, 180, 255, 0.7))
+        drop-shadow(0 0 7px rgba(61, 180, 255, 0.35));
+}
+
+.banner-presenter.is-hover .cube-label {
+    color: var(--accent);
+}
+
 /*
  * Custom cursors (set up in src/cursor/cursors.ts). All zero-specificity
  * :where() rules, so later ones win: gauntlet everywhere, pressing while the

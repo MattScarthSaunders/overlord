@@ -82,7 +82,8 @@ import { useLiveRefresh } from '../composables/useLiveRefresh.js';
 import { nameFromSeed } from '../../electron/personality/names.js';
 import { setParallaxScroll } from '../forest/parallaxScroll.js';
 import { useDragScroll } from '../composables/useDragScroll.js';
-import { setBackdropFire } from '../forest/backdropFire.js';
+import { setBackdropBanner, setBackdropFire } from '../forest/backdropFire.js';
+import { bandProvider } from '../../electron/adapters/types.js';
 import { campfireModeForCounts } from '../assets/campfire/CampfireSheet.js';
 
 const props = defineProps<{
@@ -147,6 +148,7 @@ onBeforeUnmount(() => {
     live.stop();
     setParallaxScroll(0);
     setBackdropFire(null);
+    setBackdropBanner(null);
     camp?.destroy();
     graveyard?.destroy();
     stage?.destroy();
@@ -352,7 +354,12 @@ async function refresh(showLoading = true) {
             living.map((entry) => ({ id: entry.entity.id, activity: entry.entity.activity ?? 'idle' })),
             sleeping.length > 0 ? sleepHeapId : null,
         );
-        // The workspace's campfire burns in the background behind its goblins.
+        // The workspace's campfire burns in the background behind its goblins;
+        // a horde's banner stands there instead (its goblins still gather
+        // round it), and the fire's mode only sets the evening's mood.
+        const horde = bandProvider(props.workspaceId);
+        camp?.setHasFire(!horde);
+        setBackdropBanner(horde);
         setBackdropFire(fireMode);
     }
     loading.value = false;

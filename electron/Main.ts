@@ -16,6 +16,7 @@ import type {
     OverlordUiState,
     SetupAction,
     ConnectionsSettings,
+    StartThreadOptions,
     StartThreadResult,
     TerminalOpenResult,
 } from './Api.js';
@@ -335,8 +336,8 @@ function registerTerminalIpc() {
     );
     ipcMain.handle(
         'startThread',
-        async (_event, provider: AgentProvider, directory: string): Promise<StartThreadResult> => {
-            const { launch, ...result } = await service.startThread(provider, directory);
+        async (_event, provider: AgentProvider, directory: string, options?: StartThreadOptions): Promise<StartThreadResult> => {
+            const { launch, ...result } = await service.startThread(provider, directory, null, options);
             // Start the agent now; the panel attaches (and resizes it) when it opens.
             terminals.open(result.threadId, () => launch, 100, 30);
             return result;
@@ -567,6 +568,7 @@ app.on('before-quit', () => {
     }
     liveWatcher.stop();
     terminals.closeAll();
+    service.stopCursorWorkers();
     overlord.stop();
     progress.stop();
     void mcpServer.stop();

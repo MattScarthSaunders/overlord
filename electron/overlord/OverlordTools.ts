@@ -136,6 +136,7 @@ export const overlordToolDefs: McpToolDef[] = [
             directory: str('Absolute folder path or ~/path'),
             prompt: str('Optional first message for the agent'),
             show: { type: 'boolean', description: 'Also navigate to the new thread (hides the overlord)' },
+            showInApp: { type: 'boolean', description: 'Also show the thread in the agent\'s own app: the Claude desktop app (Remote Control), or the Cursor app (a Cursor agent run on this machine; needs the Cursor API key, and a folder that is a GitHub repo Cursor can reach). Only when the user asks for it.' },
         }, ['provider', 'directory']),
     },
     {
@@ -386,6 +387,7 @@ export class OverlordTools {
             provider as AgentProvider,
             text(args, 'directory'),
             prompt,
+            { showInApp: args.showInApp === true },
         );
         this.deps.terminals.open(result.threadId, () => launch, 120, 36);
         if (args.show === true) {

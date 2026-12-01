@@ -17,6 +17,8 @@ export type WorkspaceSummary = {
     path: string;
     name: string;
     provider: 'cursor' | 'claude';
+    /** A provider's folderless threads under its banner (see WorkspaceRecord). */
+    kind?: 'band';
     threadCounts: ThreadCounts;
 };
 
@@ -302,6 +304,15 @@ export type AddedWorkspace = {
     workspaceName: string;
 };
 
+export type StartThreadOptions = {
+    /**
+     * Also show the thread in its provider's own app: Claude's through Remote
+     * Control; Cursor's as a Cursor agent run on this machine (the folder must
+     * be a GitHub repository Cursor can reach, and needs the Cursor API key).
+     */
+    showInApp?: boolean;
+};
+
 export type StartThreadResult = {
     threadId: string;
     provider: AgentProvider;
@@ -397,7 +408,7 @@ export type OverlordAppApi = {
      * Create `directory` if needed and start a new agent thread there in an
      * embedded terminal (attach with terminalOpen).
      */
-    startThread: (provider: AgentProvider, directory: string) => Promise<StartThreadResult>;
+    startThread: (provider: AgentProvider, directory: string, options?: StartThreadOptions) => Promise<StartThreadResult>;
     /**
      * Make `directory` (created if missing) a workspace in the app: opens it in
      * the editor unless it's open there already.

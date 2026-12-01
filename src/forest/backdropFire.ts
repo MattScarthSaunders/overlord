@@ -1,4 +1,5 @@
 import type { CampfireClipId } from '../assets/campfire/CampfireSheet.js';
+import type { Crest } from '../components/crest/crestArt.js';
 
 /**
  * The fire drawn in the forest backdrop. The thread view sets it to its
@@ -33,6 +34,34 @@ export function setBackdropFire(next: CampfireClipId | null) {
     for (const listener of listeners) {
         listener(mode);
     }
+}
+
+/**
+ * A horde's banner, standing where the fire would be (its pole's foot in the
+ * middle of the fire's stone ring), for a horde's thread view: the fire's mode
+ * still sets the evening's mood, but no fire is drawn, nor its light. Null
+ * for a campfire.
+ */
+type BannerListener = (crest: Crest | null) => void;
+const bannerListeners = new Set<BannerListener>();
+let bannerCrest: Crest | null = null;
+
+export function setBackdropBanner(next: Crest | null) {
+    if (next === bannerCrest) {
+        return;
+    }
+    bannerCrest = next;
+    for (const listener of bannerListeners) {
+        listener(next);
+    }
+}
+
+export function onBackdropBanner(listener: BannerListener) {
+    bannerListeners.add(listener);
+    listener(bannerCrest);
+    return () => {
+        bannerListeners.delete(listener);
+    };
 }
 
 /**

@@ -13,8 +13,32 @@ export type WorkspaceRecord = {
     path: string;
     name: string;
     provider: 'cursor' | 'claude';
+    /**
+     * 'band': not a folder of the user's but a provider's threads with no
+     * folder of their own (a Claude desktop thread started without one),
+     * gathered under the provider's banner instead of round a campfire.
+     */
+    kind?: 'band';
     threadCounts?: ThreadCounts;
 };
+
+/** A band's workspace id: `<provider>:band`. */
+export function bandWorkspaceId(provider: WorkspaceRecord['provider']): string {
+    return `${provider}:band`;
+}
+
+export function isBandWorkspace(workspaceId: string): boolean {
+    return workspaceId.endsWith(':band');
+}
+
+/** Whose band a workspace is, or null when it's a folder's. */
+export function bandProvider(workspaceId: string): WorkspaceRecord['provider'] | null {
+    if (!isBandWorkspace(workspaceId)) {
+        return null;
+    }
+    const provider = workspaceId.slice(0, -':band'.length);
+    return provider === 'claude' || provider === 'cursor' ? provider : null;
+}
 
 export type ThreadRecord = {
     id: string;

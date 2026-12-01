@@ -100,7 +100,9 @@
                                 @click="view = 'workspaces'"
                             />
                             <RuneButton icon="search" label="Find threads" @click="threadScene?.openFinder()" />
+                            <!-- A band has no folder to open. -->
                             <RuneButton
+                                v-if="!activeIsBand"
                                 icon="open"
                                 label="Go to workspace"
                                 @click="threadScene?.goToWorkspace()"
@@ -167,6 +169,7 @@ import ForestBackdrop from './components/ForestBackdrop.vue';
 import CreatePanel from './components/CreatePanel.vue';
 import { speechBetween } from '../electron/progress/Unlocks.js';
 import OverlordPanel from './components/overlord/OverlordPanel.vue';
+import { isBandWorkspace } from '../electron/adapters/types.js';
 import RewardsGift from './components/rewards/RewardsGift.vue';
 import { hasUnlocked, rewardsReady } from './progress/level.js';
 import OverlordSummoner from './components/overlord/OverlordSummoner.vue';
@@ -251,6 +254,9 @@ const pennant = computed(() => {
 const shellStyle = {
     '--forest-ground': String(forestGroundRatio),
 };
+
+/** The thread view is a band's: its threads have no folder of their own. */
+const activeIsBand = computed(() => Boolean(activeWorkspace.value && isBandWorkspace(activeWorkspace.value.id)));
 
 function openWorkspace(entity: CharacterEntity) {
     initialThreadId.value = null;

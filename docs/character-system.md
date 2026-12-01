@@ -48,6 +48,7 @@ Workspaces are drawn as campfires (`CampfirePresenter`, registered as `campfire`
 - Scene drawn in 112×68 art pixels and scaled 2.4×; each workspace gets a 315px cell
 - Fire sheet: `src/assets/campfire/sheet.png`, built by `python3 scripts/build-campfire-sheet.py`
 - Both fire sheets are sampled at 2x (`RES` in the scripts) with 1x frame coordinates in their JSON, like the goblin sheet
+- The camp's order is settled each time the view is opened (not reshuffled while it's showing): hordes first, then camps by how busy they are (active, thinking, idle, sleeping), then dead and empty ones; camps alike stay in name order
 - Up to 5 of the workspace's threads sit round it as goblins (`members`, most lively first), each with its usual tunic and animated by its own thread's activity
 
 | Fire clip | When | Goblins |
@@ -56,6 +57,16 @@ Workspaces are drawn as campfires (`CampfirePresenter`, registered as `campfire`
 | `small` + soft glow | any idle | idle pastimes; a thread that just finished work waves until you open it |
 | `smoking` (embers, smoke) | any sleeping | asleep |
 | `charcoal` | only dead threads (or none) | skeletons |
+
+## Horde
+
+Threads with no folder of their own gather in a horde instead of round a campfire: one per provider, named after it ("Claude Horde"). In the code it's a band (`kind: 'band'` on the workspace, id `<provider>:band`). Today that's Claude desktop threads started in the Code tab without choosing a folder: the desktop app runs those in a throwaway folder under `~/Library/Application Support/Claude/scratch-workspaces/`, so `ClaudeAdapter` gathers every thread there into the Claude Horde. A desktop thread started on a chosen folder records that folder, and joins its campfire like any other. The Cursor Horde gathers Cursor chats from editor windows with no folder open, and Cursor cloud agents on no repository that's open here (e.g. ones started from Slack); see `docs/future-adapters.md`.
+
+- Drawn by `BannerPresenter` (registered as `banner`): a little banner on a pole stuck in the ground, the provider's mark on its cloth (`src/components/crest/bannerArt.ts`; the marks are the usage orbs' shields', `crestArt.ts`), with up to 10 of the horde's threads huddled round it, facing the pole. Same scene size and scale as a campfire
+- The banner is drawn at 2x like the goblin and fire sheets, every pixel snapped to its own palette, and its cloth stirs a little in the wind: each row nudged sideways by a slow ripple, still at the crossbar and about an art pixel either way at the tails, in half-pixel steps
+- No fire, so no glow and no marshmallows, but it dims the same way as its threads go to sleep or die, and busy goblins are a little livelier
+- Goblins round a campfire and in a horde share their animation (`campGoblins.ts`)
+- Clicking it opens the usual thread view (no limit on goblins there), with the banner standing where the fire would be (`setBackdropBanner`): idle goblins still walk up and gather round it, but never toast marshmallows (`CampLife.setHasFire(false)` keeps them off `is-by-fire`). The fire's mode still sets the evening's mood, without its light. There's no folder to open, so the bar has no "Go to workspace" rune, and a horde isn't offered as a place to start a thread
 
 ### Thread view fire
 

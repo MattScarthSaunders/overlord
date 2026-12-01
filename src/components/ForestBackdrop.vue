@@ -2,7 +2,7 @@
     <div
         ref="rootEl"
         class="forest-backdrop"
-        :class="fireMode ? `has-fire fire-${fireMode}` : ''"
+        :class="[fireMode ? `has-fire fire-${fireMode}` : '', { 'has-banner': bannerCrest }]"
         aria-hidden="true"
     >
         <div
@@ -31,21 +31,32 @@
         <template v-if="fireMode">
             <!-- Thread view: we've walked up to the workspace's campfire. -->
             <div class="fire-vignette" />
-            <div
-                class="fire-light"
-                :style="lightStyle"
+            <!-- A horde's thread view: its banner stands where the fire would. -->
+            <canvas
+                v-if="bannerCrest"
+                ref="bannerEl"
+                class="backdrop-banner"
+                :style="bannerStyle"
             />
-            <div
-                ref="fireEl"
-                class="backdrop-fire"
-                :style="fireStyle"
-            />
+            <template v-else>
+                <div
+                    class="fire-light"
+                    :style="lightStyle"
+                />
+                <div
+                    ref="fireEl"
+                    class="backdrop-fire"
+                    :style="fireStyle"
+                />
+            </template>
         </template>
     </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { bannerHeight, bannerWidth, showBanner, type BannerArt } from './crest/bannerArt.js';
+import type { Crest } from './crest/crestArt.js';
 import layer1 from '../assets/forestBackground/1.png';
 import layer2 from '../assets/forestBackground/2.png';
 import layer3 from '../assets/forestBackground/3.png';
@@ -60,6 +71,8 @@ import {
     fireBaseFromBottomPx,
     fireParallax,
     fireSheetFootRows,
+    fireRingRowsUp,
+    onBackdropBanner,
     onBackdropFire,
     onBackdropStatue,
 } from '../forest/backdropFire.js';
@@ -74,6 +87,10 @@ const rootEl = ref<HTMLElement | null>(null);
 const fireEl = ref<HTMLElement | null>(null);
 const scrollX = ref(0);
 const fireMode = ref<CampfireClipId | null>(null);
+const bannerEl = ref<HTMLCanvasElement | null>(null);
+const bannerCrest = ref<Crest | null>(null);
+let unsubscribeBanner: (() => void) | null = null;
+let banner: BannerArt | null = null;
 const fireScale = ref(3);
 let unsubscribeScroll: (() => void) | null = null;
 let unsubscribeFire: (() => void) | null = null;
@@ -93,6 +110,9 @@ onMounted(() => {
     unsubscribeFire = onBackdropFire((next) => {
         fireMode.value = next;
     });
+    unsubscribeBanner = onBackdropBanner((crest) => {
+        bannerCrest.value = crest;
+    });
     unsubscribeStatue = onBackdropStatue((shown) => {
         statueShown.value = shown;
     });
@@ -110,9 +130,24 @@ onMounted(() => {
 onBeforeUnmount(() => {
     unsubscribeScroll?.();
     unsubscribeFire?.();
+    unsubscribeBanner?.();
+    banner?.stop();
     unsubscribeStatue?.();
     resizeObserver?.disconnect();
     cancelAnimationFrame(raf);
+});
+
+// Put the banner up whenever one is shown (its canvas is new each time), and
+// take it down (stop its wind) when it goes.
+watch(bannerEl, (el) => {
+    banner?.stop();
+    banner = el && bannerCrest.value ? showBanner(el, bannerCrest.value) : null;
+});
+watch(bannerCrest, (crest) => {
+    if (bannerEl.value && crest) {
+        banner?.stop();
+        banner = showBanner(bannerEl.value, crest);
+    }
 });
 
 watch(fireMode, async (mode) => {
@@ -160,6 +195,17 @@ const fireStyle = computed(() => ({
     backgroundImage: `url(${campfireLargeSheet.url})`,
     backgroundSize: `${campfireLargeSheet.width}px ${campfireLargeSheet.height}px`,
     transform: `translateX(-50%) scale(${fireScale.value})`,
+}));
+
+// A size bigger than the fire's scale, so the banner stands over the goblins
+// gathered round it; its pole's foot in the middle of the fire's stone ring.
+const bannerScale = computed(() => fireScale.value + 1);
+const bannerStyle = computed(() => ({
+    left: fireLeft.value,
+    bottom: `${fireBaseFromBottomPx + (fireRingRowsUp - fireSheetFootRows) * fireScale.value}px`,
+    width: `${bannerWidth}px`,
+    height: `${bannerHeight}px`,
+    transform: `translateX(-50%) scale(${bannerScale.value})`,
 }));
 
 // Well back behind the fire, at the far side of the clearing (the fire only
@@ -317,6 +363,21 @@ function layerStyle(src: string, factor: number) {
     image-rendering: pixelated;
     image-rendering: crisp-edges;
     transform-origin: center bottom;
+}
+
+.backdrop-banner {
+    position: absolute;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    transform-origin: center bottom;
+}
+
+.fire-smoking .backdrop-banner {
+    filter: brightness(0.88);
+}
+
+.fire-charcoal .backdrop-banner {
+    filter: saturate(0.6) brightness(0.8);
 }
 
 .fire-charcoal .backdrop-fire {

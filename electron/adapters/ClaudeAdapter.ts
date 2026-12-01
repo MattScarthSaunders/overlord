@@ -12,17 +12,26 @@ import type {
 } from '../Api.js';
 import type { WatchTarget } from '../LiveWatcher.js';
 import type { TerminalLaunch } from '../TerminalManager.js';
-import type {
-    AgentAdapter,
-    ThreadActivity,
-    ThreadRecord,
-    WorkspaceRecord,
+import {
+    bandWorkspaceId,
+    type AgentAdapter,
+    type ThreadActivity,
+    type ThreadRecord,
+    type WorkspaceRecord,
 } from './types.js';
 import { classifyActivity, type LiveState, type TranscriptTail } from './activity.js';
 
 const execFileAsync = promisify(execFile);
 const editorApps = ['Visual Studio Code', 'Cursor'] as const;
 const idPrefix = 'claude:';
+const bandId = bandWorkspaceId('claude');
+/**
+ * Where the Claude desktop app makes a throwaway folder for each Code-tab
+ * thread started without choosing one. Those threads have no workspace of
+ * their own, so they're gathered into Claude's band instead (a thread started
+ * on a chosen folder records that folder, and joins its campfire as usual).
+ */
+const desktopScratchRoot = path.join(os.homedir(), 'Library', 'Application Support', 'Claude', 'scratch-workspaces');
 // An assistant text block with no stop_reason may still be mid-turn; trust it this long.
 const streamingGraceMs = 45 * 1000;
 const endedStopReasons = new Set(['end_turn', 'stop_sequence', 'max_tokens', 'refusal']);
@@ -75,7 +84,8 @@ type CachedTitle = {
 
 type ProjectEntry = {
     workspace: WorkspaceRecord;
-    projectDir: string;
+    /** One per folder; Claude's band gathers several (one per scratch folder). */
+    projectDirs: string[];
 };
 
 export class ClaudeAdapter implements AgentAdapter {
@@ -134,9 +144,13 @@ export class ClaudeAdapter implements AgentAdapter {
     async listCatalogWorkspaces(): Promise<WorkspaceCatalogEntry[]> {
         const catalog: WorkspaceCatalogEntry[] = [];
         for (const entry of this.projectIndex().values()) {
+            // Not a folder anyone would pick to work in.
+            if (entry.workspace.kind === 'band') {
+                continue;
+            }
             catalog.push({
                 ...entry.workspace,
-                threadCount: this.sessionFiles(entry.projectDir).length,
+                threadCount: entry.projectDirs.flatMap((dir) => this.sessionFiles(dir)).length,
                 open: true,
             });
         }
@@ -150,7 +164,7 @@ export class ClaudeAdapter implements AgentAdapter {
             return [];
         }
         const threads: ThreadRecord[] = [];
-        const files = this.sessionFiles(entry.projectDir);
+        const files = entry.projectDirs.flatMap((dir) => this.sessionFiles(dir));
         const threadIds = new Set(files.map((filePath) => path.basename(filePath, '.jsonl')));
         for (const filePath of files) {
             const threadId = path.basename(filePath, '.jsonl');
@@ -224,7 +238,7 @@ export class ClaudeAdapter implements AgentAdapter {
     }
 
     workspaceIdForPath(folderPath: string): string {
-        return this.workspaceFromPath(folderPath).id;
+        return isDesktopScratch(folderPath) ? bandId : this.workspaceFromPath(folderPath).id;
     }
 
     /** The folder a workspace id stands for, if it has sessions here. */
@@ -232,23 +246,27 @@ export class ClaudeAdapter implements AgentAdapter {
         return this.projectIndex().get(workspaceId)?.workspace.path ?? null;
     }
 
-    /** Start a brand-new interactive session with an id chosen up front. */
-    newSessionLaunch(sessionId: string, folderPath: string): TerminalLaunch {
+    /**
+     * Start a brand-new interactive session with an id chosen up front. With a
+     * remote name it also shows in the Claude app (Remote Control), under
+     * that name.
+     */
+    newSessionLaunch(sessionId: string, folderPath: string, remoteName: string | null = null): TerminalLaunch {
         return {
             command: 'claude',
-            args: ['--session-id', sessionId],
+            args: ['--session-id', sessionId, ...remoteControlArgs(remoteName)],
             cwd: folderPath,
             env: this.configDir ? { CLAUDE_CONFIG_DIR: this.configDir } : {},
         };
     }
 
     /** How to run this session interactively in an embedded terminal. */
-    terminalLaunch(threadId: string, workspacePath: string): TerminalLaunch {
+    terminalLaunch(threadId: string, workspacePath: string, remoteName: string | null = null): TerminalLaunch {
         const sessionPath = this.sessionPathForThread(threadId);
         const cwd = (sessionPath && this.cwdFromSession(sessionPath)) || workspacePath;
         return {
             command: 'claude',
-            args: ['--resume', threadId],
+            args: ['--resume', threadId, ...remoteControlArgs(remoteName)],
             cwd,
             env: this.configDir ? { CLAUDE_CONFIG_DIR: this.configDir } : {},
         };
@@ -313,6 +331,9 @@ export class ClaudeAdapter implements AgentAdapter {
     }
 
     async openThread(threadId: string, workspacePath: string): Promise<void> {
+        // The session's own folder: a band thread's isn't the band's.
+        const sessionPath = this.sessionPathForThread(threadId);
+        workspacePath = (sessionPath && this.cwdFromSession(sessionPath)) || workspacePath;
         if (process.platform === 'darwin') {
             const command = `cd ${shellQuote(workspacePath)} && claude --resume ${shellQuote(threadId)}`;
             await execFileAsync('osascript', [
@@ -361,10 +382,28 @@ export class ClaudeAdapter implements AgentAdapter {
                 continue;
             }
             const folderPath = this.cwdFromSession(sessions[0]!) ?? this.decodeProjectName(entry.name);
+            if (isDesktopScratch(folderPath)) {
+                const band = byId.get(bandId);
+                if (band) {
+                    band.projectDirs.push(projectDir);
+                } else {
+                    byId.set(bandId, {
+                        workspace: {
+                            id: bandId,
+                            path: desktopScratchRoot,
+                            name: 'Claude Horde',
+                            provider: 'claude',
+                            kind: 'band',
+                        },
+                        projectDirs: [projectDir],
+                    });
+                }
+                continue;
+            }
             const workspace = this.workspaceFromPath(folderPath);
             byId.set(workspace.id, {
                 workspace,
-                projectDir,
+                projectDirs: [projectDir],
             });
         }
         return byId;
@@ -840,6 +879,10 @@ export class ClaudeAdapter implements AgentAdapter {
 
 }
 
+function isDesktopScratch(folderPath: string): boolean {
+    return folderPath.startsWith(desktopScratchRoot + path.sep);
+}
+
 function shellQuote(value: string): string {
     return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
@@ -851,4 +894,9 @@ function isPidAlive(pid: number): boolean {
     } catch {
         return false;
     }
+}
+
+/** Remote Control: the session also shows in the Claude app (and on claude.ai/code), under this name. */
+function remoteControlArgs(remoteName: string | null): string[] {
+    return remoteName ? ['--remote-control', remoteName] : [];
 }

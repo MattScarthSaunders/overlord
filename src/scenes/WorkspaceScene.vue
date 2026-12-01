@@ -28,6 +28,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { CharacterStage } from '../characters/CharacterStage.js';
+import { bandSize } from '../characters/presenters/BannerPresenter.js';
 import type {
     CampfireMember,
     CharacterActivity,
@@ -59,8 +60,9 @@ let stage: CharacterStage | null = null;
 const live = useLiveRefresh(() => refresh(false));
 const personalityById = new Map<string, FacePersonality>();
 
-// Goblins sitting round a workspace's campfire: livelier threads first.
-// Dead threads only show (as skeletons) when nothing else is left.
+// Goblins sitting round a workspace's campfire (or huddled under a band's
+// banner): livelier threads first. Dead threads only show (as skeletons) when
+// nothing else is left.
 const campfireSeats = 5;
 const activityRank: Record<CharacterActivity, number> = {
     active: 0,
@@ -72,6 +74,7 @@ const activityRank: Record<CharacterActivity, number> = {
 
 function campfireMembers(
     threads: Array<{ id: string; activity: CharacterActivity; updatedAt: number | null }>,
+    seats = campfireSeats,
 ): CampfireMember[] {
     const ranked = [...threads].sort((a, b) => {
         const rank = activityRank[a.activity] - activityRank[b.activity];
@@ -79,8 +82,32 @@ function campfireMembers(
     });
     const living = ranked.filter((thread) => thread.activity !== 'dead');
     return (living.length ? living : ranked)
-        .slice(0, campfireSeats)
+        .slice(0, seats)
         .map((thread) => ({ id: thread.id, activity: thread.activity }));
+}
+
+// The camp's order, worked out on the first load of each visit; anything new
+// since goes on the end.
+let order = new Map<string, number>();
+let ordered = false;
+
+function campOrder(entities: CharacterEntity[]): Map<string, number> {
+    const rank = (entity: CharacterEntity) => {
+        if (entity.kind === 'band') {
+            return -1;
+        }
+        // A camp with no threads at all is as cold as a dead one.
+        const counts = entity.threadCounts;
+        const empty = counts && Object.values(counts).every((count) => count === 0);
+        return empty ? activityRank.dead : activityRank[entity.activity ?? 'idle'];
+    };
+    // Array.sort is stable, so camps alike keep their name order.
+    const sorted = [...entities].sort((a, b) => rank(a) - rank(b));
+    return new Map(sorted.map((entity, index) => [entity.id, index]));
+}
+
+function orderIndex(id: string): number {
+    return order.get(id) ?? Number.MAX_SAFE_INTEGER;
 }
 
 function activityFromCounts(counts: ThreadCounts): CharacterActivity {
@@ -174,21 +201,31 @@ async function refresh(showLoading = true) {
         for (const thread of threads) {
             noteThreadActivity(thread.id, workspace.id, thread.activity);
         }
+        const band = workspace.kind === 'band';
         next.push({
             entity: {
                 id: workspace.id,
-                kind: 'workspace',
+                kind: band ? 'band' : 'workspace',
+                crest: band ? workspace.provider : undefined,
                 label: workspace.name,
                 personalityId: workspace.id,
                 workspacePath: workspace.path,
                 activity: activityFromCounts(workspace.threadCounts),
                 open: true,
                 threadCounts: workspace.threadCounts,
-                members: campfireMembers(threads),
+                members: campfireMembers(threads, band ? bandSize : campfireSeats),
             },
             personality: nextPersonality,
         });
     }
+    // Hordes at the front (there are only ever a few), then the camps busiest
+    // first, the dead ones last. Settled each time the camp is opened, not
+    // shuffled about while you're looking at it.
+    if (!ordered) {
+        order = campOrder(next.map((item) => item.entity));
+        ordered = true;
+    }
+    next.sort((a, b) => orderIndex(a.entity.id) - orderIndex(b.entity.id));
     items.value = next;
     if (stage) {
         await stage.setCharacters(next);
@@ -257,10 +294,10 @@ function measureSheet(entity: CharacterEntity) {
  */
 function placePeek(entity: CharacterEntity) {
     const region = regionEl.value?.getBoundingClientRect();
-    // The fire itself (its frame is as tall as the fullest blaze), not the
-    // whole campfire with its goblins around it.
+    // The fire itself (its frame is as tall as the fullest blaze), or a band's
+    // banner, not the whole camp with its goblins around it.
     const host = stage?.characterElement(entity.id);
-    const fire = (host?.querySelector('.campfire-fire') ?? host)?.getBoundingClientRect();
+    const fire = (host?.querySelector('.campfire-fire, .band-banner') ?? host)?.getBoundingClientRect();
     if (!region || !fire) {
         return;
     }

@@ -13,8 +13,10 @@ import type {
     WorkspaceCatalogEntry,
 } from '../Api.js';
 import type { WatchTarget } from '../LiveWatcher.js';
+import type { CursorAppThread } from '../personality/PersonalityStore.js';
 import { appHome } from '../Profile.js';
 import type { TerminalLaunch } from '../TerminalManager.js';
+import { CursorCloud, folderRepo, type CloudAgent } from './CursorCloud.js';
 import { openReadonlyDb, readKv, type SqliteDb } from './SqliteRead.js';
 import {
     ageActivity,
@@ -23,11 +25,12 @@ import {
     type LiveState,
     type TranscriptTail,
 } from './activity.js';
-import type {
-    AgentAdapter,
-    ThreadActivity,
-    ThreadRecord,
-    WorkspaceRecord,
+import {
+    bandWorkspaceId,
+    type AgentAdapter,
+    type ThreadActivity,
+    type ThreadRecord,
+    type WorkspaceRecord,
 } from './types.js';
 
 const execFileAsync = promisify(execFile);
@@ -36,6 +39,17 @@ const focusExtensionId = 'overlord.overlord-focus';
 const oldFocusExtensionPrefix = 'agent-controller.agent-controller-focus-';
 const focusRequestPath = path.join(os.homedir(), '.overlord', 'focus-request.json');
 const editorApps = ['Visual Studio Code', 'Cursor'] as const;
+
+/**
+ * The Cursor Horde: Cursor threads with no folder of their own. Chats from an
+ * editor window with no folder open (their transcripts under
+ * `~/.cursor/projects/empty-window`), cloud agents on no repository we have
+ * open (started as a new project, e.g. from Slack), and agents continued or
+ * started from the app in its own scratch folder, `hordePath`.
+ */
+const bandId = bandWorkspaceId('cursor');
+const hordePath = path.join(appHome, 'cursor-horde');
+const emptyWindowRoot = path.join(os.homedir(), '.cursor', 'projects', 'empty-window');
 
 type ComposerEntry = {
     composerId: string;
@@ -62,11 +76,39 @@ export class CursorAdapter implements AgentAdapter {
 
     private focusExtensionReady = false;
     private shellPidCache = new Map<string, { pid: number; expiresAt: number }>();
+    private readonly cloud = new CursorCloud();
+    private appThreads: Record<string, CursorAppThread> = {};
 
     constructor(private cursorUserDir: string | null = null) {}
 
     setUserDir(cursorUserDir: string | null) {
         this.cursorUserDir = cursorUserDir;
+    }
+
+    /** The user's Cursor API key (Settings), for reading cloud agents' conversations. */
+    setApiKey(apiKey: string | null) {
+        this.cloud.setApiKey(apiKey);
+    }
+
+    /** Cursor threads started here that also show in the Cursor app (PersonalityStore). */
+    setAppThreads(threads: Record<string, CursorAppThread>) {
+        this.appThreads = threads;
+    }
+
+    /** Cursor's cloud agents API, with the user's key. */
+    cloudApi(): CursorCloud {
+        return this.cloud;
+    }
+
+    /** Is this a Cursor cloud agent (no local agent or transcript)? */
+    isCloudThread(threadId: string): boolean {
+        return this.cloud.owns(threadId);
+    }
+
+    /** The horde's scratch folder, where folderless chats are continued or started. */
+    hordeFolder(): string {
+        fs.mkdirSync(hordePath, { recursive: true });
+        return hordePath;
     }
 
     /**
@@ -117,6 +159,15 @@ export class CursorAdapter implements AgentAdapter {
             workspaces.push(this.workspaceFromPath(folderPath));
         }
         workspaces.sort((a, b) => a.name.localeCompare(b.name));
+        if ((await this.hordeThreads()).length) {
+            workspaces.unshift({
+                id: bandId,
+                path: hordePath,
+                name: 'Cursor Horde',
+                provider: 'cursor',
+                kind: 'band',
+            });
+        }
         return workspaces;
     }
 
@@ -127,7 +178,8 @@ export class CursorAdapter implements AgentAdapter {
             byPath.set(workspace.path, this.workspaceFromPath(workspace.path));
         }
         for (const folderPath of this.readChatWorkspacePaths()) {
-            if (!byPath.has(folderPath)) {
+            // The horde's scratch folder isn't a workspace to pick.
+            if (!byPath.has(folderPath) && !sameFolderPath(folderPath, hordePath)) {
                 byPath.set(folderPath, this.workspaceFromPath(folderPath));
             }
         }
@@ -149,12 +201,16 @@ export class CursorAdapter implements AgentAdapter {
     }
 
     async listThreads(workspaceId: string): Promise<ThreadRecord[]> {
+        if (workspaceId === bandId) {
+            return this.hordeThreads();
+        }
         const folderPath = this.resolveWorkspacePath(workspaceId);
         if (folderPath) {
+            // Cloud agents working on this folder's repository join its camp.
+            const cloudThreads = this.cloudThreadsForFolder(folderPath, workspaceId);
             const chatThreads = await this.readChatThreads(folderPath, workspaceId);
             if (chatThreads.length) {
-                chatThreads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-                return chatThreads;
+                return byRecency([...chatThreads, ...cloudThreads]);
             }
             const cursorWorkspace = this.workspaceIndex().get(folderPath);
             if (cursorWorkspace) {
@@ -162,10 +218,9 @@ export class CursorAdapter implements AgentAdapter {
                     cursorWorkspace.id,
                     workspaceId,
                 );
-                composerThreads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-                return composerThreads;
+                return byRecency([...composerThreads, ...cloudThreads]);
             }
-            return [];
+            return byRecency(cloudThreads);
         }
         const composerThreads = this.readComposerThreads(workspaceId, workspaceId);
         composerThreads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
@@ -176,7 +231,11 @@ export class CursorAdapter implements AgentAdapter {
         threadId: string,
         workspacePath: string,
     ): Promise<string | null> {
-        const fromTranscript = this.readTranscriptThought(workspacePath, threadId);
+        if (this.cloud.owns(threadId)) {
+            return null;
+        }
+        const fromTranscript = this.readTranscriptThought(workspacePath, threadId)
+            ?? this.readTranscriptThought(null, threadId);
         if (fromTranscript) {
             return fromTranscript;
         }
@@ -225,12 +284,12 @@ export class CursorAdapter implements AgentAdapter {
     }
 
     workspaceIdForPath(folderPath: string): string {
-        return this.pathId(folderPath);
+        return sameFolderPath(folderPath, hordePath) ? bandId : this.pathId(folderPath);
     }
 
     /** The folder a workspace id stands for, if Cursor knows it. */
     pathForWorkspace(workspaceId: string): string | null {
-        return this.resolveWorkspacePath(workspaceId);
+        return workspaceId === bandId ? hordePath : this.resolveWorkspacePath(workspaceId);
     }
 
     /**
@@ -350,6 +409,15 @@ export class CursorAdapter implements AgentAdapter {
     }
 
     async openThread(threadId: string, workspacePath: string): Promise<void> {
+        if (this.cloud.owns(threadId)) {
+            await execFileAsync('open', [this.cloud.agentUrl(threadId)]);
+            return;
+        }
+        if (sameFolderPath(workspacePath, hordePath) && !this.findThreadWorkspacePath(threadId)) {
+            // A chat from a window with no folder: there's no folder to open it in.
+            await execFileAsync('open', ['-a', 'Cursor']).catch(() => undefined);
+            return;
+        }
         await this.openWorkspaceFocusing(workspacePath, threadId, this.findShellPidForThread(threadId));
     }
 
@@ -412,12 +480,113 @@ export class CursorAdapter implements AgentAdapter {
     }
 
     async getThreadFeed(threadId: string, threadName: string): Promise<ThreadFeed> {
-        const entries = this.readTranscriptFeed(threadId);
+        const entries = this.cloud.owns(threadId)
+            ? (this.appThreads[threadId]?.started === false ? [] : await this.cloud.conversation(threadId))
+            : this.readTranscriptFeed(threadId);
         return {
             threadId,
             threadName,
             entries: entries.slice(-16),
         };
+    }
+
+    /** Everything in the horde: see `bandId`. */
+    private async hordeThreads(): Promise<ThreadRecord[]> {
+        const openRepos = new Set(
+            this.readOpenFolderPaths().map((folder) => folderRepo(folder)).filter((repo): repo is string => Boolean(repo)),
+        );
+        const cloud = this.cloudAgents()
+            .filter((agent) => !agent.repo || !openRepos.has(agent.repo))
+            .map((agent) => cloudThread(this.withLiveActivity(agent), bandId));
+        return byRecency([
+            ...this.readEmptyWindowThreads(),
+            ...await this.readChatThreads(hordePath, bandId),
+            ...cloud,
+        ]);
+    }
+
+    private cloudAgents(): CloudAgent[] {
+        return this.cloud.agents(path.join(this.userDir(), 'globalStorage', 'state.vscdb'));
+    }
+
+    private cloudThreadsForFolder(folderPath: string, workspaceId: string): ThreadRecord[] {
+        const agents = this.cloudAgents();
+        const repo = agents.some((agent) => agent.repo) ? folderRepo(folderPath) : null;
+        const threads = agents
+            .filter((agent) => repo && agent.repo === repo)
+            .map((agent) => cloudThread(this.withLiveActivity(agent), workspaceId));
+        // Started here: in the camp straight away, before Cursor's own list has them.
+        const listed = new Set(agents.map((agent) => agent.id));
+        for (const [id, thread] of Object.entries(this.appThreads)) {
+            if (listed.has(id) || !sameFolderPath(thread.folder, folderPath)) {
+                continue;
+            }
+            threads.push(cloudThread(this.withLiveActivity({
+                id,
+                name: thread.name,
+                createdAt: thread.createdAt,
+                updatedAt: thread.createdAt,
+                repo: null,
+                activity: 'idle',
+            }), workspaceId));
+        }
+        return threads;
+    }
+
+    /**
+     * Cursor's app updates its list of agents when it syncs; for the ones
+     * started here, which run on this machine, ask Cursor directly instead.
+     */
+    private withLiveActivity(agent: CloudAgent): CloudAgent {
+        const thread = this.appThreads[agent.id];
+        if (!thread?.started) {
+            return agent;
+        }
+        const live = this.cloud.activityOf(agent.id);
+        return live
+            ? { ...agent, activity: live.activity, updatedAt: Math.max(live.updatedAt ?? 0, agent.updatedAt ?? 0) || null }
+            : agent;
+    }
+
+    /** Chats from editor windows with no folder open: transcripts only, so age decides how lively. */
+    private readEmptyWindowThreads(): ThreadRecord[] {
+        const root = path.join(emptyWindowRoot, 'agent-transcripts');
+        if (!fs.existsSync(root)) {
+            return [];
+        }
+        const globalDbPath = path.join(this.userDir(), 'globalStorage', 'state.vscdb');
+        let globalDb: SqliteDb | null = null;
+        try {
+            globalDb = fs.existsSync(globalDbPath) ? openReadonlyDb(globalDbPath) : null;
+        } catch {
+            globalDb = null;
+        }
+        const threads: ThreadRecord[] = [];
+        try {
+            for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+                const transcriptPath = emptyWindowTranscript(entry.name);
+                if (!entry.isDirectory() || !fs.existsSync(transcriptPath)) {
+                    continue;
+                }
+                const lastMessageAt = fs.statSync(transcriptPath).mtimeMs;
+                const activity = classifyActivity(this.readTranscriptTail(transcriptPath), null, lastMessageAt);
+                const name = this.readComposerName(globalDb, entry.name)
+                    || firstQuery(transcriptPath)
+                    || 'Untitled thread';
+                threads.push({
+                    id: entry.name,
+                    workspaceId: bandId,
+                    name,
+                    thought: null,
+                    busy: activity === 'active' || activity === 'thinking',
+                    activity,
+                    updatedAt: lastMessageAt,
+                });
+            }
+        } finally {
+            globalDb?.close();
+        }
+        return threads;
     }
 
     private userDir(): string {
@@ -1000,13 +1169,11 @@ export class CursorAdapter implements AgentAdapter {
         return candidates[0];
     }
 
-    private readTranscriptThought(folderPath: string, threadId: string): string | null {
-        const transcriptPath = path.join(
-            this.projectRoot(folderPath),
-            'agent-transcripts',
-            threadId,
-            `${threadId}.jsonl`,
-        );
+    /** The agent's last words, from its transcript (in `folderPath`'s project, or with no folder, an editor window with no folder open). */
+    private readTranscriptThought(folderPath: string | null, threadId: string): string | null {
+        const transcriptPath = folderPath
+            ? path.join(this.projectRoot(folderPath), 'agent-transcripts', threadId, `${threadId}.jsonl`)
+            : emptyWindowTranscript(threadId);
         if (!fs.existsSync(transcriptPath)) {
             return null;
         }
@@ -1066,7 +1233,8 @@ export class CursorAdapter implements AgentAdapter {
     private transcriptPathForThread(threadId: string): string | null {
         const folderPath = this.findThreadWorkspacePath(threadId);
         if (!folderPath) {
-            return null;
+            // A chat from an editor window with no folder open.
+            return this.existingPath(emptyWindowTranscript(threadId));
         }
         const transcriptPath = path.join(
             this.projectRoot(folderPath),
@@ -1391,4 +1559,51 @@ export class CursorAdapter implements AgentAdapter {
         return 0;
     }
 
+}
+
+function byRecency(threads: ThreadRecord[]): ThreadRecord[] {
+    return threads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+}
+
+function cloudThread(agent: CloudAgent, workspaceId: string): ThreadRecord {
+    return {
+        id: agent.id,
+        workspaceId,
+        name: agent.name,
+        thought: null,
+        busy: agent.activity === 'active',
+        activity: agent.activity,
+        updatedAt: agent.updatedAt,
+    };
+}
+
+function emptyWindowTranscript(threadId: string): string {
+    return path.join(emptyWindowRoot, 'agent-transcripts', threadId, `${threadId}.jsonl`);
+}
+
+function sameFolderPath(a: string, b: string): boolean {
+    return path.resolve(a) === path.resolve(b);
+}
+
+/** A thread's first message, as a name for a chat Cursor never named. */
+function firstQuery(transcriptPath: string): string | null {
+    try {
+        const fd = fs.openSync(transcriptPath, 'r');
+        const buffer = Buffer.alloc(4096);
+        const read = fs.readSync(fd, buffer, 0, buffer.length, 0);
+        fs.closeSync(fd);
+        const firstLine = buffer.subarray(0, read).toString('utf8').split('\n')[0] ?? '';
+        const parsed = JSON.parse(firstLine) as { message?: { content?: Array<{ text?: string }> } };
+        const text = (parsed.message?.content?.[0]?.text ?? '')
+            .replace(/<timestamp>[\s\S]*?<\/timestamp>/g, '')
+            .replace(/<\/?user_query>/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!text) {
+            return null;
+        }
+        return text.length > 60 ? `${text.slice(0, 59)}…` : text;
+    } catch {
+        return null;
+    }
 }

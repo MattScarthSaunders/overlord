@@ -20,12 +20,30 @@ type StoreFile = {
     /** Old thread id → the new thread that continued it from its transcript. */
     continuations: Record<string, string>;
     /**
+     * Claude threads that also show in the Claude app (Remote Control): thread
+     * id → the name they show under there.
+     */
+    remoteThreads: Record<string, string>;
+    /**
+     * Cursor threads started here that also show in the Cursor app: cloud
+     * agents (`bc-<uuid>`) run by a worker on this machine, in their folder.
+     */
+    cursorAppThreads: Record<string, CursorAppThread>;
+    /**
      * First-run setup (the overlord's greeting). Null until finished or
      * skipped. A store from before onboarding existed counts as done.
      */
     onboarding: { completedVersion: number | null };
     /** The connection server: devices that bridge to the overlord. */
     connections: ConnectionsFile;
+};
+
+export type CursorAppThread = {
+    folder: string;
+    name: string;
+    createdAt: number;
+    /** False until the first message starts the agent (Cursor only creates it then). */
+    started: boolean;
 };
 
 export type PairedDevice = {
@@ -162,6 +180,32 @@ export class PersonalityStore {
         return this.read().continuations[threadId] ?? null;
     }
 
+    /** Show a Claude thread in the Claude app too, under this name. */
+    setRemoteName(threadId: string, name: string) {
+        const store = this.read();
+        store.remoteThreads[threadId] = name;
+        this.write(store);
+    }
+
+    /** The name a thread shows under in the Claude app, if it's shown there. */
+    remoteName(threadId: string): string | null {
+        return this.read().remoteThreads[threadId] ?? null;
+    }
+
+    setCursorAppThread(threadId: string, thread: CursorAppThread) {
+        const store = this.read();
+        store.cursorAppThreads[threadId] = thread;
+        this.write(store);
+    }
+
+    cursorAppThread(threadId: string): CursorAppThread | null {
+        return this.read().cursorAppThreads[threadId] ?? null;
+    }
+
+    cursorAppThreads(): Record<string, CursorAppThread> {
+        return this.read().cursorAppThreads;
+    }
+
     getThreadMessages(threadId: string): ChatMessage[] {
         return this.read().threadMessages[threadId] ?? [];
     }
@@ -231,6 +275,8 @@ export class PersonalityStore {
             threadMessages: parsed.threadMessages ?? {},
             mcpTokens: Array.isArray(parsed.mcpTokens) ? parsed.mcpTokens : [],
             continuations: parsed.continuations ?? {},
+            remoteThreads: parsed.remoteThreads ?? {},
+            cursorAppThreads: parsed.cursorAppThreads ?? {},
             // Written by an app from before onboarding: already set up.
             onboarding: parsed.onboarding ?? { completedVersion: 1 },
             connections: {
@@ -269,6 +315,8 @@ export class PersonalityStore {
             threadMessages: {},
             mcpTokens: [],
             continuations: {},
+            remoteThreads: {},
+            cursorAppThreads: {},
             onboarding: { completedVersion: null },
             connections: {
                 ...defaultConnectionsSettings,

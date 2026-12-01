@@ -285,7 +285,7 @@ export class CharacterStage {
 
     private syncActivity(slot: Slot) {
         const activity = slot.entity.activity ?? 'idle';
-        const needsWave = slot.entity.kind === 'workspace'
+        const needsWave = slot.entity.kind === 'workspace' || slot.entity.kind === 'band'
             ? workspaceNeedsWave(slot.entity.id)
             : slot.entity.kind === 'thread'
                 ? threadNeedsWave(slot.entity.id)
@@ -368,8 +368,8 @@ export class CharacterStage {
     }
 
     private cellWidthFor(entity: CharacterEntity): number {
-        if (entity.kind === 'workspace') {
-            // A campfire and its goblin circle are wider than a single character.
+        if (entity.kind === 'workspace' || entity.kind === 'band') {
+            // A campfire (or a band's banner) and its goblins are wider than a single character.
             return 315;
         }
         return this.layout === 'thoughts' ? 160 : 140;

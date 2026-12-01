@@ -78,6 +78,14 @@
                     <span v-else class="hint">Turn Claude on in Settings first</span>
                 </button>
             </section>
+            <label class="toggle">
+                <input v-model="showInApp" type="checkbox" :disabled="busy" @change="rememberShowInApp" />
+                Also show the thread in the Claude or Cursor app
+            </label>
+            <p v-if="showInApp" class="hint">
+                For Cursor, the folder must be a GitHub repository Cursor can reach, with your
+                Cursor API key in Settings. The agent still runs on this machine.
+            </p>
             <button type="button" class="ink-row skip" :disabled="busy" @click="emit('workspaceReady', workspace)">
                 <span>Not now</span>
                 <span class="hint">Go to the workspace without starting a thread</span>
@@ -123,6 +131,29 @@ const error = ref('');
 const query = ref('');
 const typedPath = ref('');
 const choices = ref<WorkspaceChoice[]>([]);
+
+// A thread started here also shows in its provider's own app (Claude's Remote
+// Control, or a Cursor agent run on this machine). Remembered (in this
+// browser only) for next time.
+const showInAppKey = 'overlord.showInApp';
+const showInApp = ref(readShowInApp());
+
+function readShowInApp(): boolean {
+    try {
+        // Before Cursor could, this was Claude's alone.
+        return (localStorage.getItem(showInAppKey) ?? localStorage.getItem('overlord.showInClaudeApp')) === 'true';
+    } catch {
+        return false;
+    }
+}
+
+function rememberShowInApp() {
+    try {
+        localStorage.setItem(showInAppKey, String(showInApp.value));
+    } catch {
+        // Not remembered; it still applies to this thread.
+    }
+}
 
 const title = computed(() => (workspace.value ? 'New thread' : 'Add workspace'));
 const subtitle = computed(() => (
@@ -182,7 +213,9 @@ async function startThread(provider: AgentProvider) {
         return;
     }
     await attempt(async () => {
-        emit('started', await window.overlordApp.startThread(provider, chosen.workspacePath));
+        emit('started', await window.overlordApp.startThread(provider, chosen.workspacePath, {
+            showInApp: showInApp.value,
+        }));
     });
 }
 
@@ -236,5 +269,10 @@ async function attempt(action: () => Promise<void>) {
 
 .skip {
     padding: 9px 12px;
+}
+
+.toggle {
+    display: flex;
+    margin: 3px 0;
 }
 </style>

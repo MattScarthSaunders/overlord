@@ -12,6 +12,7 @@ import type {
     Personality,
     ThreadFeed,
     ThreadPresence,
+    StartThreadOptions,
     StartThreadResult,
     ThreadSummary,
     WorkspaceCatalogEntry,
@@ -20,7 +21,10 @@ import type {
 } from './Api.js';
 import { ClaudeAdapter } from './adapters/ClaudeAdapter.js';
 import { CursorAdapter } from './adapters/CursorAdapter.js';
-import type { ThreadRecord } from './adapters/types.js';
+import { folderRepo, folderRepoUrl } from './adapters/CursorCloud.js';
+import { CloudChatProcess } from './adapters/CursorCloudChat.js';
+import { CursorWorkers } from './adapters/CursorWorkers.js';
+import { isBandWorkspace, type ThreadRecord } from './adapters/types.js';
 import { BrowserLauncher } from './BrowserLauncher.js';
 import type { WatchTarget } from './LiveWatcher.js';
 import type { TerminalLaunch } from './TerminalManager.js';
@@ -37,6 +41,8 @@ export class ControllerService {
     private readonly bootstrapToken: string | null;
     // Threads started from the app, until their agent writes them to disk.
     private readonly startedThreads = new Map<string, TerminalLaunch>();
+    // Run Cursor threads that also show in the Cursor app, on this machine.
+    private readonly cursorWorkers = new CursorWorkers();
 
     constructor(
         store = new PersonalityStore(),
@@ -192,8 +198,11 @@ export class ControllerService {
 
     terminalLaunch(threadId: string, workspacePath: string): TerminalLaunch {
         this.syncAdapters();
+        if (this.cursorAdapter.isCloudThread(threadId)) {
+            return this.cloudChatLaunch(threadId);
+        }
         if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
-            return this.claudeAdapter.terminalLaunch(threadId, workspacePath);
+            return this.claudeAdapter.terminalLaunch(threadId, workspacePath, this.store.remoteName(threadId));
         }
         // Started here but nothing on disk yet (no message sent): launch it the
         // same way again rather than guessing the provider.
@@ -206,12 +215,16 @@ export class ControllerService {
 
     /**
      * Prepare a new thread in `directory` (created if missing). Returns the
-     * thread details plus how to launch its agent.
+     * thread details plus how to launch its agent. With `showInApp`, the
+     * thread also shows in its provider's own app: a Claude one through Remote
+     * Control, then and whenever it's resumed; a Cursor one as a Cursor agent
+     * run on this machine by a worker (see cursorAppThread).
      */
     async startThread(
         provider: AgentProvider,
         directory: string,
         initialPrompt: string | null = null,
+        options: StartThreadOptions = {},
     ): Promise<StartThreadResult & { launch: TerminalLaunch }> {
         this.syncAdapters();
         const workspacePath = this.prepareDirectory(directory);
@@ -224,7 +237,15 @@ export class ControllerService {
             }
             threadId = randomUUID();
             workspaceId = this.claudeAdapter.workspaceIdForPath(workspacePath);
-            launch = this.claudeAdapter.newSessionLaunch(threadId, workspacePath);
+            const remoteName = options.showInApp ? remoteThreadName(workspacePath, initialPrompt) : null;
+            if (remoteName) {
+                this.store.setRemoteName(threadId, remoteName);
+            }
+            launch = this.claudeAdapter.newSessionLaunch(threadId, workspacePath, remoteName);
+        } else if (options.showInApp) {
+            threadId = this.cursorAppThread(workspacePath, initialPrompt);
+            workspaceId = this.cursorAdapter.workspaceIdForPath(workspacePath);
+            launch = this.cloudChatLaunch(threadId, initialPrompt);
         } else {
             threadId = await this.cursorAdapter.createChat(workspacePath);
             workspaceId = this.cursorAdapter.workspaceIdForPath(workspacePath);
@@ -237,8 +258,10 @@ export class ControllerService {
             workspaceId = known.id;
         }
         // Later restarts resume the thread; only this first launch sends the prompt.
-        this.startedThreads.set(threadId, { ...launch, args: [...launch.args] });
-        if (initialPrompt?.trim()) {
+        if (!launch.virtual) {
+            this.startedThreads.set(threadId, { ...launch, args: [...launch.args] });
+        }
+        if (initialPrompt?.trim() && !launch.virtual) {
             launch = { ...launch, args: [...launch.args, initialPrompt.trim()] };
         }
         return {
@@ -249,6 +272,92 @@ export class ControllerService {
             workspaceName: path.basename(workspacePath) || workspacePath,
             launch,
         };
+    }
+
+    /**
+     * A new Cursor thread that also shows in the Cursor app: a Cursor agent
+     * run on this machine, in `folder`, by a worker there. Cursor creates the
+     * agent with its first message, so until then it's only a promise (an id
+     * Cursor will accept, and where to run it). Cursor needs the folder to be
+     * a GitHub repository it can reach.
+     */
+    private cursorAppThread(folder: string, initialPrompt: string | null): string {
+        if (!this.store.getSettings().cursorApiKey?.trim()) {
+            throw new Error('Add your Cursor API key in Settings to show Cursor threads in the Cursor app.');
+        }
+        const repo = folderRepo(folder);
+        if (!repo?.startsWith('github.com/')) {
+            throw new Error(
+                'To show a Cursor thread in the Cursor app, its folder must be a GitHub repository'
+                + ' (with an origin remote) that Cursor\'s GitHub app can reach.',
+            );
+        }
+        const threadId = `bc-${randomUUID()}`;
+        this.store.setCursorAppThread(threadId, {
+            folder,
+            name: remoteThreadName(folder, initialPrompt),
+            createdAt: Date.now(),
+            started: false,
+        });
+        this.syncAdapters();
+        return threadId;
+    }
+
+    /**
+     * A cloud agent's thread in the terminal: its conversation, and a line to
+     * reply on (CloudChatProcess). One started here runs on this machine, so
+     * its worker is started first if it isn't running.
+     */
+    private cloudChatLaunch(threadId: string, firstMessage: string | null = null): TerminalLaunch {
+        const cloud = this.cursorAdapter.cloudApi();
+        const appThread = this.store.cursorAppThread(threadId);
+        const ensureWorker = async (folder: string) => {
+            const apiKey = this.store.getSettings().cursorApiKey?.trim();
+            if (!apiKey) {
+                throw new Error('Add your Cursor API key in Settings first.');
+            }
+            return this.cursorWorkers.ensure(folder, apiKey);
+        };
+        const start = appThread && !appThread.started
+            ? async (text: string) => {
+                const repoUrl = folderRepoUrl(appThread.folder);
+                if (!repoUrl) {
+                    throw new Error(`${appThread.folder} no longer has a git origin for Cursor to work on.`);
+                }
+                const name = remoteThreadName(appThread.folder, text);
+                await cloud.launch({
+                    agentId: threadId,
+                    name,
+                    text,
+                    machine: await ensureWorker(appThread.folder),
+                    repoUrl,
+                });
+                this.store.setCursorAppThread(threadId, { ...appThread, name, started: true });
+                this.syncAdapters();
+            }
+            : undefined;
+        return {
+            command: '',
+            args: [],
+            cwd: appThread?.folder ?? os.homedir(),
+            virtual: (cols) => new CloudChatProcess({
+                agentId: threadId,
+                title: appThread?.name ?? 'Cursor cloud agent',
+                where: appThread
+                    ? `Runs on this machine in ${tildePath(appThread.folder)}, and shows in the Cursor app.`
+                    : 'A Cursor cloud agent: replies here or in the Cursor app go to the same conversation.',
+                url: cloud.agentUrl(threadId),
+                cloud,
+                prepare: appThread?.started ? async () => { await ensureWorker(appThread.folder); } : undefined,
+                start,
+                firstMessage,
+            }, cols),
+        };
+    }
+
+    /** Stop the workers running Cursor app threads (the app is quitting). */
+    stopCursorWorkers() {
+        this.cursorWorkers.stopAll();
     }
 
     /**
@@ -303,7 +412,8 @@ export class ControllerService {
         if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
             return 'resume';
         }
-        if (this.startedThreads.has(threadId) || this.cursorAdapter.canResumeInCli(threadId)) {
+        if (this.startedThreads.has(threadId) || this.cursorAdapter.isCloudThread(threadId)
+            || this.cursorAdapter.canResumeInCli(threadId)) {
             return 'resume';
         }
         return 'continue';
@@ -324,7 +434,10 @@ export class ControllerService {
         title: string,
     ): Promise<{ threadId: string; launch: TerminalLaunch }> {
         this.syncAdapters();
-        const cwd = this.prepareDirectory(workspacePath);
+        // A folderless thread (the Cursor Horde) carries on in the horde's own folder.
+        const cwd = isBandWorkspace(this.cursorAdapter.workspaceIdForPath(workspacePath))
+            ? this.cursorAdapter.hordeFolder()
+            : this.prepareDirectory(workspacePath);
         const handoff = await this.cursorAdapter.writeHandoffTranscript(threadId, cwd, title);
         const newThreadId = await this.cursorAdapter.createChat(cwd);
         const prompt = [
@@ -347,6 +460,10 @@ export class ControllerService {
     /** Is this thread's agent already running somewhere other than our own terminals? */
     async isThreadLiveElsewhere(threadId: string, ownPids: Set<number>): Promise<boolean> {
         this.syncAdapters();
+        if (this.cursorAdapter.isCloudThread(threadId)) {
+            // Its chat lives in Cursor; any number of windows can follow it.
+            return false;
+        }
         if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
             return this.claudeAdapter.livePids(threadId).some((pid) => !ownPids.has(pid));
         }
@@ -555,6 +672,8 @@ export class ControllerService {
     private syncAdapters(): void {
         const settings = this.store.getSettings();
         this.cursorAdapter.setUserDir(settings.cursorUserDir);
+        this.cursorAdapter.setApiKey(settings.cursorApiKey);
+        this.cursorAdapter.setAppThreads(this.store.cursorAppThreads());
         this.claudeAdapter.setConfigDir(settings.claudeConfigDir);
     }
 
@@ -632,4 +751,22 @@ function byFolder<T extends { path: string }>(
         seen.set(key, kept ? merge(kept, workspace) : workspace);
     }
     return [...seen.values()];
+}
+
+/**
+ * What a thread is called in the Claude app until it names itself: its
+ * folder, and the start of its first prompt if it has one.
+ */
+function tildePath(folder: string): string {
+    const home = os.homedir();
+    return folder === home || folder.startsWith(`${home}/`) ? `~${folder.slice(home.length)}` : folder;
+}
+
+function remoteThreadName(workspacePath: string, initialPrompt: string | null): string {
+    const folder = path.basename(workspacePath) || workspacePath;
+    const prompt = initialPrompt?.trim().replace(/\s+/g, ' ') ?? '';
+    if (!prompt) {
+        return folder;
+    }
+    return `${folder}: ${prompt.length > 40 ? `${prompt.slice(0, 39)}…` : prompt}`;
 }

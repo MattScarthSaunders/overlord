@@ -1,4 +1,7 @@
-export type CharacterKind = 'workspace' | 'thread' | 'deadPile' | 'sleepHuddle';
+import type { Crest } from '../components/crest/crestArt.js';
+
+/** 'band': a provider's folderless threads, huddled under its banner instead of round a campfire. */
+export type CharacterKind = 'workspace' | 'band' | 'thread' | 'deadPile' | 'sleepHuddle';
 
 export type CharacterActivity = 'idle' | 'thinking' | 'active' | 'sleeping' | 'dead';
 
@@ -35,6 +38,8 @@ export type CharacterEntity = {
     threadCounts?: ThreadCounts;
     pileThreads?: PileThread[];
     members?: CampfireMember[];
+    /** A band's provider, whose mark is on its banner. */
+    crest?: Crest;
 };
 
 export type Pose = {

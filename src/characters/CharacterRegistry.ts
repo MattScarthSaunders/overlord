@@ -1,5 +1,6 @@
 import type { CharacterKind } from './types.js';
 import type { PresenterFactory } from './presenters/CharacterPresenter.js';
+import { createBannerPresenter } from './presenters/BannerPresenter.js';
 import { createCampfirePresenter } from './presenters/CampfirePresenter.js';
 import { createCubePeoplePresenter } from './presenters/CubePeoplePresenter.js';
 import { createGoblinScoutPresenter } from './presenters/GoblinScoutPresenter.js';
@@ -15,12 +16,14 @@ const presenters: Record<string, PresenterFactory> = {
     simpleFace: createSimpleFacePresenter,
     skeletonPile: createSkeletonPilePresenter,
     campfire: createCampfirePresenter,
+    banner: createBannerPresenter,
     sleepHuddle: createSleepHuddlePresenter,
 };
 
 const presenterByKind: Record<CharacterKind, string> = {
     // Huts (presenter 'hut') are still registered; workspaces are campfires now.
     workspace: 'campfire',
+    band: 'banner',
     thread: 'goblinScout',
     // Unused by the thread view now: its dead lie in a graveyard (GraveyardLayer).
     deadPile: 'skeletonPile',

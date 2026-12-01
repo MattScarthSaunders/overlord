@@ -18,11 +18,27 @@ export type TerminalLaunch = {
     args: string[];
     cwd: string;
     env?: Record<string, string>;
+    /**
+     * Run this in-process instead of a command (a thread with no CLI to
+     * attach to, e.g. a Cursor cloud agent's chat). `command` is then unused.
+     */
+    virtual?: (cols: number, rows: number) => TerminalProcess;
+};
+
+/** What a terminal talks to: a pty's process, or something in-process that acts like one. */
+export type TerminalProcess = {
+    /** 0 for one in-process. */
+    readonly pid: number;
+    write(data: string): void;
+    resize(cols: number, rows: number): void;
+    kill(): void;
+    onData(listener: (data: string) => void): unknown;
+    onExit(listener: (event: { exitCode: number }) => void): unknown;
 };
 
 type Session = {
     threadId: string;
-    process: IPty;
+    process: TerminalProcess | IPty;
     buffer: string;
     seq: number;
     exited: boolean;
@@ -41,7 +57,7 @@ export class TerminalManager {
     ownPids(): Set<number> {
         const pids = new Set<number>();
         for (const session of this.sessions.values()) {
-            if (!session.exited) {
+            if (!session.exited && session.process.pid > 0) {
                 pids.add(session.process.pid);
             }
         }
@@ -144,6 +160,9 @@ export class TerminalManager {
         cols: number,
         rows: number,
     ): Session {
+        if (launch.virtual) {
+            return this.track(threadId, launch.virtual(Math.max(2, Math.floor(cols)), Math.max(2, Math.floor(rows))));
+        }
         // Run through a login shell so the agent gets the user's PATH even when
         // the app was started from Finder; `exec` makes the agent own the pty.
         const shell = process.env.SHELL || '/bin/zsh';
@@ -161,6 +180,10 @@ export class TerminalManager {
                 ...launch.env,
             },
         });
+        return this.track(threadId, child);
+    }
+
+    private track(threadId: string, child: TerminalProcess | IPty): Session {
         const session: Session = {
             threadId,
             process: child,
@@ -197,6 +220,18 @@ function trimBuffer(buffer: string): string {
     return buffer.slice(cut === -1 ? buffer.length - maxBufferChars : cut + 1);
 }
 
+const claudeSessionMarkers = new Set([
+    'CLAUDECODE',
+    'CLAUDE_CODE_CHILD_SESSION',
+    'CLAUDE_CODE_CHILD_NOTES_DIR',
+    'CLAUDE_CODE_ENTRYPOINT',
+    'CLAUDE_CODE_EXECPATH',
+    'CLAUDE_CODE_MESSAGING_SOCKET',
+    'CLAUDE_CODE_MESSAGING_TOKEN',
+    'CLAUDE_CODE_SESSION_ATTENDED',
+    'CLAUDE_CODE_SESSION_ID',
+]);
+
 export function cleanEnv(): Record<string, string> {
     const env: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
@@ -205,6 +240,12 @@ export function cleanEnv(): Record<string, string> {
         }
         // Don't leak the app's own runtime settings into the agent.
         if (key.startsWith('ELECTRON_') || key.startsWith('VITE_')) {
+            continue;
+        }
+        // Nor, when the app was started from inside a Claude Code session, that
+        // session's markers: an agent that inherits them thinks it's a child
+        // session (and, for one, stops saving its transcript).
+        if (claudeSessionMarkers.has(key)) {
             continue;
         }
         env[key] = value;
