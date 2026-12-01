@@ -41,6 +41,21 @@ const huddle: Array<[number, number, boolean]> = [
 
 const poleZ = 4;
 
+// How far a goblin's body reaches either side of its feet, in scene pixels.
+const goblinReach = 12;
+
+/**
+ * How far a band's art reaches from its middle, in screen pixels (drawn 2.4×
+ * up like a campfire), with this many goblins in the huddle.
+ */
+export function bandReach(goblins: number): number {
+    let reach = bannerWidth / 2;
+    for (const [footX] of huddle.slice(0, goblins)) {
+        reach = Math.max(reach, Math.abs(footX - sceneWidth / 2) + goblinReach);
+    }
+    return reach * 2.4;
+}
+
 const spots: GoblinSpot[] = huddle.map(([footX, depth, facesLeft]) => ({
     footX,
     footY: groundY + depth,

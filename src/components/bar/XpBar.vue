@@ -37,7 +37,7 @@
                     <p class="tip-line dim">Today {{ number(status.todayXp) }} XP · all told {{ number(status.xp) }} XP</p>
                     <section v-for="provider in status.providers" :key="provider.provider" class="tip-provider">
                         <p class="tip-provider-head">
-                            <span class="tip-provider-name">{{ provider.provider === 'claude' ? 'Claude' : 'Cursor' }}</span>
+                            <span class="tip-provider-name">{{ providerLabel[provider.provider] }}</span>
                             <span>{{ number(provider.xp) }} XP<template v-if="status.xp"> · {{ share(provider) }}</template></span>
                         </p>
                         <p v-if="provider.note" class="tip-note">{{ provider.note }}</p>
@@ -61,6 +61,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { ProgressProvider, ProgressStatus } from '../../../electron/Api.js';
+import { providerLabel } from '../../../electron/adapters/types.js';
 import HangingBanner from '../scroll/HangingBanner.vue';
 import type { BannerCloth } from '../scroll/bannerCloth.js';
 

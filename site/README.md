@@ -4,7 +4,7 @@ The website: plain HTML, CSS and a little JavaScript, no build step. Open
 `index.html` through any static server to preview it:
 
 ```bash
-python3 -m http.server -d site 8000   # http://localhost:8000
+npm run dev:site   # http://localhost:8000 (python3 -m http.server -d site 8000)
 ```
 
 | Page | File |

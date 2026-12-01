@@ -9,6 +9,7 @@ import type {
     Personality,
 } from '../Api.js';
 import { generatePersonality } from './generatePersonality.js';
+import { isAgentProvider, type AgentProvider } from '../adapters/types.js';
 import { appHome } from '../Profile.js';
 
 type StoreFile = {
@@ -29,6 +30,10 @@ type StoreFile = {
      * agents (`bc-<uuid>`) run by a worker on this machine, in their folder.
      */
     cursorAppThreads: Record<string, CursorAppThread>;
+    /** Codex threads started here (see CodexStartedThread). */
+    codexThreads: Record<string, CodexStartedThread>;
+    /** Antigravity conversations started here: the folder each was started for. */
+    antigravityThreads: Record<string, AntigravityStartedThread>;
     /**
      * First-run setup (the overlord's greeting). Null until finished or
      * skipped. A store from before onboarding existed counts as done.
@@ -44,6 +49,28 @@ export type CursorAppThread = {
     createdAt: number;
     /** False until the first message starts the agent (Cursor only creates it then). */
     started: boolean;
+};
+
+/**
+ * A Codex thread started here. Codex only names a thread once its first
+ * message is sent, so the app's id for it is its own, matched to Codex's
+ * session (`sessionId`) when that turns up in the folder.
+ */
+export type CodexStartedThread = {
+    folder: string;
+    startedAt: number;
+    sessionId: string | null;
+};
+
+/**
+ * An Antigravity conversation started here, for a folder. Antigravity can't
+ * be pointed at a folder from outside, so the folder is told to the agent with
+ * the first message (`briefed` once it has been).
+ */
+export type AntigravityStartedThread = {
+    folder: string;
+    createdAt: number;
+    briefed: boolean;
 };
 
 export type PairedDevice = {
@@ -123,9 +150,11 @@ export class PersonalityStore {
         return this.read().settings;
     }
 
-    saveSettings(settings: AppSettings): AppSettings {
+    /** Saves what's given; settings a caller leaves out keep their values. */
+    saveSettings(settings: Partial<AppSettings>): AppSettings {
         const store = this.read();
-        store.settings = settings;
+        store.settings = { ...store.settings, ...settings };
+        store.settings.orbs = readOrbs(store.settings.orbs);
         this.write(store);
         return store.settings;
     }
@@ -206,6 +235,26 @@ export class PersonalityStore {
         return this.read().cursorAppThreads;
     }
 
+    setCodexThread(threadId: string, thread: CodexStartedThread) {
+        const store = this.read();
+        store.codexThreads[threadId] = thread;
+        this.write(store);
+    }
+
+    codexThreads(): Record<string, CodexStartedThread> {
+        return this.read().codexThreads;
+    }
+
+    setAntigravityThread(threadId: string, thread: AntigravityStartedThread) {
+        const store = this.read();
+        store.antigravityThreads[threadId] = thread;
+        this.write(store);
+    }
+
+    antigravityThreads(): Record<string, AntigravityStartedThread> {
+        return this.read().antigravityThreads;
+    }
+
     getThreadMessages(threadId: string): ChatMessage[] {
         return this.read().threadMessages[threadId] ?? [];
     }
@@ -270,6 +319,11 @@ export class PersonalityStore {
                 // Opt-in only: anything but an explicit true is off.
                 usageClaude: parsed.settings?.usageClaude === true,
                 usageCursor: parsed.settings?.usageCursor === true,
+                usageCodex: parsed.settings?.usageCodex === true,
+                usageAntigravity: parsed.settings?.usageAntigravity === true,
+                codexEnabled: parsed.settings?.codexEnabled !== false,
+                antigravityEnabled: parsed.settings?.antigravityEnabled !== false,
+                orbs: readOrbs(parsed.settings?.orbs),
             },
             closedThreads: parsed.closedThreads ?? [],
             threadMessages: parsed.threadMessages ?? {},
@@ -277,6 +331,8 @@ export class PersonalityStore {
             continuations: parsed.continuations ?? {},
             remoteThreads: parsed.remoteThreads ?? {},
             cursorAppThreads: parsed.cursorAppThreads ?? {},
+            codexThreads: parsed.codexThreads ?? {},
+            antigravityThreads: parsed.antigravityThreads ?? {},
             // Written by an app from before onboarding: already set up.
             onboarding: parsed.onboarding ?? { completedVersion: 1 },
             connections: {
@@ -310,6 +366,11 @@ export class PersonalityStore {
                 preferredBrowser: null,
                 usageClaude: false,
                 usageCursor: false,
+                usageCodex: false,
+                usageAntigravity: false,
+                codexEnabled: true,
+                antigravityEnabled: true,
+                orbs: { ...defaultOrbs },
             },
             closedThreads: [],
             threadMessages: {},
@@ -317,6 +378,8 @@ export class PersonalityStore {
             continuations: {},
             remoteThreads: {},
             cursorAppThreads: {},
+            codexThreads: {},
+            antigravityThreads: {},
             onboarding: { completedVersion: null },
             connections: {
                 ...defaultConnectionsSettings,
@@ -328,4 +391,24 @@ export class PersonalityStore {
         };
     }
 
+}
+
+/** Claude's orb on the left and Cursor's on the right, as before there was a choice. */
+const defaultOrbs: AppSettings['orbs'] = { left: 'claude', right: 'cursor' };
+
+function readOrbs(saved: unknown): AppSettings['orbs'] {
+    if (!saved || typeof saved !== 'object') {
+        return { ...defaultOrbs };
+    }
+    const slot = (value: unknown, fallback: AgentProvider | null): AgentProvider | null => {
+        if (value === null) {
+            return null;
+        }
+        return isAgentProvider(value) ? value : fallback;
+    };
+    const orbs = saved as Record<string, unknown>;
+    return {
+        left: slot(orbs.left, defaultOrbs.left),
+        right: slot(orbs.right, defaultOrbs.right),
+    };
 }

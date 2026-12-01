@@ -25,7 +25,7 @@ and `cursor-agent status`.
 | Show Claude Code workspaces | on | Should follow detection: on if `claude` is installed |
 | Claude config directory | blank → `~/.claude` | Advanced |
 | Preferred browser | system default | Fine as is, not onboarding material |
-| Usage orbs (Claude, Cursor) | off; macOS asks for keychain access when turned on | Worth offering, with the keychain prompt explained first |
+| Usage orbs (Claude, Cursor; Codex and Antigravity in Settings) | off; macOS asks for keychain access when turned on | Worth offering, with the keychain prompt explained first |
 | MCP access tokens | none (open on 127.0.0.1:7810) | Advanced |
 | Connected devices (the connection server) | off; speech needs an OpenAI key | Advanced; a pointer to Settings → Connections |
 | The overlord (provider, model, access) | not configured | Today's only first-run step (below) |

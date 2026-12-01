@@ -8,14 +8,31 @@ export type ThreadCounts = {
     dead: number;
 };
 
+/** Every agent the app follows, in the order they're listed. */
+export const agentProviders = ['claude', 'cursor', 'codex', 'antigravity'] as const;
+
+export type AgentProvider = typeof agentProviders[number];
+
+export function isAgentProvider(value: unknown): value is AgentProvider {
+    return typeof value === 'string' && (agentProviders as readonly string[]).includes(value);
+}
+
+/** How each provider is named to the user. */
+export const providerLabel: Record<AgentProvider, string> = {
+    claude: 'Claude',
+    cursor: 'Cursor',
+    codex: 'Codex',
+    antigravity: 'Antigravity',
+};
+
 export type WorkspaceRecord = {
     id: string;
     path: string;
     name: string;
-    provider: 'cursor' | 'claude';
+    provider: AgentProvider;
     /**
      * 'band': not a folder of the user's but a provider's threads with no
-     * folder of their own (a Claude desktop thread started without one),
+     * folder of their own (e.g. a Claude desktop thread started without one),
      * gathered under the provider's banner instead of round a campfire.
      */
     kind?: 'band';
@@ -37,7 +54,7 @@ export function bandProvider(workspaceId: string): WorkspaceRecord['provider'] |
         return null;
     }
     const provider = workspaceId.slice(0, -':band'.length);
-    return provider === 'claude' || provider === 'cursor' ? provider : null;
+    return isAgentProvider(provider) ? provider : null;
 }
 
 export type ThreadRecord = {

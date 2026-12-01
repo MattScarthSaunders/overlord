@@ -49,7 +49,7 @@
             <h1>Overlord docs</h1>
             <p>
                 Overlord is a Mac app that watches over your coding agents. It reads the
-                history that Claude Code and Cursor already keep on your machine and shows
+                history that Claude Code, Cursor, Codex and Antigravity already keep on your machine and shows
                 it as a camp: one campfire per workspace, one goblin per thread. It never
                 changes what your agents can do.
             </p>
@@ -75,11 +75,13 @@
                     <tbody>
                         <tr><td>Claude Code threads, or a Claude-powered overlord</td><td>The <code>claude</code> CLI, signed in</td></tr>
                         <tr><td>Cursor threads, or a Cursor-powered overlord</td><td>The <code>cursor-agent</code> CLI, signed in (<code>cursor-agent login</code>)</td></tr>
+                        <tr><td>Codex threads</td><td>The Codex desktop app (it brings its own <code>codex</code> CLI) or the <code>codex</code> CLI, signed in</td></tr>
+                        <tr><td>Antigravity threads</td><td>The Antigravity app, signed in</td></tr>
                         <tr><td>Opening workspaces, focusing editor threads</td><td>Cursor or VS Code</td></tr>
                     </tbody>
                 </table>
             </div>
-            <p>You need at least one of the two agents. The first-launch setup checks for all of these and helps you install whatever is missing.</p>
+            <p>You need at least one of the agents. The first-launch setup checks for Claude Code, Cursor and an editor, and helps you install whatever is missing. Codex and Antigravity are picked up as soon as they're installed, and can be hidden in <strong>Settings</strong>.</p>
 
             <!-- ============================================================ -->
             <h2 id="first-launch">First launch</h2>
@@ -127,15 +129,26 @@
             <h3>The goblins</h3>
             <p>Hover over a goblin for a moment to read its thread's latest thought. Idle goblins wander off to the fire and huddle round it, then come back when there's work.</p>
 
+            <h3>Hordes</h3>
+            <p>Threads with no folder of their own gather in a horde instead: goblins huddled round a banner with their agent's mark on it, one horde per agent, at the front of the camp. That's Claude desktop threads started without choosing a folder, Cursor chats from an editor window with no folder open and Cursor cloud agents on a repository you don't have here, Codex threads run in your home folder, and Antigravity conversations with no folder. A horde is only there while it has threads.</p>
+
             <!-- ============================================================ -->
             <h2 id="threads">Threads and the terminal</h2>
             <p>The app opens on <strong>Open threads</strong>: every live thread from every workspace, round one big fire in the forest. Drag, scroll or swipe sideways to move along the row.</p>
             <ul>
                 <li><strong>Carry on a thread:</strong> click its goblin to open it in the app's own terminal.</li>
-                <li><strong>Start a new one:</strong> press <kbd>+</kbd>, pick the workspace and the agent (Claude Code or Cursor).</li>
+                <li><strong>Start a new one:</strong> press <kbd>+</kbd>, pick the workspace and the agent (Claude Code, Cursor, Codex or Antigravity).</li>
                 <li><strong>Close a thread:</strong> closed threads leave the open view. You can reopen them later.</li>
             </ul>
             <p>For threads that live in an editor window, Overlord installs a small "focus" extension into Cursor and VS Code so it can bring the right window forward.</p>
+
+            <h3>With the desktop apps</h3>
+            <ul>
+                <li><strong>Claude:</strong> threads from the Claude desktop app's Code tab show up like any other. Tick <em>Also show a Claude or Cursor thread in its app</em> when starting one and it's listed in the Claude app too (by Remote Control), where you can carry on.</li>
+                <li><strong>Cursor:</strong> cloud agents started from the Cursor app, the web or Slack join the camp of the folder whose repository they work on. Add a Cursor API key in <strong>Settings</strong> to read and reply to them here. With the same tick, a new Cursor thread runs on your Mac as a Cursor agent and shows in the Cursor app; it needs a folder that's a GitHub repository Cursor can reach.</li>
+                <li><strong>Codex:</strong> the Codex app and the <code>codex</code> CLI share one history, so every thread is in both. Overlord carries one on with <code>codex resume</code>.</li>
+                <li><strong>Antigravity:</strong> there's no CLI, so a thread opens as a chat in the terminal, talking to the Antigravity app: everything said there is in the app too. Antigravity has to be open for this. A new thread is told which folder to work in with its first message.</li>
+            </ul>
 
             <!-- ============================================================ -->
             <h2 id="overlord">The overlord</h2>
@@ -151,7 +164,13 @@
 
             <!-- ============================================================ -->
             <h2 id="usage">Usage tracking</h2>
-            <p>Overlord can track how much of your Claude and Cursor limits you've used, and shows it in the bottom bar. Hover it for the details. It's off by default: switch it on for each agent in <strong>Settings</strong>. macOS asks for keychain access when you do, because it uses the CLIs' saved logins to ask for your usage.</p>
+            <p>Overlord can track how much of your agents' limits you've used, and shows it in the two orbs at either end of the bottom bar. Hover an orb for the details. It's off by default: switch it on for each agent in <strong>Settings</strong>.</p>
+            <ul>
+                <li><strong>Claude and Cursor:</strong> macOS asks for keychain access when you switch them on, because Overlord uses the CLIs' saved logins to ask for your usage.</li>
+                <li><strong>Codex:</strong> asked through the <code>codex</code> CLI, which uses its own login.</li>
+                <li><strong>Antigravity:</strong> each model's quota, read from the Antigravity app while it's open.</li>
+            </ul>
+            <p>Choose which agent each orb shows under <strong>Settings → Usage orbs</strong>, or <em>None</em> for a plain empty orb.</p>
 
             <!-- ============================================================ -->
             <h2 id="devices">Connected devices</h2>
@@ -195,19 +214,19 @@
 
             <!-- ============================================================ -->
             <h2 id="data">Your data</h2>
-            <p>Everything stays on your Mac. Overlord reads Claude Code's history (<code>~/.claude</code>) and Cursor's local storage, and never changes either. Its own things live here:</p>
+            <p>Everything stays on your Mac. Overlord reads Claude Code's history (<code>~/.claude</code>), Cursor's local storage, Codex's (<code>~/.codex</code>) and Antigravity's (<code>~/.gemini/antigravity</code>), and never changes them. Its own things live here:</p>
             <div class="table-wrap">
                 <table>
                     <thead><tr><th>What</th><th>Where</th></tr></thead>
                     <tbody>
-                        <tr><td>Settings, closed threads, MCP tokens</td><td><code>~/.overlord/store.json</code></td></tr>
+                        <tr><td>Settings, closed threads, threads started for the desktop apps, MCP tokens</td><td><code>~/.overlord/store.json</code></td></tr>
                         <tr><td>The overlord's setup and chat</td><td><code>~/.overlord/overlord/</code></td></tr>
                         <tr><td>XP, level and claimed rewards</td><td><code>~/.overlord/progress.json</code></td></tr>
                         <tr><td>Window position and first-run flags</td><td><code>~/Library/Application Support/overlord/</code></td></tr>
                     </tbody>
                 </table>
             </div>
-            <p>The only things that ever leave your machine are your conversations with the overlord (sent to whichever agent powers him), usage tracking's requests to Claude and Cursor (only if you switch them on), and speech sent to OpenAI (only if you add a key).</p>
+            <p>The only things that ever leave your machine are your conversations with the overlord (sent to whichever agent powers him), usage tracking's requests to Claude, Cursor and Codex (only if you switch them on), Cursor cloud agents' conversations, read from Cursor (only if you add an API key), and speech sent to OpenAI (only if you add a key). Antigravity and Codex threads you start or reply to here go to those agents, as they would from their own apps.</p>
 
             <!-- ============================================================ -->
             <h2 id="updating">Updating</h2>
@@ -234,6 +253,8 @@ npm run dist:universal    # one app for Apple silicon and Intel</code></pre>
             <h2 id="trouble">Troubleshooting</h2>
             <h3>The camp is empty</h3>
             <p>Overlord shows the history your agents have already written. If you've never used Claude Code or the Cursor agent on this Mac, start a thread with <kbd>+</kbd>. If you keep Claude's history somewhere other than <code>~/.claude</code>, set the folder in Settings.</p>
+            <h3>An Antigravity thread says to open Antigravity</h3>
+            <p>Overlord reads and sends Antigravity conversations through the running app. Open Antigravity and the chat picks up again. The camp still lists its threads while it's closed.</p>
             <h3>"Is the claude CLI installed?"</h3>
             <p>The app looks for <code>claude</code> and <code>cursor-agent</code> on your login shell's PATH. Check that <code>claude --version</code> works in a new Terminal window, then run setup again from <strong>Settings → App</strong>.</p>
             <h3>My phone loads the page but never connects</h3>

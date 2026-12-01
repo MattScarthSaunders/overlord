@@ -1,4 +1,5 @@
 import type { DevConfig } from './DevConfig.js';
+import type { AgentProvider } from './adapters/types.js';
 import type { HallOfFameResult } from './progress/HallOfFame.js';
 
 
@@ -16,7 +17,7 @@ export type WorkspaceSummary = {
     id: string;
     path: string;
     name: string;
-    provider: 'cursor' | 'claude';
+    provider: AgentProvider;
     /** A provider's folderless threads under its banner (see WorkspaceRecord). */
     kind?: 'band';
     threadCounts: ThreadCounts;
@@ -192,6 +193,19 @@ export type AppSettings = {
      */
     usageClaude: boolean;
     usageCursor: boolean;
+    /** Codex's limits, asked of the Codex CLI's own app server (its login stays with it). */
+    usageCodex: boolean;
+    /** Antigravity's quotas, asked of the Antigravity app running on this machine. */
+    usageAntigravity: boolean;
+    /** Show Codex (the ChatGPT app's) threads; read from ~/.codex. */
+    codexEnabled: boolean;
+    /** Show Antigravity's conversations; read from ~/.gemini/antigravity and the running app. */
+    antigravityEnabled: boolean;
+    /**
+     * Whose usage each orb at the ends of the bar shows. null: none, an
+     * empty orb with nothing on it.
+     */
+    orbs: { left: AgentProvider | null; right: AgentProvider | null };
 };
 
 export type McpAccessToken = {
@@ -230,7 +244,7 @@ export type TerminalExitEvent = {
     exitCode: number;
 };
 
-export type AgentProvider = 'cursor' | 'claude';
+export type { AgentProvider } from './adapters/types.js';
 
 /** One provider's share of the XP (see docs/progress.md). */
 export type ProgressProvider = {
@@ -471,7 +485,8 @@ export type OverlordAppApi = {
     openWorkspace: (workspacePath: string) => Promise<void>;
     openThread: (threadId: string, workspacePath: string) => Promise<void>;
     getSettings: () => Promise<AppSettings>;
-    saveSettings: (settings: AppSettings) => Promise<AppSettings>;
+    /** Saves the settings given; any left out keep their values. */
+    saveSettings: (settings: Partial<AppSettings>) => Promise<AppSettings>;
     listBrowsers: () => Promise<BrowserOption[]>;
     openBrowser: () => Promise<void>;
     listMcpTokens: () => Promise<McpAccessToken[]>;

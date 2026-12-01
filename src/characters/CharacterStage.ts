@@ -1,5 +1,7 @@
 import { forestGroundDropPx, forestGroundRatio } from '../forest/ForestGround.js';
 import { createPresenterForKind } from './CharacterRegistry.js';
+import { bandReach } from './presenters/BannerPresenter.js';
+import { campReach } from './presenters/CampfirePresenter.js';
 import type { CharacterPresenter } from './presenters/CharacterPresenter.js';
 import type {
     CharacterEntity,
@@ -17,6 +19,19 @@ import {
 type StageLayout = 'compact' | 'thoughts';
 
 const stageSidePad = 32;
+// Between one camp's widest part and the next's.
+const campGap = 30;
+// No camp narrower than this, however quiet (the fire and its stones are ~100px).
+const minCampWidth = 110;
+
+/** Before a camp's name and counts are drawn: about how wide they'll be. */
+function estimatedTextWidth(entity: CharacterEntity): number {
+    const counts = entity.threadCounts
+        ? Object.values(entity.threadCounts).filter((count) => count > 0).length * 58
+        : 0;
+    return Math.max(entity.label.length * 8.5, counts);
+}
+
 
 // Goblins (and the dead pile) stand about one goblin lower than the ground
 // line. Their sprite frames leave 60px of empty space under the feet, so this
@@ -60,6 +75,8 @@ export class CharacterStage {
     private mountToken = 0;
     private order: string[] = [];
     private cellWidths: number[] = [];
+    /** Each camp's name or counts, whichever is wider, as drawn (by id). */
+    private textWidths = new Map<string, number>();
     /**
      * Fan the row out from a point (e.g. the camp's fire) instead of filling
      * it from the left: returns that point's x and the clear gap to leave on
@@ -197,6 +214,8 @@ export class CharacterStage {
             toMount.push({ index, item });
         }
         await this.mountInChunks(toMount, count);
+        // Measured once laid out (the counts paint on the next frame).
+        requestAnimationFrame(() => this.fitCampText());
     }
 
     destroy() {
@@ -209,6 +228,32 @@ export class CharacterStage {
         }
         this.slots.clear();
         this.order = [];
+    }
+
+    /**
+     * Camps' names and counts as drawn: once they're on screen their real
+     * widths replace the estimates, and the row closes up (or opens out) to fit.
+     */
+    private fitCampText() {
+        let changed = false;
+        for (const [index, id] of this.order.entries()) {
+            const slot = this.slots.get(id);
+            if (!slot || (slot.entity.kind !== 'workspace' && slot.entity.kind !== 'band')) {
+                continue;
+            }
+            const label = slot.host.querySelector<HTMLElement>('.cube-label')?.offsetWidth ?? 0;
+            const counts = slot.host.querySelector<HTMLElement>('.cube-counts')?.offsetWidth ?? 0;
+            const width = Math.max(label, counts);
+            if (!width || this.textWidths.get(id) === width) {
+                continue;
+            }
+            this.textWidths.set(id, width);
+            this.cellWidths[index] = this.cellWidthFor(slot.entity);
+            changed = true;
+        }
+        if (changed) {
+            this.relayout();
+        }
     }
 
     private relayout() {
@@ -369,8 +414,13 @@ export class CharacterStage {
 
     private cellWidthFor(entity: CharacterEntity): number {
         if (entity.kind === 'workspace' || entity.kind === 'band') {
-            // A campfire (or a band's banner) and its goblins are wider than a single character.
-            return 315;
+            // As wide as the camp needs: its art with the goblins it has (a
+            // busy camp spreads out, a quiet one bunches up), or its name and
+            // counts underneath if they're wider, and a gap to the next.
+            const goblins = entity.members?.length ?? 0;
+            const art = 2 * (entity.kind === 'band' ? bandReach(goblins) : campReach(goblins));
+            const text = this.textWidths.get(entity.id) ?? estimatedTextWidth(entity);
+            return Math.ceil(Math.max(art, text, minCampWidth)) + campGap;
         }
         return this.layout === 'thoughts' ? 160 : 140;
     }

@@ -1,11 +1,11 @@
 import type {
-    AgentProvider,
     AppSettings,
     OverlordCommand,
     OverlordUiState,
     ThreadPresence,
     WorkspaceCatalogEntry,
 } from '../Api.js';
+import { agentProviders, isAgentProvider, providerLabel } from '../adapters/types.js';
 import type { ControllerService } from '../ControllerService.js';
 import type { McpToolDef } from '../mcp/AppTools.js';
 import type { TerminalManager } from '../TerminalManager.js';
@@ -102,6 +102,8 @@ export const overlordToolDefs: McpToolDef[] = [
             cursorApiKey: { type: ['string', 'null'], description: 'Cursor API key' },
             claudeEnabled: { type: 'boolean', description: 'Show Claude Code workspaces' },
             claudeConfigDir: { type: ['string', 'null'], description: 'Claude config folder; null for ~/.claude' },
+            codexEnabled: { type: 'boolean', description: 'Show Codex (ChatGPT app) threads' },
+            antigravityEnabled: { type: 'boolean', description: 'Show Antigravity conversations' },
             preferredBrowser: { type: ['string', 'null'], description: 'Browser id; null for the system default' },
         }),
     },
@@ -132,11 +134,11 @@ export const overlordToolDefs: McpToolDef[] = [
         name: 'start_thread',
         description: 'Start a new agent thread in a folder (created if missing), optionally with a first prompt.',
         inputSchema: obj({
-            provider: { type: 'string', enum: ['cursor', 'claude'], description: 'Which agent' },
+            provider: { type: 'string', enum: [...agentProviders], description: 'Which agent: claude, cursor, codex (the Codex CLI; its threads show in the ChatGPT app) or antigravity (a conversation in the Antigravity app, which must be open)' },
             directory: str('Absolute folder path or ~/path'),
             prompt: str('Optional first message for the agent'),
             show: { type: 'boolean', description: 'Also navigate to the new thread (hides the overlord)' },
-            showInApp: { type: 'boolean', description: 'Also show the thread in the agent\'s own app: the Claude desktop app (Remote Control), or the Cursor app (a Cursor agent run on this machine; needs the Cursor API key, and a folder that is a GitHub repo Cursor can reach). Only when the user asks for it.' },
+            showInApp: { type: 'boolean', description: 'Also show the thread in the agent\'s own app: the Claude desktop app (Remote Control), or the Cursor app (a Cursor agent run on this machine; needs the Cursor API key, and a folder that is a GitHub repo Cursor can reach). Codex and Antigravity threads always show in their apps. Only when the user asks for it.' },
         }, ['provider', 'directory']),
     },
     {
@@ -379,12 +381,12 @@ export class OverlordTools {
 
     private async startThread(args: Record<string, unknown>) {
         const provider = text(args, 'provider');
-        if (provider !== 'cursor' && provider !== 'claude') {
-            throw new Error('provider must be "cursor" or "claude"');
+        if (!isAgentProvider(provider)) {
+            throw new Error(`provider must be one of: ${agentProviders.join(', ')}`);
         }
         const prompt = typeof args.prompt === 'string' ? args.prompt : null;
         const { launch, ...result } = await this.deps.service.startThread(
-            provider as AgentProvider,
+            provider,
             text(args, 'directory'),
             prompt,
             { showInApp: args.showInApp === true },
@@ -402,7 +404,7 @@ export class OverlordTools {
         } else {
             this.deps.command({ type: 'refresh' });
         }
-        this.deps.note(`Started a new ${provider === 'claude' ? 'Claude' : 'Cursor'} thread in ${result.workspaceName}${prompt ? `: ${clip(prompt, 120)}` : ''}.`);
+        this.deps.note(`Started a new ${providerLabel[provider]} thread in ${result.workspaceName}${prompt ? `: ${clip(prompt, 120)}` : ''}.`);
         return result;
     }
 
@@ -474,16 +476,19 @@ export class OverlordTools {
 
 }
 
-// The usage orbs' opt-ins (usageClaude, usageCursor) are deliberately left
-// out: they let the app read keychain logins, which only the user may allow.
+// The usage orbs' opt-ins (usageClaude, usageCursor, usageCodex,
+// usageAntigravity) are deliberately left out: they let the app read logins
+// and ask providers about the user's account, which only the user may allow.
 const settingKeys = [
     'cursorUserDir',
     'cursorApiKey',
     'claudeEnabled',
     'claudeConfigDir',
+    'codexEnabled',
+    'antigravityEnabled',
     'preferredBrowser',
 ] as const;
-const booleanKeys = new Set<string>(['claudeEnabled']);
+const booleanKeys = new Set<string>(['claudeEnabled', 'codexEnabled', 'antigravityEnabled']);
 
 function masked(settings: AppSettings) {
     return { ...settings, cursorApiKey: settings.cursorApiKey ? '(set)' : null };

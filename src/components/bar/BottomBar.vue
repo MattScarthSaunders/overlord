@@ -5,11 +5,11 @@
         <canvas ref="wallEl" class="bar-wall" aria-hidden="true" />
         <UsageOrb
             class="orb-left"
-            name="Claude"
-            crest="claude"
+            :name="orbs.left ? providerLabel[orbs.left] : ''"
+            :crest="orbs.left"
             side="left"
-            :usage="usageFor('claude')"
-            :tones="claudeTones"
+            :usage="orbs.left ? usageFor(orbs.left) : null"
+            :tones="orbs.left ? providerTones[orbs.left] : providerTones.claude"
         />
         <!--
             What the hovered rune does, on a banner over the bar's top edge: it
@@ -53,11 +53,11 @@
         <XpBar @level-up="announceLevel" />
         <UsageOrb
             class="orb-right"
-            name="Cursor"
-            crest="cursor"
+            :name="orbs.right ? providerLabel[orbs.right] : ''"
+            :crest="orbs.right"
             side="right"
-            :usage="usageFor('cursor')"
-            :tones="cursorTones"
+            :usage="orbs.right ? usageFor(orbs.right) : null"
+            :tones="orbs.right ? providerTones[orbs.right] : providerTones.cursor"
         />
     </footer>
 </template>
@@ -66,7 +66,8 @@
 import { unlocksBetween } from '../../../electron/progress/Unlocks.js';
 import { appRevealed } from '../../loading/LoadingScreen.js';
 import { onBeforeUnmount, onMounted, provide, ref } from 'vue';
-import type { AgentProvider, ProviderUsage } from '../../../electron/Api.js';
+import type { AgentProvider, AppSettings, ProviderUsage } from '../../../electron/Api.js';
+import { providerLabel } from '../../../electron/adapters/types.js';
 import UsageOrb from './UsageOrb.vue';
 import XpBar from './XpBar.vue';
 import TitleBanner from '../scroll/TitleBanner.vue';
@@ -171,16 +172,32 @@ function hideHint() {
 // How often the orbs refill from the providers (ms).
 const refreshMs = 60_000;
 
-// Claude's embers: session on the left, weekly on the right.
-const claudeTones = [
-    { light: '#f08a4b', dark: '#8c2f12' },
-    { light: '#d65f3a', dark: '#6a1f0e' },
-];
-// Cursor's arcane blue.
-const cursorTones = [
-    { light: '#5fb4ff', dark: '#123c8a' },
-    { light: '#7f8cff', dark: '#22277a' },
-];
+// Each provider's liquid: its first limit on the left, its second on the right.
+const providerTones: Record<AgentProvider, Array<{ light: string; dark: string }>> = {
+    // Claude's embers: session, then weekly.
+    claude: [
+        { light: '#f08a4b', dark: '#8c2f12' },
+        { light: '#d65f3a', dark: '#6a1f0e' },
+    ],
+    // Cursor's arcane blue.
+    cursor: [
+        { light: '#5fb4ff', dark: '#123c8a' },
+        { light: '#7f8cff', dark: '#22277a' },
+    ],
+    // Codex's periwinkle cloud.
+    codex: [
+        { light: '#8f8cff', dark: '#2b2a8f' },
+        { light: '#b28cff', dark: '#4a2a8f' },
+    ],
+    // Antigravity's greens and golds.
+    antigravity: [
+        { light: '#5fd48a', dark: '#14663a' },
+        { light: '#ffd25f', dark: '#8a5a12' },
+    ],
+};
+
+// Whose usage each orb shows (Settings › Usage orbs).
+const orbs = ref<AppSettings['orbs']>({ left: 'claude', right: 'cursor' });
 
 const usage = ref<ProviderUsage[] | null>(null);
 let timer = 0;
@@ -194,6 +211,7 @@ async function load() {
         return;
     }
     try {
+        orbs.value = (await window.overlordApp.getSettings()).orbs ?? orbs.value;
         usage.value = await window.overlordApp.getUsageLimits();
     } catch {
         // Keep showing the last reading.

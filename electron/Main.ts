@@ -440,7 +440,7 @@ function registerIpc() {
         },
     );
     ipcMain.handle('getSettings', () => service.getSettings());
-    ipcMain.handle('saveSettings', (_event, settings: AppSettings) => {
+    ipcMain.handle('saveSettings', (_event, settings: Partial<AppSettings>) => {
         const saved = service.saveSettings(settings);
         syncLiveWatcher();
         progress.refresh();

@@ -19,6 +19,8 @@ work, whatever plan you're actually on.
 | Claude | Claude Code's transcripts (`~/.claude/projects/**.jsonl`, or the Claude config folder in Settings): every assistant message records its tokens and model. Read every 30 s, only what's new, while the Claude usage orb is on. Fast mode counts double. |
 | Cursor | Cursor's dashboard usage events (Cursor keeps no token counts on disk), with the Cursor CLI's login, only once the Cursor usage orb is on in Settings. Read every 2 min, looking back an hour for requests Cursor lists late. Cursor's own cost per event when it gives one, else priced by model. |
 
+Codex and Antigravity threads earn no XP: neither says what its usage cost.
+
 Counting starts when the app first runs with the XP bar; older transcripts
 don't count.
 

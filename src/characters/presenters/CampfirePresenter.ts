@@ -46,6 +46,24 @@ const spots: GoblinSpot[] = seats.map(([footX, depth, facesLeft]) => ({
     zIndex: depth < 0 ? 1 : 3,
 }));
 
+// How far a goblin's body reaches either side of its feet, and the fire
+// (with its ring of stones) either side of the middle, in scene pixels.
+const goblinReach = 12;
+const fireReach = 20;
+
+/**
+ * How far a camp's art reaches from its middle, in screen pixels (the scene
+ * is drawn 2.4× up), with this many goblins round the fire. The stage sizes
+ * each camp's place in the row by it, so a quiet camp takes little room.
+ */
+export function campReach(goblins: number): number {
+    let reach = fireReach;
+    for (const [footX] of seats.slice(0, goblins)) {
+        reach = Math.max(reach, Math.abs(footX - sceneWidth / 2) + goblinReach);
+    }
+    return reach * 2.4;
+}
+
 type FireMode = CampfireClipId;
 
 function fireModeFor(counts: ThreadCounts | undefined, activity: CharacterActivity): FireMode {

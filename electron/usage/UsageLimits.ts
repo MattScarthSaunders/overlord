@@ -1,14 +1,17 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AppSettings, ProviderUsage, UsageMeter } from '../Api.js';
+import { AntigravityClosed, AntigravityHub } from '../adapters/AntigravityHub.js';
+import { codexCommand } from '../adapters/CodexAdapter.js';
 
 /**
- * Claude's and Cursor's usage limits, for the orbs in the bottom bar.
+ * Each provider's usage limits, for the orbs in the bottom bar.
  *
- * Each is opted into by the user in Settings (usageClaude, usageCursor):
- * until then nothing is read from the keychain and nothing is asked for.
+ * Each is opted into by the user in Settings (usageClaude, usageCursor,
+ * usageCodex, usageAntigravity): until then nothing is read from the
+ * keychain and nothing is asked for.
  *
  * Claude: Claude Code's own login (macOS keychain, or its credentials file)
  * and Anthropic's usage endpoint, the same one Claude Code's /usage uses.
@@ -21,6 +24,13 @@ import type { AppSettings, ProviderUsage, UsageMeter } from '../Api.js';
  * for named models. (The token the Cursor editor saves in its settings
  * database is refused by Cursor's servers, so the CLI's is used.) Never
  * refreshed here either: an expired one says to log in with the CLI again.
+ *
+ * Codex: asked of the Codex CLI's own app server (`codex app-server`,
+ * `account/rateLimits/read`), which uses its own login: the app never sees
+ * it. The same limits the Codex app shows.
+ *
+ * Antigravity: asked of the Antigravity app while it runs (its local
+ * server), each model's quota and when it refills.
  */
 
 const requestTimeoutMs = 10_000;
@@ -58,6 +68,8 @@ type Cached = {
 const cache: Record<ProviderUsage['provider'], Cached> = {
     claude: emptyCache(),
     cursor: emptyCache(),
+    codex: emptyCache(),
+    antigravity: emptyCache(),
 };
 
 function emptyCache(): Cached {
@@ -74,7 +86,13 @@ export async function usageLimits(settings: AppSettings): Promise<ProviderUsage[
         cursorLogin = null;
         cache.cursor = emptyCache();
     }
-    const [claude, cursor] = await Promise.all([
+    if (!settings.usageCodex) {
+        cache.codex = emptyCache();
+    }
+    if (!settings.usageAntigravity) {
+        cache.antigravity = emptyCache();
+    }
+    return Promise.all([
         !settings.usageClaude
             ? Promise.resolve(unavailable('claude', offMessage, false))
             : settings.claudeEnabled
@@ -83,8 +101,13 @@ export async function usageLimits(settings: AppSettings): Promise<ProviderUsage[
         !settings.usageCursor
             ? Promise.resolve(unavailable('cursor', offMessage, false))
             : throttled('cursor', cursorUsage),
+        !settings.usageCodex
+            ? Promise.resolve(unavailable('codex', offMessage, false))
+            : throttled('codex', codexUsage),
+        !settings.usageAntigravity
+            ? Promise.resolve(unavailable('antigravity', offMessage, false))
+            : throttled('antigravity', antigravityUsage),
     ]);
-    return [claude, cursor];
 }
 
 /**
@@ -366,4 +389,138 @@ function jwtExpiry(token: string): number | null {
     } catch {
         return null;
     }
+}
+
+// ----- Codex -----
+
+type CodexWindow = { usedPercent?: number | null; windowDurationMins?: number | null; resetsAt?: number | null } | null;
+
+/** The Codex CLI's app server, asked once: its rate limits, with its own login. */
+async function codexUsage(): Promise<ProviderUsage> {
+    const result = await codexAppServer('account/rateLimits/read') as {
+        rateLimits?: { primary?: CodexWindow; secondary?: CodexWindow };
+    };
+    const limits = result.rateLimits;
+    const meters = [limits?.primary, limits?.secondary]
+        .filter((window): window is NonNullable<CodexWindow> => Boolean(window))
+        .map((window): UsageMeter => ({
+            label: windowLabel(window.windowDurationMins ?? null),
+            usedPercent: typeof window.usedPercent === 'number' ? window.usedPercent : null,
+            resetsAt: typeof window.resetsAt === 'number' ? window.resetsAt * 1000 : null,
+        }));
+    if (!meters.length) {
+        return unavailable('codex', 'Codex has no limits for this account');
+    }
+    return { provider: 'codex', meters, error: null };
+}
+
+/** A limit's window as a name: 300 minutes is the session, 10080 the week. */
+function windowLabel(minutes: number | null): string {
+    if (minutes === 300) {
+        return 'Session (5h)';
+    }
+    if (minutes === 10080) {
+        return 'Weekly';
+    }
+    if (minutes && minutes >= 28 * 24 * 60 && minutes <= 31 * 24 * 60) {
+        return 'Monthly';
+    }
+    if (minutes && minutes % (24 * 60) === 0) {
+        return `${minutes / (24 * 60)} days`;
+    }
+    return minutes ? `${Math.round(minutes / 60)}h` : 'Limit';
+}
+
+/** One JSON-RPC request to a short-lived `codex app-server` (after its handshake). */
+function codexAppServer(method: string): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+        const child = spawn(codexCommand(), ['app-server'], { stdio: ['pipe', 'pipe', 'ignore'] });
+        let buffer = '';
+        let settled = false;
+        const finish = (error: Error | null, value?: unknown) => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            clearTimeout(timer);
+            child.kill();
+            if (error) {
+                reject(error);
+            } else {
+                resolve(value);
+            }
+        };
+        const timer = setTimeout(() => finish(new Error("Codex didn't answer")), 20_000);
+        child.on('error', () => finish(new Error('Install Codex (the ChatGPT app or its CLI) to see usage')));
+        child.on('exit', () => finish(new Error('Codex stopped before answering')));
+        child.stdout.on('data', (chunk: Buffer) => {
+            buffer += chunk.toString('utf8');
+            let newline = buffer.indexOf('\n');
+            while (newline >= 0) {
+                const line = buffer.slice(0, newline).trim();
+                buffer = buffer.slice(newline + 1);
+                newline = buffer.indexOf('\n');
+                let message: { id?: number; result?: unknown; error?: { message?: string } };
+                try {
+                    message = JSON.parse(line) as typeof message;
+                } catch {
+                    continue;
+                }
+                if (message.id !== 2) {
+                    continue;
+                }
+                if (message.error) {
+                    const text = message.error.message ?? 'Codex refused';
+                    finish(new Error(/auth|login|sign/i.test(text) ? 'Log in to Codex (in the ChatGPT app) to see usage' : text));
+                } else {
+                    finish(null, message.result);
+                }
+            }
+        });
+        const send = (message: unknown) => child.stdin.write(`${JSON.stringify(message)}\n`);
+        send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'overlord', title: 'Overlord', version: '1' } } });
+        send({ method: 'initialized' });
+        send({ id: 2, method });
+    });
+}
+
+// ----- Antigravity -----
+
+const antigravityHub = new AntigravityHub();
+
+/**
+ * Antigravity's quotas, per model, from the running app. Models are grouped
+ * by family (a model's settings share one quota); the two most used show.
+ */
+async function antigravityUsage(): Promise<ProviderUsage> {
+    let models;
+    try {
+        models = await antigravityHub.quotas();
+    } catch (error) {
+        if (error instanceof AntigravityClosed) {
+            return unavailable('antigravity', 'Open Antigravity to see its quota', false);
+        }
+        throw error;
+    }
+    const families = new Map<string, UsageMeter>();
+    for (const model of models) {
+        const left = model.quotaInfo?.remainingFraction;
+        if (typeof left !== 'number' || !model.label) {
+            continue;
+        }
+        const family = model.label.replace(/\s*\(.*\)\s*$/, '').trim();
+        const used = Math.max(0, Math.min(100, (1 - left) * 100));
+        const resets = model.quotaInfo?.resetTime ? Date.parse(model.quotaInfo.resetTime) : NaN;
+        const known = families.get(family);
+        if (!known || (known.usedPercent ?? 0) < used) {
+            families.set(family, { label: family, usedPercent: used, resetsAt: Number.isFinite(resets) ? resets : null });
+        }
+    }
+    const meters = [...families.values()]
+        .sort((a, b) => (b.usedPercent ?? 0) - (a.usedPercent ?? 0))
+        .slice(0, 2);
+    if (!meters.length) {
+        return unavailable('antigravity', 'Antigravity has no quotas for this account');
+    }
+    return { provider: 'antigravity', meters, error: null };
 }

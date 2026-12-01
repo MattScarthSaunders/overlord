@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AgentProvider, AppSettings, ProgressEvent, ProgressProvider, ProgressStatus } from '../Api.js';
+import type { AppSettings, ProgressEvent, ProgressProvider, ProgressStatus } from '../Api.js';
+
+/**
+ * The providers whose tokens are counted as XP: the ones that say what was
+ * spent (Codex and Antigravity don't price their usage for us to count).
+ */
+type CountedProvider = 'claude' | 'cursor';
 import { emptyClaudeScan, scanClaudeUsage, type ClaudeScanState, type UsageRecord } from './ClaudeUsage.js';
 import { emptyCursorScan, readCursorUsage, type CursorScanState } from './CursorUsage.js';
 import { levelCost, maxLevel, progressFor } from './Levels.js';
@@ -24,7 +30,7 @@ type ProgressFile = {
     devClaimed?: string[];
     /** Claimed rewards switched off on the rewards page (still claimed; on again any time). */
     disabled?: string[];
-    providers: Record<AgentProvider, ProviderTotals>;
+    providers: Record<CountedProvider, ProviderTotals>;
     /** XP by local day (YYYY-MM-DD), the last 90 days. */
     days: Record<string, number>;
     claude: ClaudeScanState;
@@ -134,7 +140,7 @@ export class Progress {
             : progressFor(this.state.xp, this.state.firstTaskAt !== null);
         const settings = this.settings();
         const countingClaude = settings.usageClaude && settings.claudeEnabled;
-        const provider = (name: AgentProvider, counting: boolean, note: string | null): ProgressProvider => {
+        const provider = (name: CountedProvider, counting: boolean, note: string | null): ProgressProvider => {
             const totals = this.state.providers[name];
             return {
                 provider: name,
@@ -227,7 +233,7 @@ export class Progress {
         }
     }
 
-    private add(provider: AgentProvider, records: UsageRecord[]) {
+    private add(provider: CountedProvider, records: UsageRecord[]) {
         if (!records.length) {
             return;
         }

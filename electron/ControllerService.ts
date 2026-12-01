@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,12 +20,14 @@ import type {
     WorkspaceHoverSummary,
     WorkspaceSummary,
 } from './Api.js';
+import { AntigravityAdapter } from './adapters/AntigravityAdapter.js';
 import { ClaudeAdapter } from './adapters/ClaudeAdapter.js';
+import { CodexAdapter } from './adapters/CodexAdapter.js';
 import { CursorAdapter } from './adapters/CursorAdapter.js';
-import { folderRepo, folderRepoUrl } from './adapters/CursorCloud.js';
+import { CursorCloud, folderRepo, folderRepoUrl } from './adapters/CursorCloud.js';
 import { CloudChatProcess } from './adapters/CursorCloudChat.js';
 import { CursorWorkers } from './adapters/CursorWorkers.js';
-import { isBandWorkspace, type ThreadRecord } from './adapters/types.js';
+import { bandProvider, isBandWorkspace, type ThreadRecord } from './adapters/types.js';
 import { BrowserLauncher } from './BrowserLauncher.js';
 import type { WatchTarget } from './LiveWatcher.js';
 import type { TerminalLaunch } from './TerminalManager.js';
@@ -37,6 +40,8 @@ export class ControllerService {
     private readonly store: PersonalityStore;
     private readonly cursorAdapter: CursorAdapter;
     private readonly claudeAdapter: ClaudeAdapter;
+    private readonly codexAdapter: CodexAdapter;
+    private readonly antigravityAdapter: AntigravityAdapter;
     private readonly browserLauncher: BrowserLauncher;
     private readonly bootstrapToken: string | null;
     // Threads started from the app, until their agent writes them to disk.
@@ -52,6 +57,8 @@ export class ControllerService {
         const settings = store.getSettings();
         this.cursorAdapter = new CursorAdapter(settings.cursorUserDir);
         this.claudeAdapter = new ClaudeAdapter(settings.claudeConfigDir);
+        this.codexAdapter = new CodexAdapter((threadId, thread) => store.setCodexThread(threadId, thread));
+        this.antigravityAdapter = new AntigravityAdapter((threadId, thread) => store.setAntigravityThread(threadId, thread));
         this.browserLauncher = new BrowserLauncher();
         this.bootstrapToken = bootstrapToken;
     }
@@ -79,6 +86,8 @@ export class ControllerService {
         const workspaces = byFolder([
             ...await this.cursorAdapter.listWorkspaces(),
             ...await this.claudeWorkspaces(),
+            ...(this.codexEnabled() ? await this.codexAdapter.listWorkspaces() : []),
+            ...(this.antigravityEnabled() ? await this.antigravityAdapter.listWorkspaces() : []),
         ].filter((workspace) => !this.isPrivateFolder(workspace.path)));
         const enriched: WorkspaceSummary[] = [];
         for (const workspace of workspaces) {
@@ -110,6 +119,8 @@ export class ControllerService {
         return [
             ...this.cursorAdapter.watchTargets(),
             ...(this.claudeEnabled() ? this.claudeAdapter.watchTargets() : []),
+            ...(this.codexEnabled() ? this.codexAdapter.watchTargets() : []),
+            ...(this.antigravityEnabled() ? this.antigravityAdapter.watchTargets() : []),
         ];
     }
 
@@ -118,6 +129,8 @@ export class ControllerService {
         const catalog = byFolder([
             ...await this.cursorAdapter.listCatalogWorkspaces(),
             ...await this.claudeCatalog(),
+            ...(this.codexEnabled() ? await this.codexAdapter.listCatalogWorkspaces() : []),
+            ...(this.antigravityEnabled() ? await this.antigravityAdapter.listCatalogWorkspaces() : []),
         ].filter((workspace) => !this.isPrivateFolder(workspace.path)), (kept, other) => ({
             ...kept,
             threadCount: kept.threadCount + other.threadCount,
@@ -147,6 +160,12 @@ export class ControllerService {
         this.syncAdapters();
         if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
             return this.claudeAdapter.getThreadThought(threadId, workspacePath);
+        }
+        if (this.ownsCodexThread(threadId)) {
+            return this.codexAdapter.getThreadThought(threadId);
+        }
+        if (this.ownsAntigravityThread(threadId)) {
+            return this.antigravityAdapter.getThreadThought(threadId);
         }
         return this.cursorAdapter.getThreadThought(threadId, workspacePath);
     }
@@ -193,6 +212,12 @@ export class ControllerService {
         if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
             return this.claudeAdapter.getThreadFeed(threadId, threadName);
         }
+        if (this.ownsCodexThread(threadId)) {
+            return this.codexAdapter.getThreadFeed(threadId, threadName);
+        }
+        if (this.ownsAntigravityThread(threadId)) {
+            return this.antigravityAdapter.getThreadFeed(threadId, threadName);
+        }
         return this.cursorAdapter.getThreadFeed(threadId, threadName);
     }
 
@@ -203,6 +228,13 @@ export class ControllerService {
         }
         if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
             return this.claudeAdapter.terminalLaunch(threadId, workspacePath, this.store.remoteName(threadId));
+        }
+        if (this.ownsAntigravityThread(threadId)) {
+            return this.antigravityAdapter.terminalLaunch(threadId, workspacePath);
+        }
+        const codex = this.ownsCodexThread(threadId) ? this.codexAdapter.terminalLaunch(threadId, workspacePath) : null;
+        if (codex) {
+            return codex;
         }
         // Started here but nothing on disk yet (no message sent): launch it the
         // same way again rather than guessing the provider.
@@ -218,7 +250,10 @@ export class ControllerService {
      * thread details plus how to launch its agent. With `showInApp`, the
      * thread also shows in its provider's own app: a Claude one through Remote
      * Control, then and whenever it's resumed; a Cursor one as a Cursor agent
-     * run on this machine by a worker (see cursorAppThread).
+     * run on this machine by a worker (see cursorAppThread). Codex and
+     * Antigravity threads always show in their apps: Codex's app lists the
+     * CLI's threads, and an Antigravity thread is one of the app's
+     * conversations.
      */
     async startThread(
         provider: AgentProvider,
@@ -242,6 +277,24 @@ export class ControllerService {
                 this.store.setRemoteName(threadId, remoteName);
             }
             launch = this.claudeAdapter.newSessionLaunch(threadId, workspacePath, remoteName);
+        } else if (provider === 'codex') {
+            if (!this.codexEnabled()) {
+                throw new Error('Codex is turned off in Settings.');
+            }
+            threadId = randomUUID();
+            this.store.setCodexThread(threadId, { folder: workspacePath, startedAt: Date.now(), sessionId: null });
+            this.syncAdapters();
+            workspaceId = this.codexAdapter.workspaceIdForPath(workspacePath);
+            launch = this.codexAdapter.newThreadLaunch(workspacePath);
+        } else if (provider === 'antigravity') {
+            if (!this.antigravityEnabled()) {
+                throw new Error('Antigravity is turned off in Settings.');
+            }
+            threadId = await this.antigravityAdapter.createThread(remoteThreadName(workspacePath, initialPrompt));
+            this.store.setAntigravityThread(threadId, { folder: workspacePath, createdAt: Date.now(), briefed: false });
+            this.syncAdapters();
+            workspaceId = this.antigravityAdapter.workspaceIdForPath(workspacePath);
+            launch = this.antigravityAdapter.terminalLaunch(threadId, workspacePath, initialPrompt);
         } else if (options.showInApp) {
             threadId = this.cursorAppThread(workspacePath, initialPrompt);
             workspaceId = this.cursorAdapter.workspaceIdForPath(workspacePath);
@@ -341,15 +394,22 @@ export class ControllerService {
             args: [],
             cwd: appThread?.folder ?? os.homedir(),
             virtual: (cols) => new CloudChatProcess({
-                agentId: threadId,
                 title: appThread?.name ?? 'Cursor cloud agent',
                 where: appThread
                     ? `Runs on this machine in ${tildePath(appThread.folder)}, and shows in the Cursor app.`
                     : 'A Cursor cloud agent: replies here or in the Cursor app go to the same conversation.',
                 url: cloud.agentUrl(threadId),
-                cloud,
+                backend: {
+                    status: async (fresh) => {
+                        const status = await cloud.status(threadId, fresh ? 0 : 2_000);
+                        return status ? { name: status.name, working: CursorCloud.isWorking(status) } : null;
+                    },
+                    conversation: (fresh) => cloud.conversation(threadId, fresh ? 0 : 2_000),
+                    send: (text) => cloud.send(threadId, text),
+                },
                 prepare: appThread?.started ? async () => { await ensureWorker(appThread.folder); } : undefined,
                 start,
+                startHint: 'Type the first message to start the agent. It shows in the Cursor app too.',
                 firstMessage,
             }, cols),
         };
@@ -409,7 +469,8 @@ export class ControllerService {
      */
     resumePlan(threadId: string): 'resume' | 'continue' {
         this.syncAdapters();
-        if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
+        if ((this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId))
+            || this.ownsCodexThread(threadId) || this.ownsAntigravityThread(threadId)) {
             return 'resume';
         }
         if (this.startedThreads.has(threadId) || this.cursorAdapter.isCloudThread(threadId)
@@ -466,6 +527,13 @@ export class ControllerService {
         }
         if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
             return this.claudeAdapter.livePids(threadId).some((pid) => !ownPids.has(pid));
+        }
+        if (this.ownsAntigravityThread(threadId)) {
+            // A chat through the Antigravity app; any number can follow it.
+            return false;
+        }
+        if (this.ownsCodexThread(threadId)) {
+            return this.codexAdapter.livePids(threadId).some((pid) => !ownPids.has(pid));
         }
         return (await this.cursorAdapter.liveAgentPid(threadId, ownPids)) !== null;
     }
@@ -592,6 +660,14 @@ export class ControllerService {
             );
             return;
         }
+        if (this.ownsCodexThread(threadId)) {
+            await openApp('com.openai.codex');
+            return;
+        }
+        if (this.ownsAntigravityThread(threadId)) {
+            await openApp('com.google.antigravity');
+            return;
+        }
         await this.cursorAdapter.openThread(threadId, workspacePath);
     }
 
@@ -613,7 +689,7 @@ export class ControllerService {
         this.store.setOnboardingVersion(version);
     }
 
-    saveSettings(settings: AppSettings): AppSettings {
+    saveSettings(settings: Partial<AppSettings>): AppSettings {
         const saved = this.store.saveSettings(settings);
         this.cursorAdapter.setUserDir(saved.cursorUserDir);
         this.claudeAdapter.setConfigDir(saved.claudeConfigDir);
@@ -675,10 +751,28 @@ export class ControllerService {
         this.cursorAdapter.setApiKey(settings.cursorApiKey);
         this.cursorAdapter.setAppThreads(this.store.cursorAppThreads());
         this.claudeAdapter.setConfigDir(settings.claudeConfigDir);
+        this.codexAdapter.setStarted(this.store.codexThreads());
+        this.antigravityAdapter.setStarted(this.store.antigravityThreads());
     }
 
     private claudeEnabled(): boolean {
         return this.store.getSettings().claudeEnabled;
+    }
+
+    private codexEnabled(): boolean {
+        return this.store.getSettings().codexEnabled;
+    }
+
+    private antigravityEnabled(): boolean {
+        return this.store.getSettings().antigravityEnabled;
+    }
+
+    private ownsCodexThread(threadId: string): boolean {
+        return this.codexEnabled() && this.codexAdapter.ownsThread(threadId);
+    }
+
+    private ownsAntigravityThread(threadId: string): boolean {
+        return this.antigravityEnabled() && this.antigravityAdapter.ownsThread(threadId);
     }
 
     private async claudeWorkspaces() {
@@ -696,36 +790,65 @@ export class ControllerService {
     }
 
     /**
-     * Every thread in a workspace's folder, from both Cursor and Claude, under
-     * the id the workspace was asked for.
+     * Every thread in a workspace's folder, from every provider, under the id
+     * the workspace was asked for. A band's are only its own provider's.
      */
     private async listAdapterThreads(workspaceId: string): Promise<ThreadRecord[]> {
-        const claudeId = this.claudeAdapter.ownsWorkspace(workspaceId);
-        const folder = claudeId
-            ? this.claudeAdapter.pathForWorkspace(workspaceId)
-            : this.cursorAdapter.pathForWorkspace(workspaceId);
-        const cursorThreads = claudeId
-            ? (folder ? await this.cursorAdapter.listThreads(this.cursorAdapter.workspaceIdForPath(folder)) : [])
-            : await this.cursorAdapter.listThreads(workspaceId);
-        let claudeThreads: ThreadRecord[] = [];
-        if (this.claudeEnabled()) {
-            if (claudeId) {
-                claudeThreads = await this.claudeAdapter.listThreads(workspaceId);
-            } else if (folder) {
-                claudeThreads = await this.claudeAdapter.listThreads(this.claudeAdapter.workspaceIdForPath(folder));
-            }
+        const band = bandProvider(workspaceId);
+        if (band === 'codex') {
+            return this.codexEnabled() ? this.codexAdapter.listThreads(workspaceId) : [];
         }
-        if (!claudeThreads.length) {
-            return cursorThreads;
+        if (band === 'antigravity') {
+            return this.antigravityEnabled() ? this.antigravityAdapter.listThreads(workspaceId) : [];
         }
-        if (!cursorThreads.length) {
-            return claudeThreads;
+        const owner = this.claudeAdapter.ownsWorkspace(workspaceId)
+            ? 'claude'
+            : this.codexAdapter.ownsWorkspace(workspaceId)
+                ? 'codex'
+                : this.antigravityAdapter.ownsWorkspace(workspaceId) ? 'antigravity' : 'cursor';
+        const folder = {
+            claude: () => this.claudeAdapter.pathForWorkspace(workspaceId),
+            codex: () => this.codexAdapter.pathForWorkspace(workspaceId),
+            antigravity: () => this.antigravityAdapter.pathForWorkspace(workspaceId),
+            cursor: () => this.cursorAdapter.pathForWorkspace(workspaceId),
+        }[owner]();
+        // The workspace's own provider by its id; the others by its folder
+        // (a band's folder is its own, so they find nothing there).
+        const idFor = (provider: typeof owner, forPath: (folder: string) => string) => (
+            owner === provider ? workspaceId : folder ? forPath(folder) : null
+        );
+        const cursorId = idFor('cursor', (dir) => this.cursorAdapter.workspaceIdForPath(dir));
+        const claudeId = this.claudeEnabled() ? idFor('claude', (dir) => this.claudeAdapter.workspaceIdForPath(dir)) : null;
+        const inBand = isBandWorkspace(workspaceId);
+        const codexId = this.codexEnabled() && !inBand ? idFor('codex', (dir) => this.codexAdapter.workspaceIdForPath(dir)) : null;
+        const antigravityId = this.antigravityEnabled() && !inBand
+            ? idFor('antigravity', (dir) => this.antigravityAdapter.workspaceIdForPath(dir))
+            : null;
+        const lists = await Promise.all([
+            cursorId ? this.cursorAdapter.listThreads(cursorId) : [],
+            claudeId ? this.claudeAdapter.listThreads(claudeId) : [],
+            codexId && !isBandWorkspace(codexId) ? this.codexAdapter.listThreads(codexId) : [],
+            antigravityId && !isBandWorkspace(antigravityId) ? this.antigravityAdapter.listThreads(antigravityId) : [],
+        ]);
+        const nonEmpty = lists.filter((list) => list.length);
+        if (nonEmpty.length <= 1) {
+            return nonEmpty[0] ?? [];
         }
-        return [...cursorThreads, ...claudeThreads]
+        return nonEmpty.flat()
             .map((thread) => ({ ...thread, workspaceId }))
             .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     }
 
+}
+
+/** Bring an app to the front (macOS), by its bundle id. */
+async function openApp(bundleId: string): Promise<void> {
+    if (process.platform !== 'darwin') {
+        return;
+    }
+    await new Promise<void>((resolve) => {
+        execFile('open', ['-b', bundleId], () => resolve());
+    });
 }
 
 function folderKey(folder: string): string {

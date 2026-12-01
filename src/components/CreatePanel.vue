@@ -77,14 +77,35 @@
                     <span v-if="claudeEnabled" class="hint">Starts <code>claude</code></span>
                     <span v-else class="hint">Turn Claude on in Settings first</span>
                 </button>
+                <button
+                    type="button"
+                    class="ink-row provider"
+                    :disabled="busy || !codexEnabled"
+                    @click="startThread('codex')"
+                >
+                    <strong>Codex</strong>
+                    <span v-if="codexEnabled" class="hint">Starts <code>codex</code>; shows in the ChatGPT app</span>
+                    <span v-else class="hint">Turn Codex on in Settings first</span>
+                </button>
+                <button
+                    type="button"
+                    class="ink-row provider"
+                    :disabled="busy || !antigravityEnabled"
+                    @click="startThread('antigravity')"
+                >
+                    <strong>Antigravity</strong>
+                    <span v-if="antigravityEnabled" class="hint">A conversation in the Antigravity app (keep it open)</span>
+                    <span v-else class="hint">Turn Antigravity on in Settings first</span>
+                </button>
             </section>
             <label class="toggle">
                 <input v-model="showInApp" type="checkbox" :disabled="busy" @change="rememberShowInApp" />
-                Also show the thread in the Claude or Cursor app
+                Also show a Claude or Cursor thread in its app
             </label>
             <p v-if="showInApp" class="hint">
                 For Cursor, the folder must be a GitHub repository Cursor can reach, with your
                 Cursor API key in Settings. The agent still runs on this machine.
+                Codex and Antigravity threads always show in their apps.
             </p>
             <button type="button" class="ink-row skip" :disabled="busy" @click="emit('workspaceReady', workspace)">
                 <span>Not now</span>
@@ -125,6 +146,8 @@ type WorkspaceChoice = {
 
 const workspace = ref<AddedWorkspace | null>(null);
 const claudeEnabled = ref(false);
+const codexEnabled = ref(false);
+const antigravityEnabled = ref(false);
 const loading = ref(true);
 const busy = ref(false);
 const error = ref('');
@@ -177,6 +200,8 @@ onMounted(async () => {
         window.overlordApp.listCatalogWorkspaces(),
     ]);
     claudeEnabled.value = settings.claudeEnabled;
+    codexEnabled.value = settings.codexEnabled !== false;
+    antigravityEnabled.value = settings.antigravityEnabled !== false;
     choices.value = catalog
         .map((entry) => ({
             path: entry.path,

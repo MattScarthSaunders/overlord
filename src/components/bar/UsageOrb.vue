@@ -1,12 +1,12 @@
 <template>
     <div
         class="usage-orb"
-        :class="[`is-${side}`, { 'is-unknown': !known, 'is-cracked': cracked }]"
-        tabindex="0"
+        :class="[`is-${side}`, { 'is-unknown': !known, 'is-cracked': cracked, 'is-empty': empty }]"
+        :tabindex="empty ? -1 : 0"
         :aria-label="summary"
-        @pointerenter="tipShown = true"
+        @pointerenter="tipShown = !empty"
         @pointerleave="tipShown = false"
-        @focus="tipShown = true"
+        @focus="tipShown = !empty"
         @blur="tipShown = false"
     >
         <svg
@@ -165,22 +165,22 @@
                     {{ part.level === null ? '?' : Math.round(part.level) }}<small>%</small>
                 </span>
             </template>
-            <span v-else-if="!cracked" class="unknown-mark">?</span>
+            <span v-else-if="!cracked && !empty" class="unknown-mark">?</span>
         </div>
 
         <!-- Whose orb: a little shield bearing their mark, leaning on the inner edge. -->
-        <canvas ref="shieldEl" class="orb-shield" aria-hidden="true" />
+        <canvas v-show="!empty" ref="shieldEl" class="orb-shield" aria-hidden="true" />
 
         <!--
             The details, on a banner thrust in from the edge of the screen above
             the orb while it's hovered: in its provider's cloth.
         -->
         <Transition :name="`orb-tip-${side}`">
-            <div v-if="tipShown" class="orb-tip" role="tooltip">
+            <div v-if="tipShown && !empty" class="orb-tip" role="tooltip">
                 <HangingBanner
                     :width="252"
                     :pole="side"
-                    :cloth="crest === 'claude' ? claudeCloth : cursorCloth"
+                    :cloth="providerCloth[crest!]"
                 >
                     <strong class="tip-name">{{ name }}</strong>
                     <template v-if="known">
@@ -198,9 +198,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import HangingBanner from '../scroll/HangingBanner.vue';
-import { claudeCloth, cursorCloth } from '../scroll/bannerCloth.js';
+import { providerCloth } from '../scroll/bannerCloth.js';
 import { crestField, crestMark, crestOutline, crestTrim, drawPixelArt, type Crest } from '../crest/crestArt.js';
 import type { ProviderUsage } from '../../../electron/Api.js';
 
@@ -211,8 +211,8 @@ const props = defineProps<{
     side: 'left' | 'right';
     /** Liquid colours, one per limit (light top, dark bottom). */
     tones: Array<{ light: string; dark: string }>;
-    /** The mark on its shield. */
-    crest: Crest;
+    /** The mark on its shield; null for none: an empty orb, nothing on it at all. */
+    crest: Crest | null;
 }>();
 
 const size = 124;
@@ -223,9 +223,11 @@ const uid = `orb-${Math.random().toString(36).slice(2, 8)}`;
 // How big the orb's pixels are (odd, in the orb's units).
 const pixelSize = 3;
 
-const known = computed(() => Boolean(props.usage && props.usage.meters.length && !props.usage.error));
+/** Showing nobody's usage: just the glass and its rim. */
+const empty = computed(() => props.crest === null);
+const known = computed(() => !empty.value && Boolean(props.usage && props.usage.meters.length && !props.usage.error));
 /** Asked for usage and couldn't get it: cracked and empty. */
-const cracked = computed(() => Boolean(props.usage?.failed));
+const cracked = computed(() => !empty.value && Boolean(props.usage?.failed));
 
 // The cracks: jagged lines out from a knock on the glass, and a couple of
 // rings round it.
@@ -288,7 +290,7 @@ function shieldArt(crest: Crest): string {
 
 function drawShield() {
     const canvas = shieldEl.value;
-    if (!canvas) {
+    if (!canvas || !props.crest) {
         return;
     }
     canvas.width = shieldPixels.width;
@@ -304,6 +306,8 @@ function drawShield() {
 }
 
 onMounted(drawShield);
+// Settings chose someone else for this orb.
+watch(() => props.crest, drawShield);
 
 /** Each limit's half (or the whole orb), and how full it is (what's left). */
 const parts = computed(() => {
@@ -353,6 +357,9 @@ const rivets = [45, 135, 225, 315].map((deg) => {
 });
 
 const summary = computed(() => {
+    if (empty.value) {
+        return 'An empty orb';
+    }
     if (!known.value) {
         return `${props.name} usage: ${props.usage?.error ?? 'checking'}`;
     }

@@ -51,6 +51,14 @@
                     :disabled="!claudeEnabled"
                 />
             </label>
+            <label class="toggle">
+                <input v-model="codexEnabled" type="checkbox" />
+                Show Codex threads (the ChatGPT app)
+            </label>
+            <label class="toggle">
+                <input v-model="antigravityEnabled" type="checkbox" />
+                Show Antigravity conversations
+            </label>
             <label>
                 Preferred browser
                 <select v-model="preferredBrowser">
@@ -65,7 +73,9 @@
             </label>
             <p class="hint">
                 Default Cursor user dir is ~/Library/Application Support/Cursor/User.
-                Claude sessions are read from ~/.claude/projects (or CLAUDE_CONFIG_DIR).
+                Claude sessions are read from ~/.claude/projects (or CLAUDE_CONFIG_DIR),
+                Codex threads from ~/.codex, and Antigravity's from ~/.gemini/antigravity
+                (opening one needs the Antigravity app running).
                 Save with the gold rune beside the scroll.
             </p>
 
@@ -79,14 +89,36 @@
 
             <h3>Usage orbs</h3>
             <p class="hint">
-                The orbs in the bottom bar can show how much of your Claude and Cursor
-                limits you've used. Each needs that tool's login, which is kept in your
-                macOS keychain, so each is off until you turn it on here. When you do,
-                macOS will ask you to allow it.
+                The orbs at either end of the bottom bar can show how much of a
+                provider's limits you've used. Choose whose each one shows, or none
+                for an empty orb.
+            </p>
+            <div class="row orb-slots">
+                <label class="grow">
+                    Left orb
+                    <select v-model="orbLeft" @change="saveOrbs">
+                        <option v-for="option in orbOptions" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </option>
+                    </select>
+                </label>
+                <label class="grow">
+                    Right orb
+                    <select v-model="orbRight" @change="saveOrbs">
+                        <option v-for="option in orbOptions" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </option>
+                    </select>
+                </label>
+            </div>
+            <p class="hint">
+                Reading usage needs each tool's login, so each is off until you turn it
+                on here. Claude's and Cursor's are kept in your macOS keychain: when you
+                turn one on, macOS will ask you to allow it.
             </p>
             <label class="toggle">
                 <input v-model="usageClaude" type="checkbox" @change="saveUsage" />
-                Show Claude usage
+                Read Claude usage
             </label>
             <p class="hint usage-detail">
                 Reads Claude Code's login from the keychain and sends it only to
@@ -96,12 +128,30 @@
             </p>
             <label class="toggle">
                 <input v-model="usageCursor" type="checkbox" @change="saveUsage" />
-                Show Cursor usage
+                Read Cursor usage
             </label>
             <p class="hint usage-detail">
                 Reads the Cursor CLI's login from the keychain and sends it only to
                 Cursor (api2.cursor.sh). Needs <code>cursor-agent login</code>.
                 <span v-if="usageStatus.cursor" class="usage-status">{{ usageStatus.cursor }}</span>
+            </p>
+            <label class="toggle">
+                <input v-model="usageCodex" type="checkbox" @change="saveUsage" />
+                Read Codex usage
+            </label>
+            <p class="hint usage-detail">
+                Asks the Codex CLI (the one in the ChatGPT app) for your limits; it uses
+                its own login, which the app never sees. Needs Codex logged in.
+                <span v-if="usageStatus.codex" class="usage-status">{{ usageStatus.codex }}</span>
+            </p>
+            <label class="toggle">
+                <input v-model="usageAntigravity" type="checkbox" @change="saveUsage" />
+                Read Antigravity usage
+            </label>
+            <p class="hint usage-detail">
+                Asks the Antigravity app, on this machine, for each model's quota. Only
+                while Antigravity is open.
+                <span v-if="usageStatus.antigravity" class="usage-status">{{ usageStatus.antigravity }}</span>
             </p>
 
             <h3>MCP access tokens</h3>
@@ -152,7 +202,8 @@ import ScrollPanel from './scroll/ScrollPanel.vue';
 import OverlordSetupForm from './overlord/OverlordSetupForm.vue';
 import ConnectionsTab from './ConnectionsTab.vue';
 import { onMounted, reactive, ref } from 'vue';
-import type { BrowserOption, McpAccessToken } from '../../electron/Api';
+import type { AgentProvider, BrowserOption, McpAccessToken } from '../../electron/Api';
+import { agentProviders, providerLabel } from '../../electron/adapters/types';
 
 const emit = defineEmits<{
     close: [];
@@ -166,10 +217,21 @@ const cursorApiKey = ref('');
 const claudeEnabled = ref(true);
 const claudeConfigDir = ref('');
 const preferredBrowser = ref('');
+const codexEnabled = ref(true);
+const antigravityEnabled = ref(true);
 const usageClaude = ref(false);
 const usageCursor = ref(false);
-// What each orb reads now, shown under its toggle.
-const usageStatus = reactive<{ claude: string; cursor: string }>({ claude: '', cursor: '' });
+const usageCodex = ref(false);
+const usageAntigravity = ref(false);
+// What each provider's usage reads now, shown under its toggle.
+const usageStatus = reactive<Record<AgentProvider, string>>({ claude: '', cursor: '', codex: '', antigravity: '' });
+// Whose usage each orb shows ('' for none: an empty orb).
+const orbLeft = ref<AgentProvider | ''>('claude');
+const orbRight = ref<AgentProvider | ''>('cursor');
+const orbOptions = [
+    ...agentProviders.map((provider) => ({ value: provider, label: providerLabel[provider] })),
+    { value: '', label: 'None (an empty orb)' },
+];
 const openAtLogin = ref(false);
 const browsers = ref<BrowserOption[]>([]);
 const tokenLabel = ref('');
@@ -183,8 +245,14 @@ onMounted(async () => {
     claudeEnabled.value = settings.claudeEnabled !== false;
     claudeConfigDir.value = settings.claudeConfigDir ?? '';
     preferredBrowser.value = settings.preferredBrowser ?? '';
+    codexEnabled.value = settings.codexEnabled !== false;
+    antigravityEnabled.value = settings.antigravityEnabled !== false;
     usageClaude.value = settings.usageClaude === true;
     usageCursor.value = settings.usageCursor === true;
+    usageCodex.value = settings.usageCodex === true;
+    usageAntigravity.value = settings.usageAntigravity === true;
+    orbLeft.value = settings.orbs?.left ?? '';
+    orbRight.value = settings.orbs?.right ?? '';
     openAtLogin.value = await window.overlordApp.getOpenAtLogin();
     browsers.value = await window.overlordApp.listBrowsers();
     mcpTokens.value = await window.overlordApp.listMcpTokens();
@@ -196,35 +264,48 @@ async function save() {
         cursorApiKey: cursorApiKey.value.trim() || null,
         claudeEnabled: claudeEnabled.value,
         claudeConfigDir: claudeConfigDir.value.trim() || null,
+        codexEnabled: codexEnabled.value,
+        antigravityEnabled: antigravityEnabled.value,
         preferredBrowser: preferredBrowser.value.trim() || null,
-        usageClaude: usageClaude.value,
-        usageCursor: usageCursor.value,
     });
     emit('saved');
     emit('close');
 }
 
+/** The orbs' choice takes effect at once: the bar shows it straight away. */
+async function saveOrbs() {
+    await window.overlordApp.saveSettings({
+        orbs: { left: orbLeft.value || null, right: orbRight.value || null },
+    });
+    window.dispatchEvent(new Event('overlord:usage-settings'));
+}
+
 /** The usage toggles take effect at once (the user's explicit opt-in). */
 async function saveUsage() {
-    const settings = await window.overlordApp.getSettings();
+    const on: Record<AgentProvider, boolean> = {
+        claude: usageClaude.value,
+        cursor: usageCursor.value,
+        codex: usageCodex.value,
+        antigravity: usageAntigravity.value,
+    };
     await window.overlordApp.saveSettings({
-        ...settings,
-        usageClaude: usageClaude.value,
-        usageCursor: usageCursor.value,
+        usageClaude: on.claude,
+        usageCursor: on.cursor,
+        usageCodex: on.codex,
+        usageAntigravity: on.antigravity,
     });
     // The bar refreshes its orbs; show what they found here too.
     window.dispatchEvent(new Event('overlord:usage-settings'));
-    usageStatus.claude = usageClaude.value ? 'Checking…' : '';
-    usageStatus.cursor = usageCursor.value ? 'Checking…' : '';
+    for (const provider of agentProviders) {
+        usageStatus[provider] = on[provider] ? 'Checking…' : '';
+    }
     const usage = await window.overlordApp.getUsageLimits();
     for (const entry of usage) {
-        const on = entry.provider === 'claude' ? usageClaude.value : usageCursor.value;
-        const text = !on
+        usageStatus[entry.provider] = !on[entry.provider]
             ? ''
             : entry.error
                 ? entry.error
                 : `Working: ${entry.meters.map((meter) => `${meter.label} ${meter.usedPercent === null ? '?' : Math.round(meter.usedPercent)}% used`).join(', ')}`;
-        usageStatus[entry.provider] = text;
     }
 }
 
@@ -264,6 +345,10 @@ async function copyToken(token: string) {
 </script>
 
 <style scoped>
+.orb-slots {
+    align-items: flex-start;
+}
+
 .usage-detail {
     margin-top: -4px;
     margin-left: 26px;

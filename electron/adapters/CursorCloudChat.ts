@@ -1,29 +1,39 @@
 import type { ThreadFeedEntry } from '../Api.js';
 import type { TerminalProcess } from '../TerminalManager.js';
-import { CursorCloud, type AgentStatus } from './CursorCloud.js';
 
 /**
- * A Cursor cloud agent's thread, in the thread's terminal. There's no CLI that
- * attaches to one, so this stands in for it: the conversation (from Cursor's
- * API, kept up to date while the panel's open) and a line to type the next
- * message on, sent to the agent as Cursor's own app would. Replies typed in
- * the Cursor app turn up here too: it's one conversation.
+ * A thread whose agent has no CLI to attach to, in the thread's terminal: a
+ * Cursor cloud agent, or an Antigravity conversation. This stands in for the
+ * CLI: the conversation (from the provider, kept up to date while the panel's
+ * open) and a line to type the next message on, sent as the provider's own
+ * app would. Replies typed in that app turn up here too: it's one
+ * conversation.
  */
 
+/** Where the conversation lives, and how to talk to it. */
+export type ChatBackend = {
+    /** Its name (once it has one) and whether it's working; null if unknown. */
+    status: (fresh: boolean) => Promise<{ name: string | null; working: boolean } | null>;
+    conversation: (fresh: boolean) => Promise<ThreadFeedEntry[]>;
+    send: (text: string) => Promise<void>;
+};
+
 export type CloudChatOptions = {
-    agentId: string;
     title: string;
     /** Where it runs, said under the title. */
     where: string;
-    url: string;
-    cloud: CursorCloud;
+    /** A link to it in its app, if it has one. */
+    url: string | null;
+    backend: ChatBackend;
     /** Before each message: e.g. make sure this machine's worker is up. */
     prepare?: () => Promise<void>;
     /**
-     * For an agent not created yet: Cursor only creates one with its first
-     * message, so that message goes here rather than to `cloud.send`.
+     * For an agent not created yet (Cursor only creates one with its first
+     * message): that message goes here rather than to `backend.send`.
      */
     start?: (text: string) => Promise<void>;
+    /** Said until it's started, e.g. "Type the first message to start the agent." */
+    startHint?: string;
     /** Sent as soon as the chat opens (a thread started with a prompt). */
     firstMessage?: string | null;
 };
@@ -50,11 +60,14 @@ export class CloudChatProcess implements TerminalProcess {
     private sending = false;
     private started: boolean;
     private stopped = false;
-    private status: AgentStatus | null = null;
+    private status: { name: string | null; working: boolean } | null = null;
     private shown = '';
     private shownRows = 1;
     private timer: ReturnType<typeof setTimeout> | null = null;
     private notice: string | null = null;
+    private entries: ThreadFeedEntry[] = [];
+    /** Couldn't read the conversation (e.g. its app is closed); shown until it can be. */
+    private readError: string | null = null;
 
     constructor(private readonly options: CloudChatOptions, cols: number) {
         this.cols = Math.max(2, cols);
@@ -131,7 +144,7 @@ export class CloudChatProcess implements TerminalProcess {
                 await this.options.start(text);
                 this.started = true;
             } else {
-                await this.options.cloud.send(this.options.agentId, text);
+                await this.options.backend.send(text);
             }
         } catch (caught) {
             this.notice = caught instanceof Error ? caught.message : String(caught);
@@ -154,15 +167,22 @@ export class CloudChatProcess implements TerminalProcess {
             this.timer = null;
         }
         if (this.started) {
-            const { cloud, agentId } = this.options;
+            const { backend } = this.options;
             const [status, entries] = await Promise.all([
-                cloud.status(agentId, fresh ? 0 : 2_000),
-                cloud.conversation(agentId, fresh ? 0 : 2_000),
+                backend.status(fresh).catch(() => this.status),
+                backend.conversation(fresh).then((found) => {
+                    this.readError = null;
+                    return found;
+                }, (caught: unknown) => {
+                    this.readError = caught instanceof Error ? caught.message : String(caught);
+                    return this.entries;
+                }),
             ]);
             if (this.stopped) {
                 return;
             }
             this.status = status;
+            this.entries = entries;
             this.draw(entries);
         } else {
             this.draw([]);
@@ -170,7 +190,7 @@ export class CloudChatProcess implements TerminalProcess {
         if (this.started) {
             this.timer = setTimeout(
                 () => void this.refresh(),
-                CursorCloud.isWorking(this.status) ? busyPollMs : quietPollMs,
+                this.status?.working ? busyPollMs : quietPollMs,
             );
         }
     }
@@ -180,9 +200,9 @@ export class CloudChatProcess implements TerminalProcess {
         const { where, url } = this.options;
         // Cursor names an agent once it's going.
         const title = this.status?.name ?? this.options.title;
-        let text = `${ink.bold}${title}${ink.reset}\r\n${ink.dim}${where}\r\n${url}${ink.reset}\r\n\r\n`;
-        if (!this.started) {
-            text += `${ink.dim}Type the first message to start the agent. It shows in the Cursor app too.${ink.reset}\r\n\r\n`;
+        let text = `${ink.bold}${title}${ink.reset}\r\n${ink.dim}${where}${url ? `\r\n${url}` : ''}${ink.reset}\r\n\r\n`;
+        if (!this.started && this.options.startHint) {
+            text += `${ink.dim}${this.options.startHint}${ink.reset}\r\n\r\n`;
         }
         for (const entry of entries) {
             const body = (entry.text ?? '').replace(/\r\n?|\n/g, '\r\n');
@@ -193,8 +213,10 @@ export class CloudChatProcess implements TerminalProcess {
                 ? `${ink.you}> ${body}${ink.reset}\r\n\r\n`
                 : `${body}\r\n\r\n`;
         }
-        if (this.notice) {
-            text += `${ink.error}${this.notice.replace(/\r\n?|\n/g, '\r\n')}${ink.reset}\r\n\r\n`;
+        for (const notice of [this.readError, this.notice]) {
+            if (notice) {
+                text += `${ink.error}${notice.replace(/\r\n?|\n/g, '\r\n')}${ink.reset}\r\n\r\n`;
+            }
         }
         if (text === this.shown) {
             return;
@@ -210,7 +232,7 @@ export class CloudChatProcess implements TerminalProcess {
         if (this.sending) {
             return 'sending… ';
         }
-        if (CursorCloud.isWorking(this.status)) {
+        if (this.status?.working) {
             return 'working · › ';
         }
         return '› ';

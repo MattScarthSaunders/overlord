@@ -81,7 +81,7 @@ const api: OverlordAppApi = {
     openThread: (threadId, workspacePath) =>
         ipcRenderer.invoke('openThread', threadId, workspacePath),
     getSettings: () => ipcRenderer.invoke('getSettings'),
-    saveSettings: (settings: AppSettings) => ipcRenderer.invoke('saveSettings', settings),
+    saveSettings: (settings: Partial<AppSettings>) => ipcRenderer.invoke('saveSettings', settings),
     listBrowsers: () => ipcRenderer.invoke('listBrowsers'),
     openBrowser: () => ipcRenderer.invoke('openBrowser'),
     listMcpTokens: () => ipcRenderer.invoke('listMcpTokens'),
