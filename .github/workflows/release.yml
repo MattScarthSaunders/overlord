@@ -23,7 +23,9 @@ permissions:
 
 jobs:
     mac:
-        runs-on: macos-14 # Apple silicon
+        # Apple silicon. GitHub retires old macOS images (the v0.2.x runs failed:
+        # "macos-14 is not supported"), so this follows the current one.
+        runs-on: macos-latest
         env:
             TAG: ${{ github.event.inputs.tag || github.ref_name }}
         steps:
