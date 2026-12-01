@@ -11,10 +11,10 @@
         "backup-data": "scripts/backup-app-data.sh",
         "build": "vue-tsc --noEmit && vite build",
         "start": "vite",
-        "dist": "rm -rf dist dist-electron release && npm run build && electron-builder --mac",
+        "dist": "rm -rf dist dist-electron release && npm run build && electron-builder --mac --publish never",
         "preversion": "test \"$(git rev-parse --abbrev-ref HEAD)\" = main || (echo 'Release from main: the tag builds and publishes the app' && exit 1) && vue-tsc --noEmit",
         "postversion": "git push origin $(git rev-parse --abbrev-ref HEAD) --tags",
-        "dist:universal": "rm -rf dist dist-electron release && npm run build && electron-builder --mac --universal"
+        "dist:universal": "rm -rf dist dist-electron release && npm run build && electron-builder --mac --universal --publish never"
     },
     "dependencies": {
         "@fontsource/vt323": "^5.3.0",

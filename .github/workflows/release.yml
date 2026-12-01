@@ -37,8 +37,11 @@ jobs:
                   node-version: 22
                   cache: npm
             - run: npm ci
+            # Spelled out rather than `npm run dist`, so a tag from before a fix
+            # here still builds the same way. electron-builder mustn't publish
+            # itself (it tries to on CI, and has no token): the next step does.
             - name: Build the app
-              run: npm run dist
+              run: rm -rf dist dist-electron release && npm run build && npx electron-builder --mac --publish never
             - name: Publish the release
               env:
                   GH_TOKEN: ${{ github.token }}
