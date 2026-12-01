@@ -243,8 +243,10 @@
                         <p class="small" style="margin-top: 12px;">
                             The app isn't notarised by Apple yet, so the first time you open it macOS
                             will refuse. Go to <strong>System Settings → Privacy &amp; Security</strong> and
-                            choose <strong>Open Anyway</strong>. <a href="/docs/#install">More on installing</a>.
+                            choose <strong>Open Anyway</strong>. Or run this in Terminal:
                         </p>
+                        <pre class="scroll-pre"><code>xattr -dr com.apple.quarantine "/Applications/Overlord.app"</code></pre>
+                        <p class="small"><a href="/docs/#install">More on installing</a>.</p>
                     </div>
                 </div>
 

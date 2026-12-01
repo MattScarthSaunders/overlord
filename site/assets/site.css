@@ -721,6 +721,22 @@ h3 {
     background: rgba(59, 36, 18, 0.1);
 }
 
+/* A command to copy, on the parchment. */
+.scroll-pre {
+    margin: 8px 0 12px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    background: #2a1b0e;
+    color: #f6ead0;
+    border: 3px solid var(--p-ink);
+    line-height: 1.5;
+}
+
+.scroll .scroll-pre code {
+    padding: 0;
+    background: none;
+}
+
 .problem-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
