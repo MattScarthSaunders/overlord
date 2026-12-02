@@ -41,6 +41,15 @@ walks you through setting himself up (`docs/onboarding.md`).
   fame and, at 100, a statue. Claimed rewards can be switched off and on
   again (`docs/progress.md`).
 - **Usage orbs** for Claude and Cursor limits, opt-in in Settings.
+- **A ka-ching when a thread is done** and waiting on you: the built-in one or
+  a sound file of your own, in Settings → Audio. Mute a single thread with
+  the speaker rune on its scroll.
+- **Campfire music** as the app opens: once through, or looped.
+- **Sound effects and ambience:** button clicks, a goblin's "hmm?", "ahh" or "ooh!" when you
+  click one, trumpets on a level up, the sounds of goblins at work (on
+  screen only), and in the background the forest, crackling fires and, by a
+  graveyard at its biggest, owls. Each can be turned off or down, with a
+  master volume and mutes, in Settings → Audio.
 - **Connected devices.** Talk to the overlord from your phone (scan the QR
   code in Settings → Connections), a desk device (an ESP32-S3 voice board) or
   a script, over your network: hold to talk, and hear him answer

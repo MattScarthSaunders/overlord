@@ -36,6 +36,7 @@
                 <li><a href="#threads">Threads and the terminal</a></li>
                 <li><a href="#overlord">The overlord</a></li>
                 <li><a href="#usage">Usage tracking</a></li>
+                <li><a href="#sound">Sound and music</a></li>
                 <li><a href="#devices">Connected devices</a></li>
                 <li><a href="#mcp">The MCP server</a></li>
                 <li><a href="#data">Your data</a></li>
@@ -173,6 +174,24 @@
             <p>Choose which agent each orb shows under <strong>Settings → Usage orbs</strong>, or <em>None</em> for a plain empty orb.</p>
 
             <!-- ============================================================ -->
+            <h2 id="sound">Sound and music</h2>
+            <p>The camp has its own sounds: a campfire tune as the app opens, and sound effects as things happen.</p>
+            <ul>
+                <li><strong>Job done:</strong> a ka-ching when a thread finishes and is waiting on you, at the same moment its goblin starts waving. To silence one thread, open it and press the <strong>speaker rune</strong> on its scroll.</li>
+                <li><strong>Goblins:</strong> a "hmm?", "eh?", "ahh" or "ooh!" when you click one. Each goblin has its own voice.</li>
+                <li><strong>Level up:</strong> a trumpet salute.</li>
+                <li><strong>Clicks</strong> on buttons.</li>
+                <li><strong>Goblins at work:</strong> pages turning, the axe biting, the anvil, the welding arc, the scratch of a quill, a goblin thinking. You only hear goblins that are on screen.</li>
+                <li><strong>Ambience:</strong> the forest's wind and leaves, a campfire crackling while one's on screen, and owls and an eerie wind by a graveyard at its biggest. It fades out while the app is out of view.</li>
+            </ul>
+            <p>Set it all in <strong>Settings → Audio</strong>. Changes take effect at once.</p>
+            <ul>
+                <li><strong>Volume:</strong> a master volume and one each for music, sound effects and ambience, each with a speaker rune to mute it. Underneath, choose whether the music loops (it plays through once by default) and whether it fades out while the app is out of view (on by default).</li>
+                <li><strong>Sound effects:</strong> every sound has its own volume, a speaker rune to mute it, and <strong>Play</strong> to hear it.</li>
+                <li><strong>Your own sounds:</strong> the <strong>folder rune</strong> on a row plays a sound file of yours instead (mp3, wav, m4a and the like), the music included. The rune next to it goes back to the built-in sound.</li>
+            </ul>
+
+            <!-- ============================================================ -->
             <h2 id="devices">Connected devices</h2>
             <p>You can talk to the overlord from your phone, a desk gadget or a script, over your own network. Turn on the connection server in <strong>Settings → Connections</strong>.</p>
 
@@ -219,7 +238,7 @@
                 <table>
                     <thead><tr><th>What</th><th>Where</th></tr></thead>
                     <tbody>
-                        <tr><td>Settings, closed threads, threads started for the desktop apps, MCP tokens</td><td><code>~/.overlord/store.json</code></td></tr>
+                        <tr><td>Settings (sound included), closed and muted threads, threads started for the desktop apps, MCP tokens</td><td><code>~/.overlord/store.json</code></td></tr>
                         <tr><td>The overlord's setup and chat</td><td><code>~/.overlord/overlord/</code></td></tr>
                         <tr><td>XP, level and claimed rewards</td><td><code>~/.overlord/progress.json</code></td></tr>
                         <tr><td>Window position and first-run flags</td><td><code>~/Library/Application Support/overlord/</code></td></tr>

@@ -1,4 +1,5 @@
 import type { CharacterActivity } from './types.js';
+import { playDoneSound } from '../audio/doneSound.js';
 
 const pending = new Set<string>();
 const lastActivity = new Map<string, CharacterActivity>();
@@ -17,7 +18,9 @@ export function noteThreadActivity(
     threads.add(threadId);
     const previous = lastActivity.get(threadId);
     lastActivity.set(threadId, activity);
-    if (previous === 'active' && activity === 'idle') {
+    // Done: it was working (thinking or using tools) and is now at its prompt.
+    if ((previous === 'active' || previous === 'thinking') && activity === 'idle') {
+        void playDoneSound(threadId);
         pending.add(threadId);
         reportTaskFinished();
     }

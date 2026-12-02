@@ -1,3 +1,4 @@
+import type { AudioSettings, CustomSoundId } from './audio.js';
 import type { DevConfig } from './DevConfig.js';
 import type { AgentProvider } from './adapters/types.js';
 import type { HallOfFameResult } from './progress/HallOfFame.js';
@@ -208,6 +209,8 @@ export type AppSettings = {
     orbs: { left: AgentProvider | null; right: AgentProvider | null };
     /** Look for a newer release on GitHub now and then (on unless turned off). */
     checkUpdates: boolean;
+    /** Music and sound effects: volumes, mutes, the done sound. */
+    audio: AudioSettings;
 };
 
 /** What the last look for a newer release found (electron/update/UpdateCheck.ts). */
@@ -449,6 +452,10 @@ export type OverlordAppApi = {
     addWorkspace: (directory: string) => Promise<AddedWorkspace>;
     /** Native folder picker (can create folders); null if cancelled. */
     chooseDirectory: () => Promise<string | null>;
+    /** Native picker for an audio file; null if cancelled. */
+    chooseSoundFile: () => Promise<string | null>;
+    /** The bytes of the sound file Settings has for this sound (audio.customFiles); null when there's none or it can't be read. */
+    readSoundFile: (id: CustomSoundId) => Promise<Uint8Array | null>;
     /**
      * Attach to (or start) the thread's agent in an embedded terminal. Unless
      * `force`, refuses with `live-elsewhere` when another terminal already runs it.
@@ -500,6 +507,9 @@ export type OverlordAppApi = {
     regeneratePersonality: (workspaceId: string) => Promise<Personality>;
     closeThread: (threadId: string) => Promise<void>;
     reopenThread: (threadId: string) => Promise<void>;
+    /** Threads whose done sound is muted. */
+    mutedThreads: () => Promise<string[]>;
+    setThreadMuted: (threadId: string, muted: boolean) => Promise<void>;
     listWorkspaceThreads: (workspaceId: string) => Promise<ThreadPresence[]>;
     openWorkspace: (workspacePath: string) => Promise<void>;
     openThread: (threadId: string, workspacePath: string) => Promise<void>;

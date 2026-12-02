@@ -550,6 +550,14 @@ export class ControllerService {
         return this.store.regeneratePersonality(workspaceId);
     }
 
+    mutedThreads(): string[] {
+        return this.store.mutedThreads();
+    }
+
+    setThreadMuted(threadId: string, muted: boolean): void {
+        this.store.setThreadMuted(threadId, muted);
+    }
+
     closeThread(threadId: string): void {
         this.store.closeThread(threadId);
     }
