@@ -35,7 +35,8 @@ walks you through setting himself up (`docs/onboarding.md`).
   app's own terminal, or start a new one with **+**.
 - **The overlord.** Pull his rope to talk to him. He runs on Claude or Cursor
   (your choice), and can find threads, open workspaces and steer the app for
-  you.
+  you. Ask him to change a setting (the audio, the usage orbs, anything in
+  Settings) or to help you set something up.
 - **XP, levels and rewards.** Finished work earns XP; levels bring new goblin
   animations, finery for the overlord, a golden cursor gauntlet, a hall of
   fame and, at 100, a statue. Claimed rewards can be switched off and on

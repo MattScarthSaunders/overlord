@@ -71,6 +71,7 @@
                 <SettingsPanel
                     v-if="settingsOpen"
                     :section="settingsSection"
+                    :initial-tab="settingsTab"
                     @close="settingsOpen = false"
                     @saved="onSettingsSaved"
                     @restart-setup="restartSetup"
@@ -196,12 +197,16 @@ import OpenThreadsScene from './scenes/OpenThreadsScene.vue';
 import ThreadScene from './scenes/ThreadScene.vue';
 import WorkspaceScene from './scenes/WorkspaceScene.vue';
 import { appRevealed, dismissLoadingScreen } from './loading/LoadingScreen.js';
+import { reloadAudioSettings } from './audio/audioSettings.js';
 
 const hasApi = typeof window !== 'undefined' && Boolean(window.overlordApp);
 // Settings, opened at a section (the update rune opens it at Updates).
+type SettingsTab = 'app' | 'audio' | 'connections' | 'overlord';
 const settingsSection = ref<'updates' | null>(null);
-function openSettings(section: 'updates' | null = null) {
+const settingsTab = ref<SettingsTab>('app');
+function openSettings(section: 'updates' | null = null, tab: SettingsTab = 'app') {
     settingsSection.value = section;
+    settingsTab.value = tab;
     settingsOpen.value = true;
 }
 // The last look for a newer release (a rune shows while one's out).
@@ -376,11 +381,16 @@ async function onOverlordCommand(command: OverlordCommand) {
     if (command.type === 'showSettings') {
         turnNavigated = true;
         createOpen.value = false;
-        openSettings();
+        openSettings(command.section ?? null, command.tab ?? 'app');
         return;
     }
     if (command.type === 'settingsChanged') {
         turnChangedSettings = true;
+        // The overlord changed settings: what the page keeps of them catches up
+        // (the sound playing, the orbs, Settings if it's open).
+        void reloadAudioSettings();
+        window.dispatchEvent(new Event('overlord:usage-settings'));
+        window.dispatchEvent(new Event('overlord:settings-changed'));
     }
     await refreshScene();
 }

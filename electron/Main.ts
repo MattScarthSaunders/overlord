@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { readFile } from 'node:fs/promises';
-import { isCustomSoundId } from './audio.js';
+import { audioFileExtensions, isCustomSoundId } from './audio.js';
 import { fileURLToPath } from 'node:url';
 import type {
     AgentProvider,
@@ -142,6 +142,8 @@ const overlordTools = new OverlordTools({
     },
     ui: () => overlordUi,
     note: (text) => overlord.noteAction(text),
+    openAtLogin: { get: getOpenAtLogin, set: setOpenAtLogin },
+    checkForUpdates: () => updateCheck.check(),
 });
 mcpServer.addRoute('/overlord', {
     token: () => overlordHarness.token(),
@@ -380,7 +382,7 @@ function registerTerminalIpc() {
             title: 'Choose a sound file',
             buttonLabel: 'Use this sound',
             properties: ['openFile'],
-            filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'flac', 'aif', 'aiff', 'caf', 'webm'] }],
+            filters: [{ name: 'Audio', extensions: audioFileExtensions }],
         };
         const picked = mainWindow
             ? await dialog.showOpenDialog(mainWindow, options)
@@ -520,16 +522,8 @@ function registerIpc() {
     ipcMain.handle('checkForUpdates', () => updateCheck.check());
     ipcMain.handle('installUpdate', () => updateCheck.install());
     ipcMain.handle('devConfig', () => devConfig);
-    ipcMain.handle('getOpenAtLogin', () => {
-        return app.getLoginItemSettings().openAtLogin;
-    });
-    ipcMain.handle('setOpenAtLogin', (_event, enabled: boolean) => {
-        app.setLoginItemSettings({
-            openAtLogin: enabled === true,
-            openAsHidden: false,
-        });
-        return app.getLoginItemSettings().openAtLogin;
-    });
+    ipcMain.handle('getOpenAtLogin', () => getOpenAtLogin());
+    ipcMain.handle('setOpenAtLogin', (_event, enabled: boolean) => setOpenAtLogin(enabled === true));
     ipcMain.handle('openLoginItemsSettings', async () => {
         await shell.openExternal(
             'x-apple.systempreferences:com.apple.LoginItems-Settings.extension?UserItems',
@@ -635,3 +629,12 @@ app.on('before-quit', () => {
     void mcpServer.stop();
     void connections.stop();
 });
+
+function getOpenAtLogin(): boolean {
+    return app.getLoginItemSettings().openAtLogin;
+}
+
+function setOpenAtLogin(enabled: boolean): boolean {
+    app.setLoginItemSettings({ openAtLogin: enabled, openAsHidden: false });
+    return getOpenAtLogin();
+}
