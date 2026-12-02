@@ -20,18 +20,42 @@ const saveAfterMs = 300;
 let loading: Promise<void> | null = null;
 let loaded = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** The settings as last read or saved: only a change from these is saved. */
+let savedJson = '';
 
 /** Read the saved settings (once; later calls wait for the same read). */
 export function loadAudioSettings(): Promise<void> {
     loading ??= window.overlordApp.getSettings()
         .then((settings) => {
-            Object.assign(audioSettings, readAudioSettings(settings.audio));
+            take(settings.audio);
         })
         .catch(() => {})
         .finally(() => {
             loaded = true;
         });
     return loading;
+}
+
+/**
+ * Read them again: they were changed elsewhere (the overlord). Taken in
+ * place, so whatever is playing follows; not saved back.
+ */
+export async function reloadAudioSettings(): Promise<void> {
+    await loadAudioSettings();
+    const settings = await window.overlordApp.getSettings().catch(() => null);
+    if (settings) {
+        if (saveTimer) {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+        }
+        take(settings.audio);
+    }
+}
+
+function take(saved: unknown) {
+    const next = readAudioSettings(saved);
+    savedJson = JSON.stringify(next);
+    Object.assign(audioSettings, next);
 }
 
 /** How loud a channel plays now, 0 to 1. */
@@ -53,6 +77,12 @@ watch(audioSettings, () => {
     }
     saveTimer = setTimeout(() => {
         saveTimer = null;
-        void window.overlordApp.saveSettings({ audio: readAudioSettings(audioSettings) });
+        const audio = readAudioSettings(audioSettings);
+        const json = JSON.stringify(audio);
+        if (json === savedJson) {
+            return;
+        }
+        savedJson = json;
+        void window.overlordApp.saveSettings({ audio });
     }, saveAfterMs);
 }, { deep: true });

@@ -262,13 +262,15 @@ import ScrollPanel from './scroll/ScrollPanel.vue';
 import OverlordSetupForm from './overlord/OverlordSetupForm.vue';
 import ConnectionsTab from './ConnectionsTab.vue';
 import AudioTab from './AudioTab.vue';
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import type { AgentProvider, BrowserOption, McpAccessToken, UpdateStatus } from '../../electron/Api';
 import { agentProviders, providerLabel } from '../../electron/adapters/types';
 
 const props = defineProps<{
     /** Open scrolled to this section. */
     section?: 'updates' | null;
+    /** Open on this tab (the overlord can ask for one). */
+    initialTab?: 'app' | 'audio' | 'connections' | 'overlord';
 }>();
 
 const emit = defineEmits<{
@@ -322,9 +324,12 @@ async function openLink(url: string) {
     await window.overlordApp.openExternal(url);
 }
 
-onBeforeUnmount(() => stopUpdates?.());
+onBeforeUnmount(() => {
+    stopUpdates?.();
+    window.removeEventListener('overlord:settings-changed', onSettingsChanged);
+});
 
-const tab = ref<'app' | 'audio' | 'connections' | 'overlord'>('app');
+const tab = ref<'app' | 'audio' | 'connections' | 'overlord'>(props.initialTab ?? 'app');
 const cursorUserDir = ref('');
 const cursorApiKey = ref('');
 const claudeEnabled = ref(true);
@@ -351,7 +356,8 @@ const tokenLabel = ref('');
 const mcpTokens = ref<McpAccessToken[]>([]);
 const copyNotice = ref('');
 
-onMounted(async () => {
+/** Fill the form from the saved settings (again, when the overlord changes them). */
+async function loadForm() {
     const settings = await window.overlordApp.getSettings();
     cursorUserDir.value = settings.cursorUserDir ?? '';
     cursorApiKey.value = settings.cursorApiKey ?? '';
@@ -367,6 +373,25 @@ onMounted(async () => {
     orbLeft.value = settings.orbs?.left ?? '';
     orbRight.value = settings.orbs?.right ?? '';
     checkUpdates.value = settings.checkUpdates !== false;
+    openAtLogin.value = await window.overlordApp.getOpenAtLogin();
+}
+
+function onSettingsChanged() {
+    void loadForm();
+}
+
+// Asked for another tab or section while open (the overlord showing the way).
+watch(() => [props.initialTab, props.section] as const, async ([nextTab, section]) => {
+    tab.value = nextTab ?? 'app';
+    if (section === 'updates') {
+        await nextTick();
+        updatesEl.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+});
+
+onMounted(async () => {
+    window.addEventListener('overlord:settings-changed', onSettingsChanged);
+    await loadForm();
     stopUpdates = window.overlordApp.onUpdateStatus((status) => {
         update.value = status;
     });
@@ -375,7 +400,6 @@ onMounted(async () => {
         await nextTick();
         updatesEl.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
-    openAtLogin.value = await window.overlordApp.getOpenAtLogin();
     browsers.value = await window.overlordApp.listBrowsers();
     mcpTokens.value = await window.overlordApp.listMcpTokens();
 });

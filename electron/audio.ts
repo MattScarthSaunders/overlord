@@ -31,6 +31,26 @@ export function isCustomSoundId(value: unknown): value is CustomSoundId {
     return value === 'music' || (soundEffectIds as readonly unknown[]).includes(value);
 }
 
+/** What each sound is called in Settings → Audio, and what it is (for its tooltip, and the overlord). */
+export const soundEffectInfo: Record<SoundEffectId, { label: string; about: string }> = {
+    click: { label: 'Clicks', about: 'A click on buttons' },
+    goblin: { label: 'Goblins', about: 'A goblin\'s "hmm?", "eh?", "ahh" or "ooh!" when you click it' },
+    levelUp: { label: 'Level up', about: 'A trumpet salute when you level up' },
+    threadDone: { label: 'Job done', about: 'A ka-ching when a thread is done and waiting on you' },
+    workRead: { label: 'Reading', about: 'Pages turning' },
+    workThink: { label: 'Thinking', about: 'A "hmm", then the idea arriving' },
+    workChop: { label: 'Chopping', about: 'The axe biting and the logs falling' },
+    workAnvil: { label: 'Anvil', about: 'The hammer on hot iron' },
+    workWeld: { label: 'Welding', about: 'The torch\'s buzzing, crackling arc' },
+    workWrite: { label: 'Writing', about: 'A quill scratching, and a dip in the ink' },
+    forest: { label: 'Forest', about: 'Wind and rustling leaves' },
+    fire: { label: 'Fire', about: 'Crackling, while a campfire is on screen' },
+    graveyard: { label: 'Graveyard', about: 'Owls and an eerie wind, while a graveyard at its biggest is on screen' },
+};
+
+/** The kinds of sound file a sound or the music can be swapped for. */
+export const audioFileExtensions = ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'flac', 'aif', 'aiff', 'caf', 'webm'];
+
 /** Which channel each effect plays on. */
 export const soundEffectChannel: Record<SoundEffectId, Exclude<AudioChannel, 'music'>> = {
     click: 'sounds',

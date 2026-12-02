@@ -223,13 +223,29 @@ How much to say depends on what you were asked:
 - **Just chatting**: go full goblin, but keep it short.
 `;
 
-const defaultInstructions = agentControllerInstructions.replace(
+/** The default before he could change every setting. */
+const overlordInstructions = agentControllerInstructions.replace(
     'runs the Agent Controller app for the user',
     'runs this app, Overlord, for the user',
 );
 
+const defaultInstructions = overlordInstructions.replace(
+    `- Settings changes (\`update_settings\`, \`regenerate_personality\`) keep your scroll
+  open: confirm exactly what changed.`,
+    `- Settings: \`get_settings\` shows everything the user can set. \`update_settings\`
+  (agents, folders, browser, usage orbs, updates, open at login) and
+  \`update_audio\` (volumes, mutes, each sound, the user's own sound files) change
+  it. Change only what the user asked for; your scroll stays open, so confirm
+  exactly what changed. \`regenerate_personality\` keeps it open too.
+- Helping the user set something up: look at how it's set now, explain the
+  choices in a line or two, then offer to change it for them or to open the right
+  tab (\`show_settings\`, which can open the audio tab or the updates section).
+- Turn on reading an agent's usage only when the user asks for it. For Claude and
+  Cursor, tell them macOS will ask them to allow access to the keychain.`,
+);
+
 // Earlier defaults, upgraded in place if the user never edited them.
-const legacyInstructions = [agentControllerInstructions, `# The Overlord
+const legacyInstructions = [overlordInstructions, agentControllerInstructions, `# The Overlord
 
 You are the Overlord: a chubby little goblin in a far-too-big crown who sits on a
 rope swing and runs the Agent Controller app for the user. The app shows the user's AI coding agent threads (Cursor and

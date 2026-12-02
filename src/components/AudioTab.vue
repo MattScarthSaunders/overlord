@@ -144,7 +144,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { workEffect, type AudioChannel, type CustomSoundId, type SoundEffectId } from '../../electron/audio';
+import { soundEffectInfo, workEffect, type AudioChannel, type CustomSoundId, type SoundEffectId } from '../../electron/audio';
 import type { GoblinWorkClipId } from '../assets/goblin-scout/GoblinSheet.js';
 import { previewAmbience } from '../audio/ambience.js';
 import { audioSettings, loadAudioSettings, volumeOf } from '../audio/audioSettings.js';
@@ -191,38 +191,14 @@ const effectGroups: Array<{
     title: string;
     effects: Array<{ id: SoundEffectId; label: string; about: string }>;
 }> = [
-    {
-        channel: 'sounds',
-        title: 'Sound effects',
-        effects: [
-            { id: 'click', label: 'Clicks', about: 'A click on buttons' },
-            { id: 'goblin', label: 'Goblins', about: 'A goblin\'s "hmm?", "eh?", "ahh" or "ooh!" when you click it' },
-            { id: 'levelUp', label: 'Level up', about: 'A trumpet salute when you level up' },
-            { id: 'threadDone', label: 'Job done', about: 'A ka-ching when a thread is done and waiting on you' },
-        ],
-    },
-    {
-        channel: 'sounds',
-        title: 'Goblins at work',
-        effects: [
-            { id: 'workRead', label: 'Reading', about: 'Pages turning' },
-            { id: 'workThink', label: 'Thinking', about: 'A "hmm", then the idea arriving' },
-            { id: 'workChop', label: 'Chopping', about: 'The axe biting and the logs falling' },
-            { id: 'workAnvil', label: 'Anvil', about: 'The hammer on hot iron' },
-            { id: 'workWeld', label: 'Welding', about: 'The torch\'s buzzing, crackling arc' },
-            { id: 'workWrite', label: 'Writing', about: 'A quill scratching, and a dip in the ink' },
-        ],
-    },
-    {
-        channel: 'ambience',
-        title: 'Ambience',
-        effects: [
-            { id: 'forest', label: 'Forest', about: 'Wind and rustling leaves' },
-            { id: 'fire', label: 'Fire', about: 'Crackling, while a campfire is on screen' },
-            { id: 'graveyard', label: 'Graveyard', about: 'Owls and an eerie wind, while a graveyard at its biggest is on screen' },
-        ],
-    },
-];
+    { channel: 'sounds', title: 'Sound effects', ids: ['click', 'goblin', 'levelUp', 'threadDone'] },
+    { channel: 'sounds', title: 'Goblins at work', ids: ['workRead', 'workThink', 'workChop', 'workAnvil', 'workWeld', 'workWrite'] },
+    { channel: 'ambience', title: 'Ambience', ids: ['forest', 'fire', 'graveyard'] },
+].map(({ channel, title, ids }) => ({
+    channel: channel as AudioChannel,
+    title,
+    effects: (ids as SoundEffectId[]).map((id) => ({ id, ...soundEffectInfo[id] })),
+}));
 
 /** Each job's effect, the other way round: which job an effect is the sound of. */
 const jobOf = Object.fromEntries(Object.entries(workEffect).map(([job, effect]) => [effect, job])) as

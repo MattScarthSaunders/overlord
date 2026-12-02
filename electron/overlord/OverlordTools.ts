@@ -3,12 +3,14 @@ import type {
     OverlordCommand,
     OverlordUiState,
     ThreadPresence,
+    UpdateStatus,
     WorkspaceCatalogEntry,
 } from '../Api.js';
 import { agentProviders, isAgentProvider, providerLabel } from '../adapters/types.js';
 import type { ControllerService } from '../ControllerService.js';
 import type { McpToolDef } from '../mcp/AppTools.js';
 import type { TerminalManager } from '../TerminalManager.js';
+import { audioToolSchema, audioView, changeAudio } from './audioTool.js';
 
 export type OverlordToolDeps = {
     service: ControllerService;
@@ -18,7 +20,13 @@ export type OverlordToolDeps = {
     ui: () => OverlordUiState;
     /** Show a line in the overlord's chat describing what it did. */
     note: (text: string) => void;
+    /** Opening the app at login (a macOS login item, not a stored setting). */
+    openAtLogin: { get: () => boolean; set: (on: boolean) => boolean };
+    /** Look for a newer release now. */
+    checkForUpdates: () => Promise<UpdateStatus>;
 };
+
+const settingsTabs = ['app', 'audio', 'connections', 'overlord'] as const;
 
 const str = (description: string) => ({ type: 'string', description });
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
@@ -86,17 +94,24 @@ export const overlordToolDefs: McpToolDef[] = [
     },
     {
         name: 'show_settings',
-        description: 'Open the settings panel for the user to look at. Hides the overlord afterwards.',
-        inputSchema: obj({}),
+        description: 'Open the settings panel for the user to look at, on a tab: app (agents, folders, browser, usage orbs, '
+            + 'MCP tokens, updates), audio (volumes, mutes, each sound, sound files), connections (phones and devices) or '
+            + 'overlord (your own setup). section "updates" scrolls the app tab to updates. Hides the overlord afterwards.',
+        inputSchema: obj({
+            tab: { type: 'string', enum: [...settingsTabs], description: 'Which tab (default app)' },
+            section: { type: 'string', enum: ['updates'], description: 'Scroll to this section of the app tab' },
+        }),
     },
     {
         name: 'get_settings',
-        description: 'Current app settings (secrets are masked).',
+        description: 'Every setting the user can change, as they stand: agents and folders, browser, usage orbs, '
+            + 'updates, open at login, and all of the audio (secrets are masked). The audio is in the same terms '
+            + 'update_audio takes.',
         inputSchema: obj({}),
     },
     {
         name: 'update_settings',
-        description: 'Change app settings. Only the fields given are changed.',
+        description: 'Change app settings (the app tab of Settings). Only the fields given are changed.',
         inputSchema: obj({
             cursorUserDir: { type: ['string', 'null'], description: 'Cursor user data folder; null for default' },
             cursorApiKey: { type: ['string', 'null'], description: 'Cursor API key' },
@@ -105,7 +120,28 @@ export const overlordToolDefs: McpToolDef[] = [
             codexEnabled: { type: 'boolean', description: 'Show Codex (ChatGPT app) threads' },
             antigravityEnabled: { type: 'boolean', description: 'Show Antigravity conversations' },
             preferredBrowser: { type: ['string', 'null'], description: 'Browser id; null for the system default' },
+            orbLeft: { type: ['string', 'null'], enum: [...agentProviders, null], description: 'Whose usage the left orb of the bottom bar shows; null for an empty orb' },
+            orbRight: { type: ['string', 'null'], enum: [...agentProviders, null], description: 'Whose usage the right orb shows; null for an empty orb' },
+            usageClaude: { type: 'boolean', description: 'Read Claude usage for the orbs: reads Claude Code\'s login from the keychain and asks Anthropic. macOS asks the user to allow it. Only when the user asks.' },
+            usageCursor: { type: 'boolean', description: 'Read Cursor usage: reads the Cursor CLI\'s login from the keychain and asks Cursor. macOS asks the user to allow it. Only when the user asks.' },
+            usageCodex: { type: 'boolean', description: 'Read Codex usage, asked of the Codex CLI (its login stays with it). Only when the user asks.' },
+            usageAntigravity: { type: 'boolean', description: 'Read Antigravity quotas from the Antigravity app while it\'s open. Only when the user asks.' },
+            checkUpdates: { type: 'boolean', description: 'Look for a new version every few hours' },
+            openAtLogin: { type: 'boolean', description: 'Open Overlord when the user logs in to their Mac' },
         }),
+    },
+    {
+        name: 'update_audio',
+        description: 'Change Settings → Audio: master, music, sound effects and ambience volumes and mutes, music '
+            + 'looping and fading, any one sound\'s volume or mute, and sound files of the user\'s in place of a '
+            + 'built-in sound. Volumes are 0-100 (%). A sound plays at master × its channel × its own volume. '
+            + 'Only the fields given are changed; it takes effect at once.',
+        inputSchema: audioToolSchema,
+    },
+    {
+        name: 'check_for_updates',
+        description: 'Look for a newer version of Overlord now. Installing it is the user\'s: point them to Settings → Updates (show_settings section "updates").',
+        inputSchema: obj({}),
     },
     {
         name: 'regenerate_personality',
@@ -264,16 +300,66 @@ export class OverlordTools {
                 note(`Opened ${thread.goblinName}'s thread “${thread.name}” in ${workspace.name}.`);
                 return { ok: true, workspace: workspace.name, thread: threadView(thread) };
             }
-            case 'show_settings':
-                command({ type: 'showSettings' });
-                note('Opened the settings.');
+            case 'show_settings': {
+                const tab = typeof args.tab === 'string' ? args.tab : 'app';
+                if (!(settingsTabs as readonly string[]).includes(tab)) {
+                    throw new Error(`tab must be one of: ${settingsTabs.join(', ')}`);
+                }
+                const section = args.section === 'updates' ? 'updates' : null;
+                command({ type: 'showSettings', tab: tab as typeof settingsTabs[number], section });
+                note(`Opened the settings${tab === 'app' ? '' : ` (${tab})`}.`);
                 return { ok: true };
-            case 'get_settings':
-                return masked(service.getSettings());
+            }
+            case 'get_settings': {
+                const settings = service.getSettings();
+                return {
+                    ...masked(settings),
+                    audio: audioView(settings.audio),
+                    openAtLogin: this.deps.openAtLogin.get(),
+                };
+            }
+            case 'update_audio': {
+                const { next, changed } = await changeAudio(service.getSettings().audio, args);
+                service.saveSettings({ audio: next });
+                command({ type: 'settingsChanged' });
+                note(`Changed the audio: ${changed.join(', ')}.`);
+                return { ok: true, audio: audioView(next) };
+            }
+            case 'check_for_updates': {
+                const status = await this.deps.checkForUpdates();
+                return {
+                    current: status.current,
+                    latest: status.latest,
+                    newerVersionOut: status.available,
+                    canInstallFromSettings: status.canInstall,
+                    whyNot: status.cantInstallReason,
+                    error: status.error,
+                };
+            }
             case 'update_settings': {
                 const current = service.getSettings();
-                const next: AppSettings = { ...current };
+                const next: AppSettings = { ...current, orbs: { ...current.orbs } };
                 const changed: string[] = [];
+                for (const side of ['left', 'right'] as const) {
+                    const key = side === 'left' ? 'orbLeft' : 'orbRight';
+                    if (!(key in args)) {
+                        continue;
+                    }
+                    const value = args[key];
+                    if (value !== null && !(typeof value === 'string' && isAgentProvider(value))) {
+                        throw new Error(`${key} must be one of ${agentProviders.join(', ')}, or null`);
+                    }
+                    next.orbs[side] = value;
+                    changed.push(key);
+                }
+                let loginChanged = false;
+                if ('openAtLogin' in args) {
+                    if (typeof args.openAtLogin !== 'boolean') {
+                        throw new Error('openAtLogin must be true or false');
+                    }
+                    loginChanged = true;
+                    changed.push('openAtLogin');
+                }
                 for (const key of settingKeys) {
                     if (!(key in args)) {
                         continue;
@@ -298,9 +384,12 @@ export class OverlordTools {
                     throw new Error('No settings given to change.');
                 }
                 service.saveSettings(next);
+                const openAtLogin = loginChanged
+                    ? this.deps.openAtLogin.set(args.openAtLogin === true)
+                    : this.deps.openAtLogin.get();
                 command({ type: 'settingsChanged' });
                 note(`Changed settings: ${changed.join(', ')}.`);
-                return { ok: true, settings: masked(next) };
+                return { ok: true, settings: { ...masked(next), openAtLogin } };
             }
             case 'regenerate_personality': {
                 const workspace = await this.workspace(text(args, 'workspaceId'));
@@ -476,9 +565,10 @@ export class OverlordTools {
 
 }
 
-// The usage orbs' opt-ins (usageClaude, usageCursor, usageCodex,
-// usageAntigravity) are deliberately left out: they let the app read logins
-// and ask providers about the user's account, which only the user may allow.
+// The usage orbs' opt-ins let the app read logins and ask providers about the
+// user's account: the overlord turns them on only when the user asks (his
+// instructions and the tool say so), and for Claude and Cursor macOS still
+// asks the user to allow the keychain read.
 const settingKeys = [
     'cursorUserDir',
     'cursorApiKey',
@@ -487,8 +577,22 @@ const settingKeys = [
     'codexEnabled',
     'antigravityEnabled',
     'preferredBrowser',
+    'usageClaude',
+    'usageCursor',
+    'usageCodex',
+    'usageAntigravity',
+    'checkUpdates',
 ] as const;
-const booleanKeys = new Set<string>(['claudeEnabled', 'codexEnabled', 'antigravityEnabled']);
+const booleanKeys = new Set<string>([
+    'claudeEnabled',
+    'codexEnabled',
+    'antigravityEnabled',
+    'usageClaude',
+    'usageCursor',
+    'usageCodex',
+    'usageAntigravity',
+    'checkUpdates',
+]);
 
 function masked(settings: AppSettings) {
     return { ...settings, cursorApiKey: settings.cursorApiKey ? '(set)' : null };

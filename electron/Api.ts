@@ -190,7 +190,7 @@ export type AppSettings = {
      * The usage orbs, each opted into by the user: reading Claude Code's
      * login (keychain) and asking Anthropic for usage; reading the Cursor
      * CLI's login (keychain) and asking Cursor. Off until turned on in
-     * Settings, and never changed by the overlord.
+     * Settings, or by the overlord when the user asks him to.
      */
     usageClaude: boolean;
     usageCursor: boolean;
@@ -428,7 +428,7 @@ export type OverlordCommand =
         threadId: string | null;
         threadTitle: string | null;
     }
-    | { type: 'showSettings' }
+    | { type: 'showSettings'; tab?: 'app' | 'audio' | 'connections' | 'overlord'; section?: 'updates' | null }
     /** Settings or personalities changed: refresh, and keep the overlord open. */
     | { type: 'settingsChanged' }
     /** Threads changed (hidden, restored, started): refresh what's shown. */
