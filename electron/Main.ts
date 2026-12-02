@@ -6,6 +6,8 @@ import { app, BrowserWindow, dialog, ipcMain, screen, shell, type OpenDialogOpti
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { readFile } from 'node:fs/promises';
+import { isCustomSoundId } from './audio.js';
 import { fileURLToPath } from 'node:url';
 import type {
     AgentProvider,
@@ -364,6 +366,34 @@ function registerTerminalIpc() {
             : await dialog.showOpenDialog(options);
         return picked.canceled ? null : (picked.filePaths[0] ?? null);
     });
+    ipcMain.handle('chooseSoundFile', async () => {
+        const options: OpenDialogOptions = {
+            title: 'Choose a sound file',
+            buttonLabel: 'Use this sound',
+            properties: ['openFile'],
+            filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'flac', 'aif', 'aiff', 'caf', 'webm'] }],
+        };
+        const picked = mainWindow
+            ? await dialog.showOpenDialog(mainWindow, options)
+            : await dialog.showOpenDialog(options);
+        return picked.canceled ? null : (picked.filePaths[0] ?? null);
+    });
+    // Only ever a file chosen in Settings: the page names the sound, not a path.
+    ipcMain.handle('readSoundFile', async (_event, id: unknown) => {
+        if (!isCustomSoundId(id)) {
+            return null;
+        }
+        const file = service.getSettings().audio.customFiles[id];
+        if (!file) {
+            return null;
+        }
+        try {
+            const bytes = await readFile(file);
+            return bytes.byteLength > 64 * 1024 * 1024 ? null : new Uint8Array(bytes);
+        } catch {
+            return null;
+        }
+    });
     ipcMain.handle(
         'continueThread',
         async (_event, threadId: string, workspacePath: string, title: string) => {
@@ -432,6 +462,10 @@ function registerIpc() {
     });
     ipcMain.handle('closeThread', (_event, threadId: string) => {
         service.closeThread(threadId);
+    });
+    ipcMain.handle('mutedThreads', () => service.mutedThreads());
+    ipcMain.handle('setThreadMuted', (_event, threadId: string, muted: boolean) => {
+        service.setThreadMuted(String(threadId ?? ''), muted === true);
     });
     ipcMain.handle('reopenThread', (_event, threadId: string) => {
         service.reopenThread(threadId);

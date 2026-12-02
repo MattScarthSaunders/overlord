@@ -71,6 +71,11 @@
                 label="Stop the agent"
                 @click="stop"
             />
+            <RuneButton
+                :icon="muted ? 'muted' : 'sound'"
+                :label="muted ? 'Unmute: ka-ching when this thread is done' : 'Mute this thread\'s ka-ching'"
+                @click="toggleMuted"
+            />
             <RuneButton icon="open" label="Open in editor" @click="emit('openEditor')" />
         </nav>
     </div>
@@ -82,7 +87,8 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { isThreadMuted, setThreadMuted } from '../audio/doneSound.js';
 import type { TerminalDataEvent } from '../../electron/Api.js';
 import RuneButton from './scroll/RuneButton.vue';
 import TitleBanner from './scroll/TitleBanner.vue';
@@ -158,6 +164,18 @@ const phase = ref<
 // becomes the new chat if this one is continued from its transcript.
 const activeThreadId = ref(props.threadId);
 const failure = ref('');
+// Whether this thread finishes without the done sound.
+const muted = ref(false);
+watch(activeThreadId, async (threadId) => {
+    muted.value = await isThreadMuted(threadId);
+}, { immediate: true });
+
+async function toggleMuted() {
+    const threadId = activeThreadId.value;
+    const mute = !muted.value;
+    muted.value = mute;
+    await setThreadMuted(threadId, mute);
+}
 
 let term: Terminal | null = null;
 let fit: FitAddon | null = null;

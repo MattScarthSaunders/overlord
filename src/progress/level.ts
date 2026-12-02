@@ -8,6 +8,8 @@ import { goblinClipUnlocks, isUnlocked, readyToClaim, type UnlockId } from '../.
  * code can watch `currentLevel` and `claimed`. Nothing until the app says.
  */
 export const currentLevel = ref(0);
+/** The app has said what the level is (until then, currentLevel's 0 means nothing). */
+export const levelKnown = ref(false);
 export const claimed = ref<string[]>([]);
 /** Claimed rewards switched off on the rewards page. */
 export const disabled = ref<string[]>([]);
@@ -16,6 +18,7 @@ export const rewardsReady = computed(() => readyToClaim(currentLevel.value, clai
 
 function take(status: ProgressStatus) {
     currentLevel.value = status.level;
+    levelKnown.value = true;
     claimed.value = status.claimed ?? [];
     disabled.value = status.disabled ?? [];
 }

@@ -14,6 +14,9 @@
             <button type="button" :class="{ 'is-primary': tab === 'app' }" @click="tab = 'app'">
                 App
             </button>
+            <button type="button" :class="{ 'is-primary': tab === 'audio' }" @click="tab = 'audio'">
+                Audio
+            </button>
             <button type="button" :class="{ 'is-primary': tab === 'connections' }" @click="tab = 'connections'">
                 Connections
             </button>
@@ -226,6 +229,8 @@
             </div>
         </template>
 
+        <AudioTab v-else-if="tab === 'audio'" />
+
         <ConnectionsTab v-else />
     </ScrollPanel>
 </template>
@@ -235,6 +240,7 @@ import RuneButton from './scroll/RuneButton.vue';
 import ScrollPanel from './scroll/ScrollPanel.vue';
 import OverlordSetupForm from './overlord/OverlordSetupForm.vue';
 import ConnectionsTab from './ConnectionsTab.vue';
+import AudioTab from './AudioTab.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import type { AgentProvider, BrowserOption, McpAccessToken, UpdateStatus } from '../../electron/Api';
 import { agentProviders, providerLabel } from '../../electron/adapters/types';
@@ -277,7 +283,7 @@ async function openLink(url: string) {
 
 onBeforeUnmount(() => stopUpdates?.());
 
-const tab = ref<'app' | 'connections' | 'overlord'>('app');
+const tab = ref<'app' | 'audio' | 'connections' | 'overlord'>('app');
 const cursorUserDir = ref('');
 const cursorApiKey = ref('');
 const claudeEnabled = ref(true);

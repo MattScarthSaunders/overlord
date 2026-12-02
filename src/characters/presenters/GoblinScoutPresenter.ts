@@ -8,6 +8,7 @@ import {
     type SpriteClip,
     type SpriteFrame,
 } from '../../assets/goblin-scout/GoblinSheet.js';
+import { goblinFrame } from '../../audio/play.js';
 import {
     loadGoblinTunics,
     pickGoblinTunic,
@@ -186,6 +187,7 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         const frame = clip.frames[frameIndex];
         if (frame) {
             applyFrame(frame);
+            goblinFrame(clipId, frameIndex, spriteEl);
         }
     }
 
@@ -253,6 +255,9 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         const nextFrame = clip.frames[frameIndex];
         if (nextFrame) {
             applyFrame(nextFrame);
+            if (playingId) {
+                goblinFrame(playingId, frameIndex, spriteEl);
+            }
         }
     }
 

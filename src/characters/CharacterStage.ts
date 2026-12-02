@@ -15,6 +15,8 @@ import {
     threadNeedsWave,
     workspaceNeedsWave,
 } from './WaveAck.js';
+import { playEffect } from '../audio/play.js';
+import { goblinEh } from '../audio/sfx.js';
 
 type StageLayout = 'compact' | 'thoughts';
 
@@ -390,6 +392,7 @@ export class CharacterStage {
         });
         slot.host.addEventListener('click', () => {
             if (slot.entity.kind === 'thread') {
+                void playEffect('goblin', goblinEh(slot.entity.id));
                 acknowledgeThread(slot.entity.id);
                 this.syncActivity(slot);
             }

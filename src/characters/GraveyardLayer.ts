@@ -253,6 +253,8 @@ export class GraveyardLayer {
     setDead(count: number) {
         const tier = skeletonPileForDeadCount(count);
         this.root.hidden = !tier;
+        // At its biggest, it has its own sound (src/audio/ambience.ts).
+        this.root.classList.toggle('is-biggest', tier === 'huge');
         this.labelEl.textContent = count === 1 ? '1 fallen' : `${count} fallen`;
         if (!tier) {
             this.layoutToken += 1;

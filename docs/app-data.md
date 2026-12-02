@@ -4,7 +4,7 @@
 
 | What | Normal (`npm run dev`, and the installed app) | Fresh (`"fresh": true` in `dev.json`) |
 |---|---|---|
-| Settings, goblin personalities, closed threads, threads shown in the Claude or Cursor app, Codex and Antigravity threads started here, MCP tokens (`store.json`) | `~/.overlord/` | `~/.overlord-fresh/` |
+| Settings (audio included), goblin personalities, closed and muted threads, threads shown in the Claude or Cursor app, Codex and Antigravity threads started here, MCP tokens (`store.json`) | `~/.overlord/` | `~/.overlord-fresh/` |
 | The overlord: setup, instructions, chat | `~/.overlord/overlord/` | `~/.overlord-fresh/overlord/` |
 | XP, level and claimed rewards (`progress.json`, docs/progress.md) | `~/.overlord/` | `~/.overlord-fresh/` |
 | The hall of fame's last tally (`hall-of-fame.json`, rebuilt when stale) | `~/.overlord/` | `~/.overlord-fresh/` |

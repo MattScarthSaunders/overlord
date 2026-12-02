@@ -11,11 +11,14 @@ import type {
 import { generatePersonality } from './generatePersonality.js';
 import { isAgentProvider, type AgentProvider } from '../adapters/types.js';
 import { appHome } from '../Profile.js';
+import { readAudioSettings } from '../audio.js';
 
 type StoreFile = {
     personalities: Record<string, Personality>;
     settings: AppSettings;
     closedThreads: string[];
+    /** Threads that finish without the done sound. */
+    mutedThreads: string[];
     threadMessages: Record<string, ChatMessage[]>;
     mcpTokens: McpAccessToken[];
     /** Old thread id → the new thread that continued it from its transcript. */
@@ -155,6 +158,7 @@ export class PersonalityStore {
         const store = this.read();
         store.settings = { ...store.settings, ...settings };
         store.settings.orbs = readOrbs(store.settings.orbs);
+        store.settings.audio = readAudioSettings(store.settings.audio);
         this.write(store);
         return store.settings;
     }
@@ -192,6 +196,17 @@ export class PersonalityStore {
     reopenThread(threadId: string) {
         const store = this.read();
         store.closedThreads = store.closedThreads.filter((id) => id !== threadId);
+        this.write(store);
+    }
+
+    mutedThreads(): string[] {
+        return this.read().mutedThreads;
+    }
+
+    setThreadMuted(threadId: string, muted: boolean) {
+        const store = this.read();
+        const rest = store.mutedThreads.filter((id) => id !== threadId);
+        store.mutedThreads = muted ? [...rest, threadId] : rest;
         this.write(store);
     }
 
@@ -325,8 +340,10 @@ export class PersonalityStore {
                 antigravityEnabled: parsed.settings?.antigravityEnabled !== false,
                 orbs: readOrbs(parsed.settings?.orbs),
                 checkUpdates: parsed.settings?.checkUpdates !== false,
+                audio: readAudioSettings(parsed.settings?.audio),
             },
             closedThreads: parsed.closedThreads ?? [],
+            mutedThreads: Array.isArray(parsed.mutedThreads) ? parsed.mutedThreads : [],
             threadMessages: parsed.threadMessages ?? {},
             mcpTokens: Array.isArray(parsed.mcpTokens) ? parsed.mcpTokens : [],
             continuations: parsed.continuations ?? {},
@@ -373,8 +390,10 @@ export class PersonalityStore {
                 antigravityEnabled: true,
                 orbs: { ...defaultOrbs },
                 checkUpdates: true,
+                audio: readAudioSettings(null),
             },
             closedThreads: [],
+            mutedThreads: [],
             threadMessages: {},
             mcpTokens: [],
             continuations: {},

@@ -36,6 +36,8 @@ const api: OverlordAppApi = {
     startThread: (provider, directory, options) => ipcRenderer.invoke('startThread', provider, directory, options),
     addWorkspace: (directory) => ipcRenderer.invoke('addWorkspace', directory),
     chooseDirectory: () => ipcRenderer.invoke('chooseDirectory'),
+    chooseSoundFile: () => ipcRenderer.invoke('chooseSoundFile'),
+    readSoundFile: (id) => ipcRenderer.invoke('readSoundFile', id),
     terminalOpen: (threadId, workspacePath, cols, rows, force) =>
         ipcRenderer.invoke('terminalOpen', threadId, workspacePath, cols, rows, force),
     terminalWrite: (threadId, data) => ipcRenderer.invoke('terminalWrite', threadId, data),
@@ -76,6 +78,8 @@ const api: OverlordAppApi = {
         ipcRenderer.invoke('regeneratePersonality', workspaceId),
     closeThread: (threadId) => ipcRenderer.invoke('closeThread', threadId),
     reopenThread: (threadId) => ipcRenderer.invoke('reopenThread', threadId),
+    mutedThreads: () => ipcRenderer.invoke('mutedThreads'),
+    setThreadMuted: (threadId, muted) => ipcRenderer.invoke('setThreadMuted', threadId, muted),
     listWorkspaceThreads: (workspaceId) =>
         ipcRenderer.invoke('listWorkspaceThreads', workspaceId),
     openWorkspace: (workspacePath) => ipcRenderer.invoke('openWorkspace', workspacePath),

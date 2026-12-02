@@ -12,6 +12,7 @@ import {
     pickGoblinTunic,
 } from '../../assets/goblin-scout/GoblinTunics.js';
 import { threadNeedsWave } from '../WaveAck.js';
+import { goblinFrame } from '../../audio/play.js';
 import { pickUnlocked } from '../../progress/level.js';
 import { addSleepingBag, syncSleepingBag } from '../sleepingBag.js';
 import type { CampfireMember, ThreadCounts } from '../types.js';
@@ -132,6 +133,7 @@ export function createCampGoblins(
         slot.direction = 1;
         slot.elapsed = 0;
         applyFrame(slot);
+        goblinFrame(clipId, slot.frameIndex, slot.el);
     }
 
     function clear() {
@@ -225,6 +227,7 @@ export function createCampGoblins(
             slot.frameIndex = (slot.frameIndex + 1) % length;
         }
         applyFrame(slot);
+        goblinFrame(slot.clipId, slot.frameIndex, slot.el);
     }
 
     return {
