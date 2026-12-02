@@ -55,5 +55,14 @@ jobs:
                       echo "::warning::RENDER_DEPLOY_HOOK isn't set, so the site wasn't deployed. Add Render's deploy hook URL as a repository secret."
                       exit 0
                   fi
+                  # Pasted secrets often carry a newline or spaces.
+                  HOOK="$(printf '%s' "$HOOK" | tr -d '[:space:]')"
+                  case "$HOOK" in
+                      https://api.render.com/deploy/*) ;;
+                      *)
+                          echo "::error::RENDER_DEPLOY_HOOK isn't a Render deploy hook URL (it should start https://api.render.com/deploy/). Copy it again from the service's Settings → Deploy Hook."
+                          exit 1
+                          ;;
+                  esac
                   curl --fail --silent --show-error --max-time 30 -X POST "$HOOK" > /dev/null
                   echo "Render is deploying the site."
