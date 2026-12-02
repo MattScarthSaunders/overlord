@@ -195,11 +195,26 @@
                 <template v-else-if="update?.error">{{ update.error }}</template>
                 <template v-else-if="update?.checkedAt">It's the latest (looked {{ lastLooked }}).</template>
             </p>
+            <p v-if="update?.installing" class="hint" role="status">{{ installProgress }}</p>
+            <p v-else-if="update?.installError" class="msg error">
+                The update didn't install: {{ update.installError }} Overlord is as it was;
+                try again, or download it instead.
+            </p>
             <div class="row">
                 <button
-                    v-if="update?.available && update.downloadUrl"
+                    v-if="update?.available && update.canInstall"
                     type="button"
                     class="is-primary"
+                    :disabled="!!update.installing"
+                    @click="installNow"
+                >
+                    Install {{ update.latest }} and restart
+                </button>
+                <button
+                    v-if="update?.available && update.downloadUrl && (!update.canInstall || update.installError)"
+                    type="button"
+                    :class="{ 'is-primary': !update.canInstall }"
+                    :disabled="!!update.installing"
                     @click="openLink(update.downloadUrl)"
                 >
                     Download {{ update.latest }}
@@ -207,9 +222,15 @@
                 <button v-if="update?.available && update.releaseUrl" type="button" @click="openLink(update.releaseUrl)">
                     What's new
                 </button>
-                <button type="button" :disabled="update?.checking" @click="checkNow">Check now</button>
+                <button type="button" :disabled="update?.checking || !!update?.installing" @click="checkNow">Check now</button>
             </div>
-            <p v-if="update?.available" class="hint">
+            <p v-if="update?.available && update.canInstall && !update.installing" class="hint">
+                Overlord downloads the update, checks it, swaps itself for it and restarts:
+                no need to allow it in Privacy &amp; Security again. Open threads close and
+                pick up again after. Your settings, goblins, XP and rewards stay as they are.
+            </p>
+            <p v-else-if="update?.available && !update.installing" class="hint">
+                <template v-if="update.cantInstallReason">{{ update.cantInstallReason }}</template>
                 Once it's downloaded, quit Overlord, open the .dmg, drag Overlord onto
                 Applications and choose Replace, then open it again. Your settings, goblins,
                 XP and rewards stay as they are.
@@ -268,6 +289,26 @@ const lastLooked = computed(() => {
     const minutes = Math.round((Date.now() - at) / 60_000);
     return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`;
 });
+
+const installProgress = computed(() => {
+    const installing = update.value?.installing;
+    switch (installing?.phase) {
+        case 'downloading':
+            return installing.percent === null ? 'Downloading the update…' : `Downloading the update… ${installing.percent}%`;
+        case 'checking':
+            return 'Checking the download…';
+        case 'installing':
+            return 'Installing…';
+        case 'restarting':
+            return 'Restarting into the new version…';
+        default:
+            return '';
+    }
+});
+
+async function installNow() {
+    await window.overlordApp.installUpdate();
+}
 
 async function checkNow() {
     update.value = await window.overlordApp.checkForUpdates();

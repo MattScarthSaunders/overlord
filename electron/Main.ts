@@ -38,6 +38,7 @@ import { devConfig } from './DevConfig.js';
 import { HallOfFame } from './progress/HallOfFame.js';
 import { speechBetween } from './progress/Unlocks.js';
 import { UpdateCheck } from './update/UpdateCheck.js';
+import { cleanUpAfterUpdate, runningBundle } from './update/SelfUpdate.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mcpPort = Number(process.env.OVERLORD_MCP_PORT ?? 7810);
@@ -112,6 +113,14 @@ const updateCheck = new UpdateCheck(
     (status) => mainWindow?.webContents.send('updateStatus', status),
     process.arch,
     devConfig.updateAvailable === true,
+    {
+        bundle: app.isPackaged ? runningBundle(process.execPath) : null,
+        bundleId: 'io.overlord.app',
+        restart: () => {
+            app.relaunch();
+            app.quit();
+        },
+    },
 );
 let overlordUi: OverlordUiState = {
     view: 'workspaces',
@@ -509,6 +518,7 @@ function registerIpc() {
     ipcMain.handle('hallOfFame', () => hallOfFame.get());
     ipcMain.handle('updateStatus', () => updateCheck.get());
     ipcMain.handle('checkForUpdates', () => updateCheck.check());
+    ipcMain.handle('installUpdate', () => updateCheck.install());
     ipcMain.handle('devConfig', () => devConfig);
     ipcMain.handle('getOpenAtLogin', () => {
         return app.getLoginItemSettings().openAtLogin;
@@ -562,6 +572,10 @@ function registerIpc() {
 }
 
 app.whenReady().then(async () => {
+    // What an update left beside the app: the copy it replaced.
+    if (app.isPackaged) {
+        void cleanUpAfterUpdate(runningBundle(process.execPath));
+    }
     registerIpc();
     registerOverlordIpc();
     if (overlordHarness.config().configured) {

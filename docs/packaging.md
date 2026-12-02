@@ -93,10 +93,21 @@ opened" / "Apple could not verify"). To open it there, either:
   try, or
 - `xattr -dr com.apple.quarantine "/Applications/Overlord.app"`.
 
+Updates don't need that again: the app installs them itself
+(`electron/update/SelfUpdate.ts`). A file the app downloads isn't
+quarantined (only browsers and the like mark downloads), so the new copy
+opens as the old one did. It takes the release's
+`Overlord-<version>-arm64.zip`, checks the file against the SHA-256 GitHub
+publishes for it, unpacks it beside the app with `ditto`, checks it's
+Overlord at that version with an intact signature, swaps it in with two
+renames and restarts. The replaced copy is deleted at the next start. So
+every release must carry that zip (`release.yml` uploads it).
+
 With a Developer ID certificate, set `mac.identity` to it, turn
-`hardenedRuntime` back on and add notarization. That would also make
-self-updating (electron-updater) possible: macOS only applies updates to
-properly signed apps.
+`hardenedRuntime` back on and add notarization. That would remove the
+first-install prompt as well, and would allow electron-updater in place of
+SelfUpdate.ts: macOS only lets Squirrel apply updates to properly signed
+apps.
 
 ## What's different in the built app
 

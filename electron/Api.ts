@@ -228,6 +228,14 @@ export type UpdateStatus = {
     checkedAt: number | null;
     checking: boolean;
     error: string | null;
+    /** The app can download and install the latest release itself (no "Open Anyway" needed). */
+    canInstall: boolean;
+    /** Why it can't, when there's a newer one and it can't: the download link is the way. */
+    cantInstallReason: string | null;
+    /** Installing now: how far it's got. */
+    installing: { phase: 'downloading' | 'checking' | 'installing' | 'restarting'; percent: number | null } | null;
+    /** The last install failed: why. */
+    installError: string | null;
 };
 
 export type McpAccessToken = {
@@ -542,6 +550,8 @@ export type OverlordAppApi = {
     updateStatus: () => Promise<UpdateStatus>;
     /** Look for a newer release now. */
     checkForUpdates: () => Promise<UpdateStatus>;
+    /** Download, check and install the latest release, then restart into it. */
+    installUpdate: () => Promise<void>;
     /** Pushed whenever a look starts or finishes. */
     onUpdateStatus: (listener: (status: UpdateStatus) => void) => () => void;
     setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
