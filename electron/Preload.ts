@@ -104,6 +104,7 @@ const api: OverlordAppApi = {
     onProgressEvent: (listener) => subscribe<ProgressEvent>('progressEvent', listener),
     updateStatus: () => ipcRenderer.invoke('updateStatus'),
     checkForUpdates: () => ipcRenderer.invoke('checkForUpdates'),
+    installUpdate: () => ipcRenderer.invoke('installUpdate'),
     onUpdateStatus: (listener) => subscribe<UpdateStatus>('updateStatus', listener),
     setOpenAtLogin: (enabled) => ipcRenderer.invoke('setOpenAtLogin', enabled),
     openLoginItemsSettings: () => ipcRenderer.invoke('openLoginItemsSettings'),
