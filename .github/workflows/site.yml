@@ -1,6 +1,12 @@
-# Checks the website (site/). Render deploys www.overlord-app.com from main
-# only once these checks have passed on the commit (auto-deploy trigger:
-# "checks pass"), and only when something under site/ changed.
+# Checks the website (site/) and, on main, deploys it: once the checks pass,
+# the deploy job calls Render's deploy hook for www.overlord-app.com (secret
+# RENDER_DEPLOY_HOOK), which deploys the newest commit on main.
+#
+# Render's own auto-deploy ("after checks pass", only when site/ changed)
+# missed every release: `npm version` pushes its commit seconds after the
+# merge, so by the time the merge's checks passed it wasn't the newest
+# commit, and the version commit changes nothing under site/. Turn Render's
+# auto-deploy off once the hook is set, or a deploy can run twice.
 name: Site
 
 on:
@@ -31,3 +37,23 @@ jobs:
               run: npx --yes html-validate@9 --preset standard "site/**/*.html"
             - name: Check local links
               run: node .github/scripts/check-site-links.mjs site
+
+    deploy:
+        needs: check
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        # One deploy at a time; a newer push replaces one still waiting.
+        concurrency:
+            group: site-deploy
+            cancel-in-progress: true
+        steps:
+            - name: Deploy to Render
+              env:
+                  HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+              run: |
+                  if [ -z "$HOOK" ]; then
+                      echo "::warning::RENDER_DEPLOY_HOOK isn't set, so the site wasn't deployed. Add Render's deploy hook URL as a repository secret."
+                      exit 0
+                  fi
+                  curl --fail --silent --show-error --max-time 30 -X POST "$HOOK" > /dev/null
+                  echo "Render is deploying the site."
