@@ -198,6 +198,7 @@ import ThreadScene from './scenes/ThreadScene.vue';
 import WorkspaceScene from './scenes/WorkspaceScene.vue';
 import { appRevealed, dismissLoadingScreen } from './loading/LoadingScreen.js';
 import { reloadAudioSettings } from './audio/audioSettings.js';
+import { watchThreadsElsewhere } from './characters/doneWatch.js';
 
 const hasApi = typeof window !== 'undefined' && Boolean(window.overlordApp);
 // Settings, opened at a section (the update rune opens it at Updates).
@@ -253,6 +254,12 @@ watch(overlordOpen, (open) => {
 const overlordBusy = ref(false);
 const { speaking: overlordSpeaking, onEvent: trackOverlordSpeaking } = useOverlordSpeaking();
 const activeWorkspace = ref<CharacterEntity | null>(null);
+// A thread finishing in any workspace plays its done sound at once: inside one
+// workspace's view (which watches only its own threads), the rest are watched
+// here. The camp and open threads views already watch every workspace.
+const threadsElsewhere = watchThreadsElsewhere(() =>
+    view.value === 'threads' ? activeWorkspace.value?.id ?? null : 'all');
+watch(() => [view.value, activeWorkspace.value?.id], () => threadsElsewhere.trigger());
 const workspaceScene = ref<{ refresh: () => Promise<void> } | null>(null);
 const openThreadsScene = ref<{ refresh: () => Promise<void> } | null>(null);
 const threadScene = ref<{
@@ -458,6 +465,8 @@ onMounted(async () => {
         void onOverlordCommand(command);
     }));
     unsubscribers.push(window.overlordApp.onOverlordEvent(onOverlordEvent));
+    threadsElsewhere.start();
+    unsubscribers.push(() => threadsElsewhere.stop());
     unsubscribers.push(window.overlordApp.onUpdateStatus((status) => {
         update.value = status;
     }));
