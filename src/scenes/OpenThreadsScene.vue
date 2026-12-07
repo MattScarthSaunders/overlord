@@ -19,6 +19,7 @@
             >
                 <div ref="stageEl" class="stage-host" />
             </div>
+            <FireChoice :offering="offering" @answer="answerOffer" />
             <LoadingThrobber :active="loading" label="Gathering goblins..." />
             <p v-if="!loading && !count" class="status">
                 No active or idle threads in any open workspace.
@@ -32,8 +33,11 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { ThreadCounts } from '../../electron/Api.js';
 import { nameFromSeed } from '../../electron/personality/names.js';
 import { campfireModeForCounts } from '../assets/campfire/CampfireSheet.js';
-import { fanFromFire } from '../characters/CampLife.js';
+import { CampLife, fanFromFire, fireInStage } from '../characters/CampLife.js';
 import { CharacterStage } from '../characters/CharacterStage.js';
+import { GoblinGrab } from '../characters/GoblinGrab.js';
+import FireChoice from '../components/FireChoice.vue';
+import { useFireOffer } from '../composables/useFireOffer.js';
 import type {
     CharacterActivity,
     CharacterEntity,
@@ -69,7 +73,28 @@ const loading = ref(true);
 const count = ref(0);
 const selected = ref<CharacterEntity | null>(null);
 let stage: CharacterStage | null = null;
+// Only walks goblins home that were picked up and dropped (no huddling here).
+let camp: CampLife | null = null;
+// Goblins picked up by the scruff, and maybe dropped in the fire.
+let grab: GoblinGrab | null = null;
+// Each goblin's workspace, to kill its thread off in.
+const workspaceOf = new Map<string, string>();
 const live = useLiveRefresh(() => refresh(false));
+
+// A goblin dropped over the fire: save it, or kill its thread off.
+const { offering, offer: offerToFire, answer: answerOffer } = useFireOffer({
+    kill: async (id) => {
+        const workspaceId = workspaceOf.get(id);
+        return workspaceId
+            ? window.overlordApp.killThread(workspaceId, id)
+            : { killed: false, reason: 'That thread is no longer in this camp.' };
+    },
+    killed(id) {
+        if (selected.value?.id === id) {
+            selected.value = null;
+        }
+    },
+});
 
 onMounted(async () => {
     setBackdropStatue(true);
@@ -82,8 +107,15 @@ onMounted(async () => {
         }
         setParallaxScroll(0);
         stage = new CharacterStage(stageEl.value);
+        camp = new CampLife(stage, { gather: false });
         // Fanned out from the fire, nearest first, as in a workspace.
         const stageRoot = stage.element;
+        grab = new GoblinGrab(stage, camp, {
+            fire: () => fireInStage(stageRoot),
+            offer: offerToFire,
+            // Dead now: gone from this view.
+            burned: () => void refresh(false),
+        });
         stage.setFanFrom(() => fanFromFire(stageRoot));
         stage.setHandlers({
             onSelect(entity) {
@@ -102,6 +134,8 @@ onBeforeUnmount(() => {
     setParallaxScroll(0);
     setBackdropFire(null);
     setBackdropStatue(false);
+    grab?.destroy();
+    camp?.destroy();
     stage?.destroy();
 });
 
@@ -138,6 +172,7 @@ async function refresh(showLoading = true) {
         personality: FacePersonality;
         updatedAt: number;
     }> = [];
+    workspaceOf.clear();
     workspaces.forEach((workspace, index) => {
         const personality = personalities[workspace.id]!;
         for (const thread of threadLists[index]!) {
@@ -146,6 +181,7 @@ async function refresh(showLoading = true) {
                 continue;
             }
             counts[thread.activity] += 1;
+            workspaceOf.set(thread.id, workspace.id);
             ranked.push({
                 entity: {
                     id: thread.id,
@@ -173,6 +209,10 @@ async function refresh(showLoading = true) {
         await stage.setCharacters(
             ranked.map(({ entity, personality }) => ({ entity, personality })),
             'thoughts',
+        );
+        camp?.setGoblins(
+            ranked.map(({ entity }) => ({ id: entity.id, activity: entity.activity ?? 'idle' })),
+            null,
         );
         setBackdropFire(ranked.length ? campfireModeForCounts(counts) : null);
     }

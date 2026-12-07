@@ -7,6 +7,7 @@ import {
     fireSheetFootRows,
 } from '../forest/backdropFire.js';
 import { getParallaxScroll, onParallaxScroll } from '../forest/parallaxScroll.js';
+import { timeScale } from '../forest/timeScale.js';
 import type { CharacterStage } from './CharacterStage.js';
 import type { CharacterActivity, Placement } from './types.js';
 
@@ -101,6 +102,8 @@ export class CampLife {
     /** Idle goblins, in row order (their huddle spots follow it). */
     private idle: string[] = [];
     private sleepHeapId: string | null = null;
+    /** Picked up by the scruff (GoblinGrab): left be until put down. */
+    private held = new Set<string>();
     /** Gathered round the fire, or scattered back to the row. */
     private gathered = true;
     /**
@@ -109,6 +112,7 @@ export class CampLife {
      */
     private hasFire = true;
     private started = false;
+    private gathers: boolean;
     private lastActivity = performance.now();
     private raf = 0;
     private lastTs = 0;
@@ -118,8 +122,13 @@ export class CampLife {
         this.lastActivity = performance.now();
     };
 
-    constructor(stage: CharacterStage) {
+    /**
+     * `gather: false`: nobody huddles at the fire (the open threads view);
+     * it only walks goblins home that were picked up and put down elsewhere.
+     */
+    constructor(stage: CharacterStage, options: { gather?: boolean } = {}) {
         this.stage = stage;
+        this.gathers = options.gather !== false;
         this.unsubscribeScroll = onParallaxScroll(() => this.reflow());
         for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const) {
             window.addEventListener(type, this.onActivity, { capture: true, passive: true });
@@ -157,15 +166,26 @@ export class CampLife {
                 this.walkers.delete(id);
             }
         }
-        this.idle = goblins.filter((goblin) => goblin.activity === 'idle').map((goblin) => goblin.id);
+        for (const id of this.held) {
+            if (!present.has(id)) {
+                this.held.delete(id);
+            }
+        }
+        this.idle = this.gathers
+            ? goblins.filter((goblin) => goblin.activity === 'idle').map((goblin) => goblin.id)
+            : [];
         const idle = new Set(this.idle);
         const first = !this.started;
         this.started = true;
         for (const goblin of goblins) {
             const walker = this.walkers.get(goblin.id);
+            if (this.held.has(goblin.id)) {
+                continue;
+            }
             if (!idle.has(goblin.id)) {
-                // Work to do: back to its usual spot (at a run if it was away).
-                if (walker && walker.mode !== 'home') {
+                // Work to do: back to its usual spot (at a run if it was away;
+                // one already walking home, put down, carries on as it was).
+                if (walker && walker.mode !== 'home' && !(walker.mode === 'moving' && walker.goal === 'home')) {
                     this.send(walker, 'home', 'run', runSpeed);
                 }
                 continue;
@@ -209,10 +229,40 @@ export class CampLife {
         this.lastActivity = performance.now();
         this.gathered = false;
         for (const walker of this.walkers.values()) {
+            if (this.held.has(walker.id)) {
+                continue;
+            }
             if (walker.goal !== 'home' || walker.mode !== 'home') {
                 this.send(walker, 'home', 'run', runSpeed);
             }
         }
+    }
+
+    /** Picked up (GoblinGrab): leave it be, wherever it's carried, until it's put down. */
+    hold(id: string) {
+        this.held.add(id);
+        const walker = this.walkers.get(id);
+        if (walker) {
+            walker.creep = undefined;
+        }
+    }
+
+    /**
+     * Put down with its feet at `at` (dropped, and landed): it walks back to
+     * where it was, or was going: its spot in the row, or the fire.
+     */
+    putDown(id: string, at: Placement) {
+        this.held.delete(id);
+        let walker = this.walkers.get(id);
+        if (!walker) {
+            // A goblin with work on: back to its spot in the row.
+            walker = { id, at, goal: 'home', mode: 'moving', speed: walkSpeed, motion: 'walk', facing: 1 };
+            this.walkers.set(id, walker);
+        }
+        walker.at = { ...at };
+        // Moving already, so it sets off from here rather than its spot.
+        walker.mode = 'moving';
+        this.send(walker, walker.goal, 'walk', walkSpeed);
     }
 
     /** Whether a goblin is at (or heading to) the fire. */
@@ -237,6 +287,9 @@ export class CampLife {
     reflow() {
         const fire = this.fire();
         for (const walker of this.walkers.values()) {
+            if (this.held.has(walker.id)) {
+                continue;
+            }
             if (walker.mode === 'huddled' && fire) {
                 walker.at = this.huddleSpot(walker.id, fire);
                 walker.facing = walker.at.x < fire.x ? 1 : -1;
@@ -265,7 +318,9 @@ export class CampLife {
             for (const id of this.idle) {
                 const walker = this.walkers.get(id);
                 if (
-                    walker?.calledAt !== undefined
+                    walker
+                    && !this.held.has(id)
+                    && walker.calledAt !== undefined
                     && walker.mode === 'home'
                     && now - Math.max(walker.calledAt, this.lastActivity) >= creepAfterMs
                 ) {
@@ -279,7 +334,7 @@ export class CampLife {
         if (now - this.lastActivity < creepAfterMs) {
             return;
         }
-        const busy = [...this.walkers.values()].some((walker) => walker.mode === 'moving');
+        const busy = this.held.size > 0 || [...this.walkers.values()].some((walker) => walker.mode === 'moving');
         if (busy) {
             return;
         }
@@ -319,12 +374,12 @@ export class CampLife {
 
     private step(ts: number) {
         this.raf = 0;
-        const dt = this.lastTs ? Math.min(64, ts - this.lastTs) / 1000 : 0;
+        const dt = this.lastTs ? (Math.min(64, ts - this.lastTs) / 1000) * timeScale() : 0;
         this.lastTs = ts;
         const fire = this.fire();
         let anyMoving = false;
         for (const walker of this.walkers.values()) {
-            if (walker.mode !== 'moving') {
+            if (walker.mode !== 'moving' || this.held.has(walker.id)) {
                 continue;
             }
             anyMoving = true;

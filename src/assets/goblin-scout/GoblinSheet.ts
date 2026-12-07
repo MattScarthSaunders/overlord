@@ -110,7 +110,17 @@ export const goblinSheet = {
         // Getting about the camp (thread view).
         walk: clipFromTag('walk'),
         run: clipFromTag('run'),
+        // Picked up by the scruff, dropped, landing (thread view, GoblinGrab).
+        dangle: clipFromTag('dangle'),
+        fall: clipFromTag('fall'),
+        land: clipFromTag('land'),
     },
 };
+
+/**
+ * Where a goblin is held when picked up: the back of its tunic's collar, in
+ * frame pixels (facing right; its feet stand on y = 40). The same in every frame.
+ */
+export const goblinScruff = { x: 29.5, y: 32 };
 
 export type GoblinClipId = keyof typeof goblinSheet.clips;

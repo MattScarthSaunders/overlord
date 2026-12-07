@@ -8,6 +8,8 @@ import type {
     AgentProvider,
     AppSettings,
     BrowserOption,
+    BuryResult,
+    KillResult,
     GoblinMatch,
     McpAccessToken,
     Personality,
@@ -566,6 +568,69 @@ export class ControllerService {
         this.store.reopenThread(threadId);
     }
 
+    /**
+     * Thrown in the fire: an idle or sleeping thread is dead from now on (the
+     * app's own say-so: its agent's history is untouched). It lies in the
+     * graveyard, to be buried for good from there, unless it's carried on
+     * with again (then it's alive again).
+     */
+    async killThread(workspaceId: string, threadId: string): Promise<KillResult> {
+        this.syncAdapters();
+        const thread = (await this.listAdapterThreads(workspaceId)).find((each) => each.id === threadId);
+        if (!thread) {
+            return { killed: false, reason: 'That thread is no longer in this camp.' };
+        }
+        if (thread.activity === 'active' || thread.activity === 'thinking') {
+            return { killed: false, reason: 'That goblin is still at work.' };
+        }
+        this.store.killThread(threadId, Date.now());
+        return { killed: true };
+    }
+
+    /**
+     * Bury a dead thread: take it out of its provider's history for good, by
+     * handing everything on disk that makes it up to `discard` (the app moves
+     * it to the Trash). Only a thread listed dead in this workspace (dead of
+     * age, or thrown in the fire), never one whose agent is still running
+     * anywhere (this app's terminals included), and only where the thread is
+     * files of its own: Claude Code sessions and cursor-agent chats. Cursor's editor and cloud chats, Codex and
+     * Antigravity keep their threads in their own databases, which aren't
+     * the app's to change.
+     */
+    async buryThread(
+        workspaceId: string,
+        threadId: string,
+        discard: (filePath: string) => Promise<void>,
+    ): Promise<BuryResult> {
+        this.syncAdapters();
+        const thread = (await this.listAdapterThreads(workspaceId)).find((each) => each.id === threadId);
+        if (!thread) {
+            return { buried: false, reason: 'That thread is no longer in this camp.' };
+        }
+        if (thread.activity !== 'dead') {
+            return { buried: false, reason: 'Only the dead can be buried.' };
+        }
+        if (await this.isThreadLiveElsewhere(threadId, new Set())) {
+            return { buried: false, reason: "That thread's agent is still running: close it first." };
+        }
+        let files: string[] = [];
+        if (this.claudeEnabled() && this.claudeAdapter.ownsThread(threadId)) {
+            files = this.claudeAdapter.threadFiles(threadId);
+        } else if (this.ownsCodexThread(threadId) || this.ownsAntigravityThread(threadId)) {
+            files = [];
+        } else {
+            files = this.cursorAdapter.threadFiles(threadId);
+        }
+        if (!files.length) {
+            return { buried: false, reason: "That thread lives in its app's own records; it can't be buried from here." };
+        }
+        for (const filePath of files) {
+            await discard(filePath);
+        }
+        this.store.forgetThread(threadId);
+        return { buried: true, files };
+    }
+
     async listWorkspaceThreads(workspaceId: string): Promise<ThreadPresence[]> {
         this.syncAdapters();
         const threads = await this.listAdapterThreads(workspaceId);
@@ -801,7 +866,25 @@ export class ControllerService {
      * Every thread in a workspace's folder, from every provider, under the id
      * the workspace was asked for. A band's are only its own provider's.
      */
+    /** A workspace's threads, those thrown in the fire listed dead (see killThread). */
     private async listAdapterThreads(workspaceId: string): Promise<ThreadRecord[]> {
+        const threads = await this.listProviderThreads(workspaceId);
+        const killed = this.store.killedThreads();
+        return threads.map((thread) => {
+            const killedAt = killed[thread.id];
+            if (killedAt === undefined) {
+                return thread;
+            }
+            // Carried on with since (a moment's grace for the clocks): alive again.
+            if ((thread.updatedAt ?? 0) > killedAt + 2000) {
+                this.store.reviveThread(thread.id);
+                return thread;
+            }
+            return { ...thread, activity: 'dead', busy: false };
+        });
+    }
+
+    private async listProviderThreads(workspaceId: string): Promise<ThreadRecord[]> {
         const band = bandProvider(workspaceId);
         if (band === 'codex') {
             return this.codexEnabled() ? this.codexAdapter.listThreads(workspaceId) : [];

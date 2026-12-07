@@ -97,3 +97,39 @@ export function onBackdropFire(listener: Listener) {
         listeners.delete(listener);
     };
 }
+
+/**
+ * The fire marked as a goblin's held over it (a red outline: let go and it's
+ * offered to the flames), and the fire flaring up as one goes in (GoblinGrab).
+ */
+type FireEffect = { targeted: boolean; flare: number };
+type FireEffectListener = (effect: FireEffect) => void;
+const effectListeners = new Set<FireEffectListener>();
+let effect: FireEffect = { targeted: false, flare: 0 };
+
+function emitEffect() {
+    for (const listener of effectListeners) {
+        listener(effect);
+    }
+}
+
+export function setBackdropFireTargeted(targeted: boolean) {
+    if (targeted !== effect.targeted) {
+        effect = { ...effect, targeted };
+        emitEffect();
+    }
+}
+
+/** The fire flares up once (each call a new flare). */
+export function flareBackdropFire() {
+    effect = { ...effect, flare: effect.flare + 1 };
+    emitEffect();
+}
+
+export function onBackdropFireEffect(listener: FireEffectListener) {
+    effectListeners.add(listener);
+    listener(effect);
+    return () => {
+        effectListeners.delete(listener);
+    };
+}

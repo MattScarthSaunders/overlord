@@ -481,6 +481,18 @@ function registerIpc() {
     ipcMain.handle('reopenThread', (_event, threadId: string) => {
         service.reopenThread(threadId);
     });
+    ipcMain.handle('killThread', (_event, workspaceId: string, threadId: string) => {
+        return service.killThread(String(workspaceId ?? ''), String(threadId ?? ''));
+    });
+    ipcMain.handle('buryThread', async (_event, workspaceId: string, threadId: string) => {
+        const id = String(threadId ?? '');
+        const result = await service.buryThread(String(workspaceId ?? ''), id, (filePath) => shell.trashItem(filePath));
+        if (result.buried) {
+            // A terminal left open on it has nothing to resume now.
+            terminals.close(id);
+        }
+        return result;
+    });
     ipcMain.handle('listWorkspaceThreads', (_event, workspaceId: string) => {
         return service.listWorkspaceThreads(workspaceId);
     });

@@ -190,6 +190,42 @@ export class ClaudeAdapter implements AgentAdapter {
         return threads;
     }
 
+    /**
+     * Everything on disk that makes up a thread, for burying it: its
+     * transcript, the folder beside it (subagents, tool results), and the
+     * sessions it carried on from (hidden behind it in the list; with it gone
+     * they'd rise again). Empty when Claude has no such thread.
+     */
+    threadFiles(threadId: string): string[] {
+        const sessionPath = this.sessionPathForThread(threadId);
+        if (!sessionPath) {
+            return [];
+        }
+        const projectDir = path.dirname(sessionPath);
+        const buried = new Set([threadId]);
+        const others = this.sessionFiles(projectDir).filter((filePath) => filePath !== sessionPath);
+        for (let found = true; found;) {
+            found = false;
+            for (const filePath of others) {
+                const id = path.basename(filePath, '.jsonl');
+                const successor = buried.has(id) ? null : this.continuedIn(filePath);
+                if (successor && buried.has(successor)) {
+                    buried.add(id);
+                    found = true;
+                }
+            }
+        }
+        const files: string[] = [];
+        for (const id of buried) {
+            for (const candidate of [path.join(projectDir, `${id}.jsonl`), path.join(projectDir, id)]) {
+                if (fs.existsSync(candidate)) {
+                    files.push(candidate);
+                }
+            }
+        }
+        return files;
+    }
+
     async getThreadThought(
         threadId: string,
         _workspacePath: string,

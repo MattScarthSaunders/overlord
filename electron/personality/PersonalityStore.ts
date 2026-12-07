@@ -17,6 +17,11 @@ type StoreFile = {
     personalities: Record<string, Personality>;
     settings: AppSettings;
     closedThreads: string[];
+    /**
+     * Threads thrown in the fire: dead from then on (in the graveyard, to be
+     * buried for good from there), by when. Alive again if they carry on after.
+     */
+    killedThreads: Record<string, number>;
     /** Threads that finish without the done sound. */
     mutedThreads: string[];
     threadMessages: Record<string, ChatMessage[]>;
@@ -199,6 +204,36 @@ export class PersonalityStore {
         this.write(store);
     }
 
+    /** Thrown in the fire: dead from now (see killedThreads). */
+    killThread(threadId: string, at: number) {
+        const store = this.read();
+        store.killedThreads[threadId] = at;
+        this.write(store);
+    }
+
+    /** Every thread thrown in the fire, by when (read once for a whole list). */
+    killedThreads(): Record<string, number> {
+        return this.read().killedThreads;
+    }
+
+    /** Carried on since it was killed: alive again. */
+    reviveThread(threadId: string) {
+        const store = this.read();
+        if (threadId in store.killedThreads) {
+            delete store.killedThreads[threadId];
+            this.write(store);
+        }
+    }
+
+    /** A buried thread: nothing to remember about it any more. */
+    forgetThread(threadId: string) {
+        const store = this.read();
+        delete store.killedThreads[threadId];
+        store.closedThreads = store.closedThreads.filter((id) => id !== threadId);
+        store.mutedThreads = store.mutedThreads.filter((id) => id !== threadId);
+        this.write(store);
+    }
+
     mutedThreads(): string[] {
         return this.read().mutedThreads;
     }
@@ -343,6 +378,7 @@ export class PersonalityStore {
                 audio: readAudioSettings(parsed.settings?.audio),
             },
             closedThreads: parsed.closedThreads ?? [],
+            killedThreads: parsed.killedThreads && typeof parsed.killedThreads === 'object' ? parsed.killedThreads : {},
             mutedThreads: Array.isArray(parsed.mutedThreads) ? parsed.mutedThreads : [],
             threadMessages: parsed.threadMessages ?? {},
             mcpTokens: Array.isArray(parsed.mcpTokens) ? parsed.mcpTokens : [],
@@ -393,6 +429,7 @@ export class PersonalityStore {
                 audio: readAudioSettings(null),
             },
             closedThreads: [],
+            killedThreads: {},
             mutedThreads: [],
             threadMessages: {},
             mcpTokens: [],

@@ -129,6 +129,22 @@ export class CharacterStage {
         this.relayout();
     }
 
+    /** The character whose element this is (or is inside), if any. */
+    characterAt(target: Element): CharacterEntity | null {
+        const host = target.closest('.character-slot');
+        for (const slot of this.slots.values()) {
+            if (slot.host === host) {
+                return slot.entity;
+            }
+        }
+        return null;
+    }
+
+    /** Which way a character faces (1 right, the art's way; -1 left). */
+    facingOf(id: string): 1 | -1 {
+        return this.slots.get(id)?.signals.facing ?? 1;
+    }
+
     /** A character's element, if it's on the stage. */
     characterElement(id: string): HTMLElement | null {
         return this.slots.get(id)?.host ?? null;

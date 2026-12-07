@@ -67,6 +67,22 @@ SIT_TAP = [         # ... toes tapping
     'bbbbbbbbbbb',
     'bbbbbbbbbbbb',
 ]
+DANGLE = [          # held up off the ground: legs hanging, toes pointing down
+    '.bbbbbbbbb',
+    '..bbbbbbbb',
+    '..bbb..bbb',
+    '...G....G',
+    '...G....G',
+    '...G....G',
+]
+DANGLE_KICK = [     # ... the front leg kicked out
+    '.bbbbbbbbb',
+    '..bbbbbbbbb',
+    '..bbb...bbb',
+    '...G.....GG',
+    '...G......G',
+    '...G',
+]
 LEGS = {
     'stand': (BODY[10:], BODY_X, 35),
     'wide': (WIDE, BODY_X, 35),
@@ -76,6 +92,8 @@ LEGS = {
     'sit_tap': (SIT_TAP, 28, 36),
     'hop_back': (HOP_BACK, BODY_X, 35),
     'hop_front': (HOP_FRONT, BODY_X, 35),
+    'dangle': (DANGLE, BODY_X, 35),
+    'dangle_kick': (DANGLE_KICK, BODY_X, 35),
 }
 SINK = {'crouch': 2, 'sit': 3, 'sit_tap': 3}
 
