@@ -18,20 +18,43 @@
                     class="dead-scroll"
                     placement="inline"
                     :title="pileList.kind === 'dead' ? `${pileList.threads.length} fallen` : `${pileList.threads.length} asleep`"
-                    subtitle="Click one to open its thread"
+                    :subtitle="pileList.kind === 'dead' ? 'Click one to open its thread, or bury it for good' : 'Click one to open its thread'"
                     @close="closeDeadList"
                 >
+                    <p v-if="buryError" class="status bury-error">{{ buryError }}</p>
                     <ul class="ink-list">
-                        <li v-for="thread in pileList.threads" :key="thread.id">
+                        <li v-for="thread in pileList.threads" :key="thread.id" class="pile-entry">
                             <button
                                 type="button"
                                 class="ink-row"
-                                :class="{ 'is-active': thread.id === selectedThreadId }"
+                                :class="{ 'is-active': thread.id === selectedThreadId, 'is-holding': holdingId === thread.id }"
+                                :style="{ '--hold-ms': `${holdMs}ms` }"
+                                :disabled="buryingId === thread.id"
                                 @click="onDeadThreadSelect(thread)"
                             >
+                                <span v-if="holdingId === thread.id" class="bury-fill" aria-hidden="true" />
                                 <span class="name">{{ thread.label }}</span>
-                                <span class="hint detail">{{ thread.detail }}</span>
+                                <span v-if="holdingId === thread.id" class="hint detail is-warning">Keep holding to bury for good…</span>
+                                <span v-else-if="buryingId === thread.id" class="hint detail is-warning">Burying…</span>
+                                <span v-else class="hint detail">{{ thread.detail }}</span>
                             </button>
+                            <RuneButton
+                                v-if="pileList.kind === 'dead'"
+                                icon="trash"
+                                size="small"
+                                :tone="holdingId === thread.id ? 'gold' : 'cyan'"
+                                label="Hold to bury this thread for good"
+                                :disabled="buryingId !== null"
+                                @pointerdown.prevent="startHold(thread)"
+                                @pointerup="cancelHold"
+                                @pointerleave="cancelHold"
+                                @pointercancel="cancelHold"
+                                @keydown.enter.prevent="startHold(thread)"
+                                @keydown.space.prevent="startHold(thread)"
+                                @keyup.enter="cancelHold"
+                                @keyup.space="cancelHold"
+                                @blur="cancelHold"
+                            />
                         </li>
                     </ul>
                 </ScrollPanel>
@@ -49,6 +72,7 @@
         <!-- Over the bottom bar: the scene sits under it, so the scroll is put
              at the top of the page rather than in here. -->
         <Teleport to="body">
+            <FireChoice :offering="offering" @answer="answerOffer" />
             <Transition :css="false" @leave="rollAway">
                 <ThreadFinderPanel
                     v-if="finderOpen"
@@ -64,9 +88,13 @@
 
 <script setup lang="ts">
 import ScrollPanel from '../components/scroll/ScrollPanel.vue';
+import RuneButton from '../components/scroll/RuneButton.vue';
 import { rollAway } from '../components/scroll/scrollMotion.js';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { CampLife, fanFromFire } from '../characters/CampLife.js';
+import { CampLife, fanFromFire, fireInStage } from '../characters/CampLife.js';
+import { GoblinGrab } from '../characters/GoblinGrab.js';
+import FireChoice from '../components/FireChoice.vue';
+import { useFireOffer } from '../composables/useFireOffer.js';
 import { GraveyardLayer } from '../characters/GraveyardLayer.js';
 import { CharacterStage, type StageItem } from '../characters/CharacterStage.js';
 import type {
@@ -109,6 +137,13 @@ const finderOpen = ref(false);
 const pileList = ref<{ kind: 'dead' | 'sleeping'; threads: PileThread[] } | null>(null);
 const deadPileThreads = ref<PileThread[]>([]);
 const sleepingThreads = ref<PileThread[]>([]);
+// Burying from the list of the fallen: press and hold a row's stone while
+// the row fills; let go early and nothing happens. One at a time.
+const holdMs = 1200;
+const holdingId = ref<string | null>(null);
+const buryingId = ref<string | null>(null);
+const buryError = ref<string | null>(null);
+let holdTimer: ReturnType<typeof setTimeout> | null = null;
 const personality = ref<FacePersonality | null>(null);
 // The thread whose agent is shown in the embedded terminal panel.
 const terminalThread = ref<{ id: string; title: string } | null>(null);
@@ -119,6 +154,8 @@ let stage: CharacterStage | null = null;
 let camp: CampLife | null = null;
 // The dead, as headstones among the trees.
 let graveyard: GraveyardLayer | null = null;
+// Goblins picked up by the scruff and dropped.
+let grab: GoblinGrab | null = null;
 const live = useLiveRefresh(() => refresh(false));
 
 onMounted(async () => {
@@ -145,10 +182,12 @@ watch(
 );
 
 onBeforeUnmount(() => {
+    cancelHold();
     live.stop();
     setParallaxScroll(0);
     setBackdropFire(null);
     setBackdropBanner(null);
+    grab?.destroy();
     camp?.destroy();
     graveyard?.destroy();
     stage?.destroy();
@@ -168,6 +207,7 @@ async function setupStage() {
     if (!stageEl.value) {
         return;
     }
+    grab?.destroy();
     camp?.destroy();
     graveyard?.destroy();
     stage?.destroy();
@@ -177,6 +217,14 @@ async function setupStage() {
     setParallaxScroll(0);
     stage = new CharacterStage(stageEl.value);
     camp = new CampLife(stage);
+    const grabRoot = stage.element;
+    grab = new GoblinGrab(stage, camp, {
+        // A horde has a banner, not a fire.
+        fire: () => (bandProvider(props.workspaceId) ? null : fireInStage(grabRoot)),
+        offer: offerToFire,
+        // Dead now: off to the graveyard.
+        burned: () => void refresh(false),
+    });
     graveyard = new GraveyardLayer(stage.element, openGraveyard);
     // The goblins' row fans out from the fire, nearest first.
     const stageRoot = stage.element;
@@ -195,7 +243,11 @@ async function setupStage() {
 
 /** The graveyard or the sleeping heap: list who's there (or open the only one). */
 function openPile(kind: 'dead' | 'sleeping', pile: PileThread[]) {
-    if (pile.length === 1) {
+    cancelHold();
+    buryError.value = null;
+    // A lone sleeper just wakes; the graveyard always lists its dead, so even
+    // the last of them can be buried.
+    if (kind === 'sleeping' && pile.length === 1) {
         const only = pile[0]!;
         pileList.value = null;
         openTerminal(only.id, only.label, only.detail);
@@ -247,7 +299,52 @@ watch(() => props.initialThreadId, (threadId) => {
 });
 
 function closeDeadList() {
+    cancelHold();
     pileList.value = null;
+}
+
+function startHold(thread: PileThread) {
+    // A held key repeats: the hold already under way carries on.
+    if (buryingId.value || holdingId.value === thread.id) {
+        return;
+    }
+    cancelHold();
+    buryError.value = null;
+    holdingId.value = thread.id;
+    holdTimer = setTimeout(() => {
+        holdTimer = null;
+        holdingId.value = null;
+        void bury(thread);
+    }, holdMs);
+}
+
+function cancelHold() {
+    if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+    }
+    holdingId.value = null;
+}
+
+async function bury(thread: PileThread) {
+    buryingId.value = thread.id;
+    try {
+        const result = await window.overlordApp.buryThread(props.workspaceId, thread.id);
+        if (!result.buried) {
+            buryError.value = result.reason;
+            return;
+        }
+        if (terminalThread.value?.id === thread.id) {
+            closeTerminal();
+        }
+        // Its ghost rises from one of the graves, which then sinks away.
+        graveyard?.releaseGhost();
+        await refresh(false);
+    } catch (error) {
+        buryError.value = error instanceof Error ? error.message : String(error);
+    } finally {
+        buryingId.value = null;
+    }
 }
 
 function onDeadThreadSelect(thread: PileThread) {
@@ -255,6 +352,16 @@ function onDeadThreadSelect(thread: PileThread) {
     pileList.value = null;
     openTerminal(thread.id, thread.label, thread.detail);
 }
+
+// A goblin dropped over the fire: save it, or kill its thread off.
+const { offering, offer: offerToFire, answer: answerOffer } = useFireOffer({
+    kill: (id) => window.overlordApp.killThread(props.workspaceId, id),
+    killed(id) {
+        if (terminalThread.value?.id === id) {
+            closeTerminal();
+        }
+    },
+});
 
 async function refresh(showLoading = true) {
     if (!stage) {
@@ -345,8 +452,9 @@ async function refresh(showLoading = true) {
     graveyard?.setDead(dead.length);
     // Keep an open list in step with who's there now.
     if (pileList.value) {
-        const threads = pileList.value.kind === 'dead' ? deadPileThreads.value : sleepingThreads.value;
-        pileList.value = threads.length > 1 ? { kind: pileList.value.kind, threads } : null;
+        const kind = pileList.value.kind;
+        const threads = kind === 'dead' ? deadPileThreads.value : sleepingThreads.value;
+        pileList.value = threads.length > (kind === 'dead' ? 0 : 1) ? { kind, threads } : null;
     }
     if (stage) {
         await stage.setCharacters(items, 'thoughts');
@@ -413,6 +521,56 @@ defineExpose({
     right: 6px;
     width: min(408px, 46%);
     height: min(480px, calc(100% - 12px));
+}
+
+.dead-scroll .pile-entry {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dead-scroll .pile-entry .ink-row {
+    flex: 1;
+    min-width: 0;
+}
+
+.dead-scroll .pile-entry .rune-button {
+    flex: none;
+}
+
+.dead-scroll .pile-entry .ink-row {
+    position: relative;
+    overflow: hidden;
+}
+
+/* Fills the row from the left while the stone is held; full means buried. */
+.dead-scroll .bury-fill {
+    position: absolute;
+    inset: 0;
+    background: rgba(140, 32, 24, 0.28);
+    transform-origin: left;
+    transform: scaleX(0);
+    animation: bury-fill var(--hold-ms) linear forwards;
+    pointer-events: none;
+}
+
+.dead-scroll .ink-row.is-holding {
+    border-color: var(--wax);
+}
+
+@keyframes bury-fill {
+    to {
+        transform: scaleX(1);
+    }
+}
+
+.dead-scroll .is-warning {
+    color: var(--wax);
+}
+
+.dead-scroll .bury-error {
+    margin: 0 0 8px;
+    color: var(--wax);
 }
 
 .dead-scroll .ink-row.is-active {

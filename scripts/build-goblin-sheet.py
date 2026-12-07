@@ -4,7 +4,8 @@ Reads the original reduced sheet (base.png / base.json) and writes sheet.png /
 sheet.json with:
   * the original clips (idle -> 'fidget', sleeping, dead, rolling, wave)
   * the drawn clips: work (read, think, chop, anvil, weld, write) and idle
-    pastimes (idle, pockets, whistle, gum, sit), see goblin_sheet/clips.py
+    pastimes (idle, pockets, whistle, gum, sit), and being handled (dangle,
+    fall, land), see goblin_sheet/clips.py
   * walk and run, lifted from the full original sheet (full/) with its
     red-eyed, dagger-holding look turned back into ours
 
@@ -23,7 +24,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from goblin_sheet.clips import IDLE, WORK
+from goblin_sheet.clips import HANDLED, IDLE, WORK
 from goblin_sheet.palette import COLS, FS, PAL, RES
 from goblin_sheet.remaster import RAMPS, TUNIC, grid_of, render
 from goblin_sheet.rig import Frame
@@ -86,6 +87,8 @@ def main():
     clips = [(name, fn()) for name, fn in WORK]
     clips += [(name, full_clip_frames(tag_name)) for name, tag_name in FULL_CLIPS]
     clips += [(name, fn()) for name, fn in IDLE]
+    # After every other clip, so their frames keep their places on the sheet.
+    clips += [(name, fn()) for name, fn in HANDLED]
     rows = base_rows + sum(-(-len(made) // COLS) for _, made in clips)
     sheet = Image.new('RGBA', (COLS * FS * RES, rows * FS * RES), (0, 0, 0, 0))
 

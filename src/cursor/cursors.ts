@@ -57,6 +57,8 @@ type Pose = {
     thumbIn: number;
     /** Shift along the pointing direction (the jab), in art pixels. */
     reach: number;
+    /** Pinching: the index swung in (degrees, overriding its splay) to meet the thumb's tip here. */
+    pinch?: { indexSplay: number; thumbTip: Point };
 };
 
 // Index, middle, ring, little: knuckle x, length, splay (degrees).
@@ -97,7 +99,13 @@ function gauntletAt(point: Point, pose: Pose): { part: number; mat: string } | n
     const p: Point = [point[0], point[1] + pose.reach];
     const [x, y] = p;
     const parts: Array<() => string | null> = [
-        ...fingers.map(([kx, length, splay], i) => () => finger(p, [kx, -6.4], (splay * Math.PI) / 180, length, pose.curls[i]!)),
+        ...fingers.map(([kx, length, splay], i) => () => finger(
+            p,
+            [kx, -6.4],
+            ((i === 0 && pose.pinch ? pose.pinch.indexSplay : splay) * Math.PI) / 180,
+            length,
+            pose.curls[i]!,
+        )),
         // Back of the hand: a plate with a seam across the knuckles.
         () => (Math.abs(x) <= 3.5 - Math.max(0, y + 1) * 0.15 && y >= -6.9 && y <= 0.4
             ? (y > -5.4 && y < -4.7 ? 'd' : 's')
@@ -106,7 +114,7 @@ function gauntletAt(point: Point, pose: Pose): { part: number; mat: string } | n
         // pointing) tucked in along it.
         () => {
             const out = 1 - pose.thumbIn;
-            const tip: Point = [-5.6 - out * 3.4, -2.6 - out * 1.4 - pose.thumbIn * 2.2];
+            const tip: Point = pose.pinch?.thumbTip ?? [-5.6 - out * 3.4, -2.6 - out * 1.4 - pose.thumbIn * 2.2];
             const t = taper(p, [-3.8, -0.8], tip, 1.1, 0.4);
             return t === null ? null : Math.abs(t - 0.55) < 0.12 ? 'K' : 's';
         },
@@ -144,10 +152,10 @@ const sideOffsets: Point[] = [[0, 1], [1, 1], [1, 2]];
 const span = 64;
 const origin: Point = [34, 36];
 
-function buildGauntlet(pose: Pose) {
+function buildGauntlet(pose: Pose, angle = tilt) {
     // Rasterise: map each pixel centre back into the hand's frame.
-    const cos = Math.cos(-tilt);
-    const sin = Math.sin(-tilt);
+    const cos = Math.cos(-angle);
+    const sin = Math.sin(-angle);
     const front: Array<Array<{ part: number; mat: string } | null>> = [];
     for (let py = 0; py < span; py++) {
         front.push([]);
@@ -227,6 +235,32 @@ function crop(grids: string[][][], hot: Point) {
     };
 }
 
+/** A point in the hand's frame, as a pixel of a grid built at `angle`. */
+function toPixel([x, y]: Point, angle: number): Point {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return [
+        Math.round((x * cos - y * sin) * modelScale + origin[0] - 0.5),
+        Math.round((x * sin + y * cos) * modelScale + origin[1] - 0.5),
+    ];
+}
+
+/**
+ * Picking a goblin up by the scruff: the hand turned to point left (the
+ * wrist off to the right of the goblin), the index curled in to meet the
+ * thumb, the other fingers tucked away. Where they meet is the hotspot, so
+ * the goblin's collar is held between them.
+ */
+const pinchTilt = (258 * Math.PI) / 180;
+const pinchPose: Pose = {
+    curls: [0.8, 0.95, 0.95, 0.95],
+    thumbIn: 0,
+    reach: 0,
+    pinch: { indexSplay: -88, thumbTip: [-7.2, -5.4] },
+};
+/** Where index and thumb meet, in the hand's frame. */
+const pinchPoint: Point = [-7.9, -6.0];
+
 /** Frames of the loose hand slowly flexing, one full breath. */
 const flexFrames = 16;
 /** The jab: drawn back, thrust past the point, settled on it. */
@@ -247,8 +281,17 @@ function gauntlets() {
             settled[hot[1] + oy]![hot[0] + ox] = 'y';
         }
     }
+    const pinch = buildGauntlet(pinchPose, pinchTilt);
+    const pinchHot = toPixel(pinchPoint, pinchTilt);
     const { grids, hot: cropped } = crop([...idle, ...point], hot);
-    return { idle: grids.slice(0, flexFrames), point: grids.slice(flexFrames), hot: cropped };
+    const { grids: [pinchGrid], hot: pinchCropped } = crop([pinch], pinchHot);
+    return {
+        idle: grids.slice(0, flexFrames),
+        point: grids.slice(flexFrames),
+        hot: cropped,
+        pinch: pinchGrid!,
+        pinchHot: pinchCropped,
+    };
 }
 
 const quill = [
@@ -318,16 +361,18 @@ export function gauntletPicture(gold: boolean, scale: number): string {
 /** Set up the cursor images, animate them, and track pressing / selecting. */
 export function installCursors() {
     const root = document.documentElement;
-    const { idle, point, hot } = gauntlets();
+    const { idle, point, hot, pinch, pinchHot } = gauntlets();
     // Steel, or gold once the golden gauntlet is claimed (and switched on).
     const framesIn = (inks: Record<string, string>) => ({
         idle: idle.map((grid) => cursorValue(grid, ...hot, 'pointer', gauntletSize, inks)),
         point: point.map((grid) => cursorValue(grid, ...hot, 'pointer', gauntletSize, inks)),
+        pinch: cursorValue(pinch, ...pinchHot, 'grabbing', gauntletSize, inks),
     });
     const steel = framesIn(palette);
     let gold: ReturnType<typeof framesIn> | null = null;
     let idleValues = steel.idle;
     let pointValues = steel.point;
+    root.style.setProperty('--cursor-pinch', steel.pinch);
     root.style.setProperty('--cursor-quill', cursorValue(quill, 0, 15, 'text'));
     root.style.setProperty('--cursor-press', pointValues[pointValues.length - 1]!);
     let frame = -1;
@@ -335,7 +380,9 @@ export function installCursors() {
         if (gilded) {
             gold ??= framesIn(goldPalette);
         }
-        ({ idle: idleValues, point: pointValues } = gilded && gold ? gold : steel);
+        const set = gilded && gold ? gold : steel;
+        ({ idle: idleValues, point: pointValues } = set);
+        root.style.setProperty('--cursor-pinch', set.pinch);
         root.style.setProperty('--cursor-point', idleValues[Math.max(0, frame)]!);
         root.style.setProperty('--cursor-press', pointValues[pointValues.length - 1]!);
     });

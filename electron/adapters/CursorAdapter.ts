@@ -311,6 +311,30 @@ export class CursorAdapter implements AgentAdapter {
     }
 
     /**
+     * Everything on disk that makes up a cursor-agent chat, for burying it:
+     * its chat folder (`~/.cursor/chats/<hash>/<id>`) and its transcript
+     * folders (`~/.cursor/projects/<project>/agent-transcripts/<id>`). Empty
+     * for a cloud agent or an editor chat, which live in Cursor's own
+     * database and servers rather than in files of their own.
+     */
+    threadFiles(threadId: string): string[] {
+        if (this.cloud.owns(threadId)) {
+            return [];
+        }
+        const cursorHome = path.join(os.homedir(), '.cursor');
+        const chatDirs = subfolders(path.join(cursorHome, 'chats'))
+            .map((hashDir) => path.join(hashDir, threadId))
+            .filter((dir) => isFolder(dir));
+        if (!chatDirs.length) {
+            return [];
+        }
+        const transcriptDirs = subfolders(path.join(cursorHome, 'projects'))
+            .map((projectDir) => path.join(projectDir, 'agent-transcripts', threadId))
+            .filter((dir) => isFolder(dir));
+        return [...chatDirs, ...transcriptDirs];
+    }
+
+    /**
      * Whether `cursor-agent --resume` can pick this thread up. Only chats the
      * CLI itself recorded (with a conversation) qualify; threads from the
      * Cursor editor's agent panel live elsewhere and the CLI would start an
@@ -1605,5 +1629,23 @@ function firstQuery(transcriptPath: string): string | null {
         return text.length > 60 ? `${text.slice(0, 59)}…` : text;
     } catch {
         return null;
+    }
+}
+
+/** The folders directly inside `root` (none if it isn't there). */
+function subfolders(root: string): string[] {
+    if (!fs.existsSync(root)) {
+        return [];
+    }
+    return fs.readdirSync(root, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => path.join(root, entry.name));
+}
+
+function isFolder(dir: string): boolean {
+    try {
+        return fs.statSync(dir).isDirectory();
+    } catch {
+        return false;
     }
 }

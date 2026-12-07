@@ -2,6 +2,7 @@ import nearTreesUrl from '../assets/forestBackground/2.png';
 import { skeletonPileForDeadCount } from '../assets/skeleton-pile/SkeletonPileSheet.js';
 import { getParallaxScroll, onParallaxScroll } from '../forest/parallaxScroll.js';
 import { fireInStage } from './CampLife.js';
+import { ghostFrameCount, ghostFrames } from './ghost.js';
 
 /**
  * The thread view's dead: headstones in the ground among the near trees
@@ -45,6 +46,14 @@ const tiers: Record<Tier, { reach: number; maxStones: number }> = {
 
 // Stones are drawn at this many screen px per art px, at a 1000px-tall window.
 const artScale = 3.4;
+
+// A buried thread's ghost: how long it takes to rise out of sight, how high
+// it goes (in near-tree picture rows), and how long each frame of its tail's
+// wiggle shows. Its grave sinks away once it's out.
+const ghostRiseMs = 4200;
+const ghostRiseRows = 620;
+const ghostFrameMs = 130;
+const graveSinkMs = 1400;
 
 type Shape = 'round' | 'cross' | 'slab' | 'peak';
 
@@ -225,6 +234,9 @@ export class GraveyardLayer {
     private layoutToken = 0;
     private onOpen: () => void;
     private unsubscribeScroll: () => void;
+    /** The grave a ghost has just left: it goes when the count next drops. */
+    private emptied: Stone | null = null;
+    private ghosts = new Set<{ el: HTMLElement; frame: number }>();
 
     constructor(stageRoot: HTMLElement, onOpen: () => void) {
         this.stageRoot = stageRoot;
@@ -247,11 +259,104 @@ export class GraveyardLayer {
         this.layoutToken += 1;
         this.unsubscribeScroll();
         this.root.remove();
+        for (const ghost of this.ghosts) {
+            cancelAnimationFrame(ghost.frame);
+            ghost.el.remove();
+        }
+        this.ghosts.clear();
+    }
+
+    /**
+     * A thread's been buried: its ghost rises from one of the graves (any
+     * that can be seen) up into the sky, and that grave sinks away with the
+     * next, smaller count.
+     */
+    releaseGhost() {
+        const view = this.view();
+        const visible = this.stones.filter((stone) => !stone.el.classList.contains('is-behind-fire'));
+        const pool = visible.length ? visible : this.stones;
+        const stone = pool[Math.floor(Math.random() * pool.length)];
+        if (!view || !stone) {
+            return;
+        }
+        this.emptied = stone;
+        const pictures = ghostFrames();
+        const canvas = document.createElement('canvas');
+        canvas.width = pictures[0]!.width;
+        canvas.height = pictures[0]!.height;
+        const ctx = canvas.getContext('2d')!;
+        const el = document.createElement('div');
+        el.className = 'graveyard-ghost';
+        el.appendChild(canvas);
+        // On the stage, not in the layer: it goes on rising if the last grave goes.
+        this.stageRoot.appendChild(el);
+        const ghost = { el, frame: 0 };
+        this.ghosts.add(ghost);
+        // It rises from the grave's foot, a little to one side or the other.
+        const sway = Math.random() < 0.5 ? -1 : 1;
+        const startedAt = performance.now();
+        let shownFrame = -1;
+        const step = (now: number) => {
+            const elapsed = now - startedAt;
+            const progress = Math.min(1, elapsed / ghostRiseMs);
+            const current = this.view();
+            if (progress >= 1 || !current) {
+                this.ghosts.delete(ghost);
+                el.remove();
+                return;
+            }
+            const frame = Math.floor(elapsed / ghostFrameMs) % ghostFrameCount;
+            if (frame !== shownFrame) {
+                shownFrame = frame;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(pictures[frame]!, 0, 0);
+            }
+            // Slow out of the ground, then drifting faster up and away.
+            const rise = ghostRiseRows * progress ** 1.5;
+            const drift = sway * (Math.sin(progress * Math.PI * 2.4) * 14 + progress * 40);
+            const { x, y } = this.toStage(current, stone.x + drift, stone.row - rise);
+            // Growing out of the grave, and smaller as it goes off into the distance.
+            const emerge = Math.min(1, progress / 0.12);
+            const scale = current.k * (1 - stone.depth * 0.4) * (0.55 + 0.45 * emerge) * (1 - 0.35 * progress);
+            const fadeIn = Math.min(1, progress / 0.1);
+            const fadeOut = Math.min(1, (1 - progress) / 0.35);
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.style.transform = `translate(-50%, -100%) scale(${scale}) rotate(${Math.sin(progress * Math.PI * 2.4) * sway * 4}deg)`;
+            el.style.opacity = `${0.78 * fadeIn * fadeOut}`;
+            ghost.frame = requestAnimationFrame(step);
+        };
+        canvas.style.width = `${canvas.width * artScale}px`;
+        canvas.style.height = `${canvas.height * artScale}px`;
+        el.style.opacity = '0';
+        ghost.frame = requestAnimationFrame(step);
     }
 
     /** How many have fallen (0 hides the graveyard). */
     setDead(count: number) {
         const tier = skeletonPileForDeadCount(count);
+        const emptied = this.emptied;
+        this.emptied = null;
+        // One fewer than shown, and a ghost has just left one of them: that
+        // grave sinks away and the rest stay where they are.
+        const shownNow = tier ? Math.min(count, tiers[tier].maxStones) : 0;
+        if (emptied && this.stones.includes(emptied) && shownNow === this.shown - 1 && (!tier || tier === this.tier)) {
+            this.sink(emptied);
+            this.shown = shownNow;
+            if (!tier) {
+                // The last of them: the graveyard goes once its grave has.
+                const token = ++this.layoutToken;
+                this.labelEl.textContent = '';
+                setTimeout(() => {
+                    if (token === this.layoutToken) {
+                        this.setDead(0);
+                    }
+                }, graveSinkMs);
+                return;
+            }
+            this.labelEl.textContent = count === 1 ? '1 fallen' : `${count} fallen`;
+            return;
+        }
         this.root.hidden = !tier;
         // At its biggest, it has its own sound (src/audio/ambience.ts).
         this.root.classList.toggle('is-biggest', tier === 'huge');
@@ -336,6 +441,14 @@ export class GraveyardLayer {
         const middle = view.width / 2;
         screenX += Math.round((middle - screenX) / tile) * tile;
         return { x: view.left + screenX, y: view.top + row * view.k };
+    }
+
+    /** A grave its ghost has left: it sinks into the ground and is gone. */
+    private sink(stone: Stone) {
+        this.stones = this.stones.filter((other) => other !== stone);
+        stone.el.style.setProperty('--sink-ms', `${graveSinkMs}ms`);
+        stone.el.classList.add('is-emptied');
+        setTimeout(() => stone.el.remove(), graveSinkMs);
     }
 
     private clearStones() {

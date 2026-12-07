@@ -78,6 +78,8 @@ const api: OverlordAppApi = {
         ipcRenderer.invoke('regeneratePersonality', workspaceId),
     closeThread: (threadId) => ipcRenderer.invoke('closeThread', threadId),
     reopenThread: (threadId) => ipcRenderer.invoke('reopenThread', threadId),
+    killThread: (workspaceId, threadId) => ipcRenderer.invoke('killThread', workspaceId, threadId),
+    buryThread: (workspaceId, threadId) => ipcRenderer.invoke('buryThread', workspaceId, threadId),
     mutedThreads: () => ipcRenderer.invoke('mutedThreads'),
     setThreadMuted: (threadId, muted) => ipcRenderer.invoke('setThreadMuted', threadId, muted),
     listWorkspaceThreads: (workspaceId) =>

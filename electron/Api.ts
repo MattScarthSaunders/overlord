@@ -40,6 +40,16 @@ export type ThreadSummary = {
     updatedAt: number | null;
 };
 
+/** Burying a dead thread: what went to the Trash, or why it couldn't be. */
+export type BuryResult =
+    | { buried: true; files: string[] }
+    | { buried: false; reason: string };
+
+/** Throwing a thread in the fire: dead now, or why it couldn't be. */
+export type KillResult =
+    | { killed: true }
+    | { killed: false; reason: string };
+
 export type GoblinMatch = {
     goblinName: string;
     threadId: string;
@@ -515,6 +525,10 @@ export type OverlordAppApi = {
     regeneratePersonality: (workspaceId: string) => Promise<Personality>;
     closeThread: (threadId: string) => Promise<void>;
     reopenThread: (threadId: string) => Promise<void>;
+    /** Throw an idle or sleeping thread in the fire: dead from now on (it's buried from the graveyard). */
+    killThread: (workspaceId: string, threadId: string) => Promise<KillResult>;
+    /** Take a dead thread out of its provider's history for good (to the Trash). */
+    buryThread: (workspaceId: string, threadId: string) => Promise<BuryResult>;
     /** Threads whose done sound is muted. */
     mutedThreads: () => Promise<string[]>;
     setThreadMuted: (threadId: string, muted: boolean) => Promise<void>;

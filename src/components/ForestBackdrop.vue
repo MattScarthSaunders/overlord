@@ -28,6 +28,9 @@
                 <span class="statue-plaque">Our Overlord</span>
             </div>
         </div>
+        <!-- Time slowed (src/forest/timeScale.ts): the colour drains from
+             everything behind the fire. -->
+        <div class="time-slow-veil" />
         <template v-if="fireMode">
             <!-- Thread view: we've walked up to the workspace's campfire. -->
             <div class="fire-vignette" />
@@ -46,7 +49,15 @@
                 <div
                     ref="fireEl"
                     class="backdrop-fire"
+                    :class="{ 'is-targeted': fireTargeted }"
                     :style="fireStyle"
+                />
+                <!-- A goblin going into the flames: they flare up (re-made each time to replay). -->
+                <div
+                    v-if="flareKey"
+                    :key="flareKey"
+                    class="fire-flare"
+                    :style="lightStyle"
                 />
             </template>
         </template>
@@ -74,9 +85,11 @@ import {
     fireRingRowsUp,
     onBackdropBanner,
     onBackdropFire,
+    onBackdropFireEffect,
     onBackdropStatue,
 } from '../forest/backdropFire.js';
 import { onParallaxScroll } from '../forest/parallaxScroll.js';
+import { timeScale } from '../forest/timeScale.js';
 import { hasUnlocked } from '../progress/level.js';
 import OverlordStatue from './overlord/OverlordStatue.vue';
 
@@ -94,6 +107,9 @@ let banner: BannerArt | null = null;
 const fireScale = ref(3);
 let unsubscribeScroll: (() => void) | null = null;
 let unsubscribeFire: (() => void) | null = null;
+let unsubscribeFireEffect: (() => void) | null = null;
+const fireTargeted = ref(false);
+const flareKey = ref(0);
 let unsubscribeStatue: (() => void) | null = null;
 const statueShown = ref(false);
 let resizeObserver: ResizeObserver | null = null;
@@ -109,6 +125,10 @@ onMounted(() => {
     });
     unsubscribeFire = onBackdropFire((next) => {
         fireMode.value = next;
+    });
+    unsubscribeFireEffect = onBackdropFireEffect((next) => {
+        fireTargeted.value = next.targeted;
+        flareKey.value = next.flare;
     });
     unsubscribeBanner = onBackdropBanner((crest) => {
         bannerCrest.value = crest;
@@ -130,6 +150,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     unsubscribeScroll?.();
     unsubscribeFire?.();
+    unsubscribeFireEffect?.();
     unsubscribeBanner?.();
     banner?.stop();
     unsubscribeStatue?.();
@@ -170,7 +191,8 @@ function tick(ts: number) {
     if (!lastTs) {
         lastTs = ts;
     }
-    const delta = Math.min(ts - lastTs, 250);
+    // Slowed with the rest of the camp (a goblin held over it).
+    const delta = Math.min(ts - lastTs, 250) * timeScale();
     lastTs = ts;
     if (!clip || clip.frames.length < 2) {
         return;
@@ -363,6 +385,56 @@ function layerStyle(src: string, factor: number) {
     image-rendering: pixelated;
     image-rendering: crisp-edges;
     transform-origin: center bottom;
+}
+
+.time-slow-veil {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    backdrop-filter: saturate(0.25) brightness(0.72);
+    opacity: 0;
+    transition: opacity 0.45s ease;
+}
+
+:global(html.time-slowed) .time-slow-veil {
+    opacity: 1;
+}
+
+/* A goblin held over it: a crisp red outline round the flames' pixels. */
+.backdrop-fire.is-targeted {
+    filter:
+        drop-shadow(1px 0 0 #e0262a)
+        drop-shadow(-1px 0 0 #e0262a)
+        drop-shadow(0 1px 0 #e0262a)
+        drop-shadow(0 -1px 0 #e0262a)
+        drop-shadow(0 0 6px rgba(224, 38, 42, 0.6));
+}
+
+/* A goblin going in: a burst of light round the fire that fades. */
+.fire-flare {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    background: radial-gradient(
+        ellipse 30% 40% at var(--fire-x) var(--fire-y),
+        rgba(255, 206, 110, 0.9),
+        rgba(255, 120, 40, 0.35) 40%,
+        rgba(255, 80, 20, 0) 100%
+    );
+    animation: fire-flare 1.2s ease-out forwards;
+}
+
+@keyframes fire-flare {
+    from {
+        opacity: 0;
+    }
+    15% {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
 }
 
 .backdrop-banner {

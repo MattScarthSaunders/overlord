@@ -1,5 +1,6 @@
 import {
     goblinIdleClipIds,
+    goblinScruff,
     goblinSheet,
     goblinWorkClipIds,
     type GoblinClipId,
@@ -13,6 +14,7 @@ import {
     loadGoblinTunics,
     pickGoblinTunic,
 } from '../../assets/goblin-scout/GoblinTunics.js';
+import { timeScale } from '../../forest/timeScale.js';
 import { pickUnlocked } from '../../progress/level.js';
 import { addSleepingBag, syncSleepingBag } from '../sleepingBag.js';
 import type { CharacterPresenter } from './CharacterPresenter.js';
@@ -158,8 +160,12 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
     let pastimeLeft = pastimeDuration();
     let motion: 'walk' | 'run' | null = null;
     let facing: 1 | -1 = 1;
+    let handled: PresenterSignals['handled'] = null;
 
     function currentClipId(): GoblinClipId {
+        if (handled) {
+            return handled.pose;
+        }
         if (motion) {
             return motion;
         }
@@ -167,6 +173,26 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             return 'wave';
         }
         return activityClip(activity, work, pastime);
+    }
+
+    /**
+     * Mirrored to face left (the art faces right), and swung about the
+     * scruff while held. The sprite scales up from its bottom middle, so the
+     * swing turns about the scruff's offset from there.
+     */
+    function applyTransform() {
+        if (!spriteEl) {
+            return;
+        }
+        const angle = handled?.angle ?? 0;
+        if (!angle) {
+            spriteEl.style.transform = facing < 0 ? 'scale(-2.5, 2.5)' : '';
+            return;
+        }
+        const size = goblinSheet.frameSize;
+        const dx = (goblinScruff.x - size / 2) * 2.5 * facing;
+        const dy = (goblinScruff.y - size) * 2.5;
+        spriteEl.style.transform = `translate(${dx}px, ${dy}px) rotate(${angle}deg) translate(${-dx}px, ${-dy}px) scale(${2.5 * facing}, 2.5)`;
     }
 
     function applyFrame(frame: SpriteFrame) {
@@ -214,7 +240,8 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
         if (!lastTs) {
             lastTs = ts;
         }
-        const delta = ts - lastTs;
+        // Slowed with the rest of the camp (a goblin held over the fire).
+        const delta = (ts - lastTs) * timeScale();
         elapsed += delta;
         lastTs = ts;
         if (activity === 'active' && !motion) {
@@ -323,13 +350,13 @@ export function createGoblinScoutPresenter(): CharacterPresenter {
             if ('motion' in signals) {
                 motion = signals.motion ?? null;
             }
-            if (signals.facing && signals.facing !== facing) {
-                facing = signals.facing;
-                if (spriteEl) {
-                    // Mirror the sprite (the art faces right).
-                    spriteEl.style.transform = facing < 0 ? 'scale(-2.5, 2.5)' : '';
-                }
+            if ('handled' in signals) {
+                handled = signals.handled ?? null;
             }
+            if (signals.facing) {
+                facing = signals.facing;
+            }
+            applyTransform();
             root.classList.toggle('is-hover', hovering);
             root.classList.toggle('is-selected', Boolean(signals.selected));
             root.classList.remove(

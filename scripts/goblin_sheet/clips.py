@@ -600,6 +600,55 @@ def dance_frames():
     return out
 
 
+# ------------------------------------------------------------------- handled
+# Picked up by the scruff of its tunic and dropped again (the thread view's
+# GoblinGrab). The scruff, the point it hangs from, is the back of the
+# collar: (29.5, 32), the same in every frame (GoblinSheet.goblinScruff).
+def dangle_frames():
+    """Held up by the scruff: hanging limp, blinking, the odd little kick."""
+    poses = [
+        ('dangle', {}, 1000), ('dangle', {'blink': True}, 110), ('dangle', {}, 700),
+        ('dangle_kick', {}, 180), ('dangle', {}, 160), ('dangle_kick', {}, 180),
+        ('dangle', {}, 900), ('dangle', {'twitch': True}, 160),
+    ]
+    out = []
+    for legs, kw, duration in poses:
+        f = Frame(duration)
+        f.body(legs=legs, **kw)
+        f.arm('back', (27, 35))                      # arms hanging straight down
+        f.arm('front', (36, 35))
+        out.append(f)
+    return out
+
+
+def fall_frames():
+    """Dropped: arms up and flailing, legs all over the place."""
+    out = []
+    for legs, far, near in (('wide', (25, 27), (38, 27)), ('hop_front', (26, 26), (37, 26))):
+        f = Frame(90)
+        f.body(legs=legs)
+        f.arm('back', far)
+        f.arm('front', near)
+        out.append(f)
+    return out
+
+
+def land_frames():
+    """Hitting the ground: squashed down, arms out for balance."""
+    f = Frame(260)
+    f.body(legs='crouch')
+    f.arm('back', (25, 33))
+    f.arm('front', (39, 33))
+    return [f]
+
+
+HANDLED = [
+    ('dangle', dangle_frames),
+    ('fall', fall_frames),
+    ('land', land_frames),
+]
+
+
 WORK = [
     ('read', read_frames),
     ('think', think_frames),

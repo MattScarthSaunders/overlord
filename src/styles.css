@@ -200,6 +200,80 @@ input:focus-visible {
         drop-shadow(0 0 7px rgba(61, 180, 255, 0.35));
 }
 
+/* Time slowed (a goblin dropped over the fire, src/forest/timeScale.ts):
+   the colour drains from the camp (and from the forest behind it, under a
+   veil in ForestBackdrop), all but the fire itself. */
+.stage-scroller {
+    transition: filter 0.45s ease;
+}
+
+html.time-slowed .stage-scroller {
+    filter: saturate(0.25) brightness(0.72);
+}
+
+/* Into the fire (GoblinGrab): a flash, burnt black, and withered away to
+   nothing into its feet, shaking as it goes; a puff of smoke follows. */
+.character-slot.is-burning .goblin-sprite {
+    animation: goblin-incinerate 0.55s ease-in forwards;
+}
+
+@keyframes goblin-incinerate {
+    0% {
+        filter: brightness(2) sepia(1) saturate(4) hue-rotate(-20deg);
+    }
+    12% {
+        filter: brightness(0);
+    }
+    35% {
+        filter: brightness(0);
+        scale: 0.94 0.84;
+        translate: 1px 0;
+    }
+    55% {
+        filter: brightness(0);
+        scale: 0.78 0.58;
+        translate: -1px 0;
+    }
+    78% {
+        filter: brightness(0);
+        scale: 0.5 0.3;
+        translate: 1px 0;
+        opacity: 1;
+    }
+    100% {
+        filter: brightness(0);
+        scale: 0.18 0;
+        opacity: 0;
+    }
+}
+
+/* Burnt in the fire: a stand-in burns away; the goblin's hidden till it's gone. */
+.character-slot.is-burnt-away {
+    visibility: hidden !important;
+}
+
+/* What's left of it (smokePuff.ts): centred on where it burnt. */
+.smoke-puff {
+    position: absolute;
+    z-index: 5001;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+}
+
+/* Held up by the scruff, or falling from it (GoblinGrab): in front of
+   everything on the stage, its name and thread kept out of the way. */
+.character-slot.is-carried {
+    z-index: 5000 !important;
+}
+
+.character-slot.is-carried .cube-label,
+.character-slot.is-carried .cube-detail,
+.character-slot.is-carried .cube-counts {
+    visibility: hidden;
+}
+
 .goblin-presenter.is-hover .cube-label,
 .hut-presenter.is-hover .cube-label,
 .skeleton-pile-presenter.is-hover .cube-label {
@@ -261,6 +335,40 @@ input:focus-visible {
 .graveyard-stone.is-behind-fire {
     opacity: 0;
     pointer-events: none;
+}
+
+/* A grave whose ghost has risen: it sinks into the ground. */
+.graveyard-stone.is-emptied {
+    pointer-events: none;
+    clip-path: inset(0 0 0 0);
+    animation: graveyard-sink var(--sink-ms, 1.4s) ease-in 0.5s forwards;
+}
+
+@keyframes graveyard-sink {
+    to {
+        clip-path: inset(100% 0 0 0);
+        translate: 0 30%;
+        opacity: 0;
+    }
+}
+
+/* A buried thread's ghost (GraveyardLayer.releaseGhost): see-through and
+   faintly glowing, its position, size and fade set as it rises. */
+.graveyard-ghost {
+    position: absolute;
+    /* Over the graveyard (1), behind every goblin on the stage (100 up). */
+    z-index: 2;
+    transform-origin: 50% 100%;
+    pointer-events: none;
+    filter:
+        drop-shadow(0 0 2px rgba(214, 232, 255, 0.9))
+        drop-shadow(0 0 8px rgba(190, 218, 255, 0.55));
+}
+
+.graveyard-ghost canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
 }
 
 .graveyard-layer.is-hover .graveyard-stone {
@@ -1059,7 +1167,7 @@ input:focus-visible {
  * Custom cursors (set up in src/cursor/cursors.ts). All zero-specificity
  * :where() rules, so later ones win: gauntlet everywhere, pressing while the
  * button is held, a quill over anything you type into, and the normal text
- * cursor while dragging out a selection. !important beats components' own
+ * cursor while dragging out a selection; a pinch while carrying a goblin. !important beats components' own
  * cursor: pointer / default.
  */
 :where(*),
@@ -1070,6 +1178,11 @@ input:focus-visible {
 
 :where(html.cursor-pressing, html.cursor-pressing *) {
     cursor: var(--cursor-press, auto) !important;
+}
+
+/* Holding a goblin by the scruff (GoblinGrab): the gauntlet pinching. */
+:where(html.cursor-pinching, html.cursor-pinching *) {
+    cursor: var(--cursor-pinch, grabbing) !important;
 }
 
 :where(

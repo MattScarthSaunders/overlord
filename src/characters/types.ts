@@ -62,6 +62,11 @@ export type PresenterSignals = {
     motion?: 'walk' | 'run' | null;
     /** 1 faces right (the art's way), -1 faces left. */
     facing?: 1 | -1;
+    /**
+     * Being handled (GoblinGrab): dangling from the scruff, swinging by
+     * `angle` degrees (clockwise) about it; falling; or landing. Null: let be.
+     */
+    handled?: { pose: 'dangle' | 'fall' | 'land'; angle: number } | null;
 };
 
 /**
