@@ -11,6 +11,10 @@
             :usage="orbs.left ? usageFor(orbs.left) : null"
             :tones="orbs.left ? providerTones[orbs.left] : providerTones.claude"
         />
+        <!-- Something sat on top of the left orb. -->
+        <div class="bar-perch">
+            <slot name="perch" />
+        </div>
         <!--
             What the hovered rune does, on a banner over the bar's top edge: it
             unfurls in place (again for each rune), and when nothing's hovered
@@ -295,6 +299,13 @@ onBeforeUnmount(() => {
     left: 0;
     image-rendering: pixelated;
     pointer-events: none;
+}
+
+/* On top of the left orb: the one spot no goblin reaches, however narrow the window. */
+.bar-perch {
+    position: absolute;
+    left: 48px;
+    bottom: 123px;
 }
 
 /* The orbs sit low in the bar's ends and rise above it into the scene. */

@@ -39,18 +39,6 @@ export const runeInks: Record<string, string> = {
 export const softGlowRunes: ReadonlySet<string> = new Set(['scroll', 'globe', 'campfire', 'gift', 'trophy']);
 
 export const runeGlyphs = {
-    // A raven in profile, wings folded, with a pale eye.
-    raven: [
-        '...###....',
-        '..##w##...',
-        '######....',
-        '..#####...',
-        '..######..',
-        '...######.',
-        '....######',
-        '....##..##',
-        '...##.....',
-    ],
     gift: [
         '..YY..YY..',
         '.Y..YY..Y.',

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Cases, caseState, type IncomingMessage } from './Cases.js';
 import { parseSearch, parseThread } from './plugin/parse.js';
+import { ravenCounts } from './ravenCounts.js';
 import { readSecrets, readTriage, triageInput } from './Triage.js';
 
 const minute = 60_000;
@@ -176,6 +177,18 @@ test('spotted keys are named by number, and an answer that names none that exist
     assert.deepEqual(readSecrets({ secrets: [] }, ['a']), []);
     assert.throws(() => readSecrets({ secrets: [9] }, ['a']));
     assert.throws(() => readSecrets({}, ['a']));
+});
+
+test('the raven counts what is on the go, and what needs the user', () => {
+    const one = (state: string, more = {}) => ({ state, verdict: null, ...more });
+    const state = (enabled: boolean, ...cases: object[]) => ({ settings: { enabled }, cases }) as never;
+    const key = { exposed: { dealtWith: false } };
+    assert.deepEqual(ravenCounts(state(true, one('would-start'), one('would-start'), one('would-ask'), one('not-started'), one('withheld'))), { working: 2, needsYou: 1 });
+    // Marked: done with. A key counts until it's dealt with, once, even marked or with the watcher off.
+    assert.deepEqual(ravenCounts(state(true, one('would-start', { verdict: { call: 'right' } }))), { working: 0, needsYou: 0 });
+    assert.deepEqual(ravenCounts(state(true, one('would-start', key))), { working: 0, needsYou: 1 });
+    assert.deepEqual(ravenCounts(state(false, one('would-start'), one('not-started', key))), { working: 0, needsYou: 1 });
+    assert.deepEqual(ravenCounts(state(true, one('not-started', { exposed: { dealtWith: true } }))), { working: 0, needsYou: 0 });
 });
 
 test('reads Slack\'s layouts', () => {

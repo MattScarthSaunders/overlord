@@ -93,6 +93,9 @@
             </Transition>
         </div>
         <BottomBar>
+            <template #perch>
+                <SlackRaven v-if="hasApi && slack" :state="slack" @open="slackOpen = true" />
+            </template>
             <!-- Left of the divider, this view's own runes: they drop out of the bar
                  as it's left, and the next view's drop in. -->
             <template #view>
@@ -141,14 +144,6 @@
                 label="Open threads"
                 :disabled="!hasApi"
                 @click="view = 'open'"
-            />
-            <!-- Slack messages for the user, and what they'd set off. -->
-            <RuneButton
-                icon="raven"
-                :tone="slackWaiting || slackExposed ? 'gold' : 'cyan'"
-                :label="slackLabel"
-                :disabled="!hasApi || !slack"
-                @click="slackOpen = true"
             />
             <RuneButton icon="globe" label="Open browser" :disabled="!hasApi" @click="openBrowser" />
             <!-- The rewards: what levels bring, and claiming them (also the gift box). -->
@@ -203,6 +198,7 @@ import { rollAway } from './components/scroll/scrollMotion.js';
 import SettingsPanel from './components/SettingsPanel.vue';
 import PairRequestPanel from './components/PairRequestPanel.vue';
 import SlackPanel from './components/SlackPanel.vue';
+import SlackRaven from './components/bar/SlackRaven.vue';
 import type { PairRequest, SlackWatchState } from '../electron/Api.js';
 import { forestGroundRatio } from './forest/ForestGround.js';
 import OpenThreadsScene from './scenes/OpenThreadsScene.vue';
@@ -233,21 +229,6 @@ const createOpen = ref(false);
 /** The Slack watcher: what it's seen, and whether it's watching at all. */
 const slack = ref<SlackWatchState | null>(null);
 const slackOpen = ref(false);
-/** Cases that would have started a thread, or asked where to, not yet given an opinion. */
-const slackWaiting = computed(() => slack.value?.settings.enabled
-    ? slack.value.cases.filter((entry) => !entry.verdict && (entry.state === 'would-start' || entry.state === 'would-ask')).length
-    : 0);
-/** Keys that reached the model and haven't been dealt with. */
-const slackExposed = computed(() => slack.value?.cases.filter((entry) => entry.exposed && !entry.exposed.dealtWith).length ?? 0);
-const slackLabel = computed(() => {
-    if (slackExposed.value) {
-        return 'Slack: a key may need changing';
-    }
-    if (slack.value?.health === 'trouble') {
-        return 'Slack: not watching';
-    }
-    return slackWaiting.value ? `Slack (${slackWaiting.value} would need work)` : 'Slack';
-});
 // A thread to open in the terminal panel as soon as its workspace view mounts.
 const initialThreadId = ref<string | null>(null);
 const initialThreadTitle = ref<string | null>(null);

@@ -2,9 +2,22 @@
 
 Overlord can watch Slack for messages meant for you (DMs, @mentions, replies in
 threads you're in) and judge whether each conversation needs work. It's a
-practice run for now: the raven rune's panel shows what it *would* have done,
-and you mark each call right or wrong. Nothing here starts a thread, posts to
+practice run for now: click the raven on the left orb to see what
+it *would* have done, and mark each call right or wrong. Nothing here starts a thread, posts to
 Slack or touches a workspace. It's off until you turn it on.
+
+## The raven
+
+| Raven | Meaning |
+| --- | --- |
+| Pale number | Cases that would have a thread on the go |
+| Amber number | Cases that need you: to say which workspace, or to change a key |
+| Awake, no number | Watching, with nothing on |
+| Asleep | Off |
+| Red `!` | Not watching: the panel says why |
+
+A case stops counting once you've marked it right or wrong. When threads are
+started for real, the numbers will count those instead.
 
 ## How it works
 
