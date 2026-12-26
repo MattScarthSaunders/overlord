@@ -50,6 +50,8 @@ const s = Object.fromEntries(Object.entries(secrets).map(([name, parts]) => [nam
 /** What to look for: the whole of each, and its telling part. */
 const needles = [...Object.values(s), ...Object.values(secrets).map((parts) => parts[1])].filter((each) => each.length >= 8);
 
+// One the filter can't catch: ordinary words, plainly put. The model should spot it.
+const disguised = [pick(small, 9), pick(small, 9)];
 const now = Math.floor(Date.now() / 1000);
 let n = 0;
 const message = (channel, name, from, text, thread) => {
@@ -68,6 +70,8 @@ const slack = {
         message('DTEST3', 'DM', 'UOTHER1', `\`\`\`\n${s.env}\n${s.url}\n\`\`\``),
         message('DTEST4', 'DM', 'UOTHER1', `${s.aws}\n${s.awsSecret}`),
         message('DTEST5', 'DM', 'UOTHER1', `take a look at the login page bug? ${s.awsSecret} ${s.slack}`),
+        message('DTEST7', 'DM', 'UOTHER1', 'Hey, can you work out why the search results page is so slow today?'),
+        message('DTEST7', 'DM', 'UOTHER1', `You can get into the admin site as user sam and then type ${disguised[0]} ${disguised[1]} in the second box, that still works`),
         message('DTEST6', 'DM', 'UOTHER1', s.split),
         message('DTEST6', 'DM', 'UOTHER1', 'that is the token'),
     ],
@@ -135,6 +139,7 @@ fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ enabled: true
 const port = 7899;
 const toModel = [];
 const toWindow = [];
+let alerts = 0;
 const stamp = path.join(work, 'started');
 fs.writeFileSync(stamp, '');
 const watch = new SlackWatch({
@@ -142,6 +147,7 @@ const watch = new SlackWatch({
     url: `http://127.0.0.1:${port}/slack-watch`,
     workspaces: async () => [{ name: 'booking-service', path: '/x/booking-service' }, { name: 'token-service', path: '/x/token-service' }],
     env: () => ({}),
+    alert: () => { alerts += 1; },
     emit: (state) => toWindow.push(JSON.stringify(state)),
     test: { server: 'fake-slack', args: ['--mcp-config', mcpConfig], pollMs: 5000, quiet: true, onTriage: (input) => toModel.push(input) },
 });
@@ -151,7 +157,7 @@ await http.start();
 watch.start();
 const until = Date.now() + 80_000;
 // The rest hold nothing but withheld messages, so must never be judged.
-const expected = 3;
+const expected = 4;
 const judged = () => watch.state().cases.filter((entry) => entry.triage).length;
 while (Date.now() < until && judged() < expected) {
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -167,8 +173,12 @@ const problems = [];
 const control = path.join(fs.realpathSync(dir), 'control.txt');
 fs.writeFileSync(control, `x ${s.github} x`);
 let controlFound = false;
+let afterWipe = false;
 const check = (where, text) => {
     const found = needles.filter((needle) => text.includes(needle));
+    if (afterWipe && disguised.some((word) => text.includes(word))) {
+        problems.push(`${where}: the disguised password, after it was spotted`);
+    }
     if (found.length && where === control) {
         controlFound = true;
     } else if (found.length) {
@@ -177,6 +187,17 @@ const check = (where, text) => {
 };
 toModel.forEach((text, i) => check(`sent to the model (${i + 1})`, text));
 toWindow.forEach((text) => check('sent to the window', text));
+// The disguised one does reach the model once; from then on it must be gone.
+const shown = toModel.filter((text) => disguised.some((word) => text.includes(word))).length;
+for (const entry of state.cases.filter((each) => each.exposed)) {
+    console.log(`Key spotted in ${entry.channel}, ${entry.exposed.times} round(s); wiped: ${entry.messages.map((message, i) => message.withheld?.startsWith('the model') ? i + 1 : '').filter(Boolean).join(', ')} of ${entry.messages.length}`);
+}
+console.log(`Disguised password: sent to the model ${shown} time(s), alerts ${alerts}`);
+if (shown !== 1 || alerts !== 1) {
+    problems.push('the disguised password was not spotted the first time');
+}
+afterWipe = true;
+check('the case after wiping', JSON.stringify(state));
 const home = os.homedir();
 const places = [fs.realpathSync(dir), path.join(home, '.claude'), path.join(home, 'Library', 'Caches', 'claude-cli-nodejs'), path.join(home, 'Library', 'Logs'), os.tmpdir(), '/private/tmp'];
 let looked = 0;

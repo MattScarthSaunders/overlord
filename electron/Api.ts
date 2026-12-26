@@ -494,6 +494,8 @@ export type SlackCase = {
     failures: number;
     retryAt: number;
     verdict: SlackVerdict | null;
+    /** The model spotted what looks like a key the filter let through: when, and in which messages. */
+    exposed?: { at: number; links: string[]; times: number; dealtWith: boolean };
 };
 
 export type SlackCaseState =
@@ -528,6 +530,8 @@ export type OverlordAppApi = {
     slackState: () => Promise<SlackWatchState>;
     slackConfigure: (change: Partial<SlackWatchSettings>) => Promise<SlackWatchState>;
     slackVerdict: (id: string, call: SlackVerdict['call'] | null) => Promise<SlackWatchState>;
+    /** The user has changed the key (or it wasn't one). */
+    slackDealtWith: (id: string) => Promise<SlackWatchState>;
     slackCheckLink: (link: string) => Promise<SlackLinkCheck>;
     onSlackState: (listener: (state: SlackWatchState) => void) => () => void;
     overlordGetConfig: () => Promise<OverlordConfig>;

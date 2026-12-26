@@ -1,5 +1,5 @@
 import type { SlackCase, SlackCaseState, SlackLinkCheck, SlackMessage, SlackTriage, SlackVerdict } from '../Api.js';
-import { redact } from './plugin/redact.js';
+import { couldBeAnswer, redact } from './plugin/redact.js';
 
 /** What the poller sends: a message already made safe, with where it's from. */
 export type IncomingMessage = Omit<SlackMessage, 'seenAt'> & {
@@ -33,6 +33,9 @@ const keepMessages = 40;
 const keepCasesMs = 30 * day;
 const keepSeenMs = 10 * day;
 const maxFailures = 3;
+/** After this many rounds of finding keys, the whole conversation is held back. */
+const maxExposures = 3;
+export const spottedReason = 'the model spotted what looks like a key or password';
 
 /**
  * Slack messages grouped into cases: one per Slack thread, or per stretch of
@@ -127,6 +130,52 @@ export class Cases {
         // The user's opinion was of the last judgement, not this one.
         if (entry.verdict && entry.verdict.on !== triage.at) {
             entry.verdict = null;
+        }
+    }
+
+    /**
+     * The model says these messages hold a key the filter missed. Their text is
+     * wiped, here and wherever else it was said, along with any earlier
+     * judgement (which might quote it); then the case is judged again without them.
+     */
+    exposed(id: string, stamps: string[], now: number) {
+        const entry = this.get(id);
+        if (!entry) {
+            return;
+        }
+        const times = (entry.exposed?.times ?? 0) + 1;
+        const flagged = entry.messages.filter((message) => stamps.includes(message.ts));
+        const texts = new Set(flagged.map((message) => message.text.trim()).filter(Boolean));
+        const near = (message: SlackMessage) => couldBeAnswer(message.text)
+            && flagged.some((each) => Math.abs(Number(each.ts) - Number(message.ts)) <= 600);
+        for (const each of this.file.cases) {
+            for (const message of each.messages) {
+                const here = each === entry && (times >= maxExposures || flagged.includes(message) || near(message));
+                if (!message.withheld && message.text && (here || texts.has(message.text.trim()))) {
+                    message.text = '';
+                    message.withheld = spottedReason;
+                    if (each !== entry) {
+                        each.triage = null;
+                        each.waitingSince ??= now;
+                    }
+                }
+            }
+        }
+        entry.exposed = {
+            at: now,
+            links: [...new Set([...entry.exposed?.links ?? [], ...flagged.map((message) => message.link || entry.link).filter(Boolean)])],
+            times,
+            dealtWith: false,
+        };
+        entry.triage = null;
+        entry.verdict = null;
+        entry.waitingSince ??= now;
+    }
+
+    dealtWith(id: string) {
+        const entry = this.get(id);
+        if (entry?.exposed) {
+            entry.exposed.dealtWith = true;
         }
     }
 

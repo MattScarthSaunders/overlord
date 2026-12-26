@@ -5,7 +5,7 @@ import type { SlackLinkCheck, SlackVerdict, SlackWatchSettings, SlackWatchState 
 import type { McpRoute } from '../mcp/McpHttpServer.js';
 import { Cases, caseState, type CasesFile, type IncomingMessage } from './Cases.js';
 import { SlackPoller } from './SlackPoller.js';
-import { readTriage, runTriage, triageInput, type Workspace } from './Triage.js';
+import { readSecrets, readTriage, runTriage, triageInput, type Workspace } from './Triage.js';
 
 const minute = 60 * 1000;
 const hour = 60 * minute;
@@ -38,6 +38,8 @@ export type SlackWatchOptions = {
     workspaces: () => Promise<Workspace[]>;
     env: () => Record<string, string>;
     emit: (state: SlackWatchState) => void;
+    /** Tell the user a key got as far as the model (nothing of it is passed). */
+    alert: () => void;
     /** For the leak test: a stand-in for Slack, polled faster. */
     test?: { server: string; args: string[]; pollMs: number; quiet: boolean; onTriage: (input: string) => void };
 };
@@ -146,6 +148,13 @@ export class SlackWatch {
 
     setVerdict(id: string, call: SlackVerdict['call'] | null): SlackWatchState {
         this.cases.setVerdict(id, call);
+        this.saveCases();
+        this.changed();
+        return this.state();
+    }
+
+    dealtWith(id: string): SlackWatchState {
+        this.cases.dealtWith(id);
         this.saveCases();
         this.changed();
         return this.state();
@@ -268,6 +277,8 @@ export class SlackWatch {
             .filter((each) => each.id !== entry.id && each.triage && !each.triage.sameAs && now - each.updatedAt < longestCatchUpMs)
             .slice(-20);
         const judgedFrom = entry.updatedAt;
+        const sent = entry.messages.map((message) => message.ts);
+        const heldBack = new Set(entry.messages.filter((message) => message.withheld).map((message) => message.ts));
         try {
             const input = triageInput(entry, open, this.workspaces);
             this.options.test?.onTriage(input);
@@ -277,6 +288,14 @@ export class SlackWatch {
                 env: this.options.env(),
                 signal: abort.signal,
             });
+            // One already held back was never shown to it, so it can't have given anything away.
+            const secrets = readSecrets(answer, sent).filter((ts) => !heldBack.has(ts));
+            if (secrets.length) {
+                // The run is over and nothing of it was saved; drop its answer and go again without them.
+                this.cases.exposed(entry.id, secrets, Date.now());
+                this.options.alert();
+                return;
+            }
             this.cases.judged(entry.id, readTriage(answer, open, this.workspaces, Date.now()), judgedFrom);
         } catch {
             if (!abort.signal.aborted) {

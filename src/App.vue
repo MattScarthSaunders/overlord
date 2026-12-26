@@ -145,7 +145,7 @@
             <!-- Slack messages for the user, and what they'd set off. -->
             <RuneButton
                 icon="raven"
-                :tone="slackWaiting ? 'gold' : 'cyan'"
+                :tone="slackWaiting || slackExposed ? 'gold' : 'cyan'"
                 :label="slackLabel"
                 :disabled="!hasApi || !slack"
                 @click="slackOpen = true"
@@ -237,7 +237,12 @@ const slackOpen = ref(false);
 const slackWaiting = computed(() => slack.value?.settings.enabled
     ? slack.value.cases.filter((entry) => !entry.verdict && (entry.state === 'would-start' || entry.state === 'would-ask')).length
     : 0);
+/** Keys that reached the model and haven't been dealt with. */
+const slackExposed = computed(() => slack.value?.cases.filter((entry) => entry.exposed && !entry.exposed.dealtWith).length ?? 0);
 const slackLabel = computed(() => {
+    if (slackExposed.value) {
+        return 'Slack: a key may need changing';
+    }
     if (slack.value?.health === 'trouble') {
         return 'Slack: not watching';
     }

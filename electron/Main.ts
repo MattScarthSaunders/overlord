@@ -2,7 +2,7 @@
 import { appHome, profile } from './Profile.js';
 // Then, in the built app only: one copy at a time, and the user's PATH.
 import './Packaged.js';
-import { app, BrowserWindow, dialog, ipcMain, screen, shell, type OpenDialogOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, screen, shell, type OpenDialogOptions } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -165,6 +165,17 @@ const slackWatch = new SlackWatch({
         return claudeConfigDir ? { CLAUDE_CONFIG_DIR: claudeConfigDir } : {};
     },
     emit: (state) => mainWindow?.webContents.send('slackState', state),
+    alert: () => {
+        const notice = new Notification({
+            title: 'A key may have been shared in Slack',
+            body: 'It got past the filter and reached the triage model. It\'s been wiped here: see the raven\'s panel, and change the key.',
+        });
+        notice.on('click', () => {
+            mainWindow?.show();
+            mainWindow?.focus();
+        });
+        notice.show();
+    },
 });
 mcpServer.addRoute('/slack-watch', slackWatch.route());
 
@@ -174,6 +185,7 @@ function registerSlackIpc() {
     ipcMain.handle('slackVerdict', (_event, id: string, call: unknown) => (
         slackWatch.setVerdict(String(id ?? ''), call === 'right' || call === 'wrong' ? call : null)
     ));
+    ipcMain.handle('slackDealtWith', (_event, id: string) => slackWatch.dealtWith(String(id ?? '')));
     ipcMain.handle('slackCheckLink', (_event, link: string) => slackWatch.checkLink(String(link ?? '')));
 }
 

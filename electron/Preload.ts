@@ -27,6 +27,7 @@ const api: OverlordAppApi = {
     slackState: () => ipcRenderer.invoke('slackState'),
     slackConfigure: (change) => ipcRenderer.invoke('slackConfigure', change),
     slackVerdict: (id, call) => ipcRenderer.invoke('slackVerdict', id, call),
+    slackDealtWith: (id) => ipcRenderer.invoke('slackDealtWith', id),
     slackCheckLink: (link) => ipcRenderer.invoke('slackCheckLink', link),
     onSlackState: (listener) => subscribe<SlackWatchState>('slackState', listener),
     overlordGetConfig: () => ipcRenderer.invoke('overlordGetConfig'),

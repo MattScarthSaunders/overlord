@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Cases, caseState, type IncomingMessage } from './Cases.js';
 import { parseSearch, parseThread } from './plugin/parse.js';
-import { readTriage, triageInput } from './Triage.js';
+import { readSecrets, readTriage, triageInput } from './Triage.js';
 
 const minute = 60_000;
 const start = 1_790_000_000;
@@ -136,6 +136,46 @@ test('withheld messages reach the model only as a mark', () => {
     cases.ingest([say(), say({ ts: at(9), kind: 'thread', text: '', withheld: 'talk of a password' })], 0);
     const input = triageInput(cases.data.cases[0]!, [], []);
     assert.ok(input.includes('"withheld": true') && !input.includes('talk of a password'));
+});
+
+test('a key the model spots is wiped everywhere, and the case judged again without it', () => {
+    const cases = new Cases(Cases.empty());
+    const secret = 'get in as sam with marigold pelican, it still works for the admin page';
+    cases.ingest([
+        say(), say({ ts: at(5), kind: 'thread', text: secret, link: 'https://x.slack.com/archives/C1/p5' }),
+        say({ ts: at(9), kind: 'thread', text: 'marigold pelican' }),
+        say({ channel: 'C2', text: secret }),
+    ], 0);
+    const [entry, other] = cases.data.cases;
+    cases.judged(entry!.id, verdict(80, { summary: 'marigold pelican' }), 0);
+    cases.judged(other!.id, verdict(80, { summary: 'marigold pelican' }), 0);
+    cases.exposed(entry!.id, [at(5)], 1);
+    assert.ok(!/marigold|pelican/.test(JSON.stringify(cases.data)));
+    assert.equal(entry!.messages[0]!.text, 'the page is broken');
+    assert.deepEqual(entry!.exposed, { at: 1, links: ['https://x.slack.com/archives/C1/p5'], times: 1, dealtWith: false });
+    assert.ok(cases.due(10 * minute).includes(entry!));
+    // Slack is polled again: the wiped text must not come back.
+    cases.ingest([say({ ts: at(5), kind: 'thread', text: secret })], minute);
+    cases.addContext('C1', at(0), [say({ ts: at(5), kind: 'context', text: secret })], minute);
+    assert.ok(!/marigold/.test(JSON.stringify(cases.data)));
+});
+
+test('keys found over and over hold the whole conversation back', () => {
+    const cases = new Cases(Cases.empty());
+    cases.ingest([0, 1, 2, 3, 4].map((i) => say({ ts: at(i * 1000), kind: i ? 'thread' : 'mention', text: `an ordinary enough message, the one numbered ${i} here` })), 0);
+    const entry = cases.data.cases[0]!;
+    for (let i = 0; i < 3; i += 1) {
+        cases.exposed(entry.id, [at(i * 1000)], i);
+    }
+    assert.ok(entry.messages.every((message) => message.withheld && !message.text));
+    assert.equal(cases.due(60 * minute).length, 0);
+});
+
+test('spotted keys are named by number, and an answer that names none that exist is refused', () => {
+    assert.deepEqual(readSecrets({ secrets: [2, 9] }, ['a', 'b']), ['b']);
+    assert.deepEqual(readSecrets({ secrets: [] }, ['a']), []);
+    assert.throws(() => readSecrets({ secrets: [9] }, ['a']));
+    assert.throws(() => readSecrets({}, ['a']));
 });
 
 test('reads Slack\'s layouts', () => {

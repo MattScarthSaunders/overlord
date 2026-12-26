@@ -8,6 +8,19 @@
             <span class="pill" :class="{ ok: state.health === 'watching', down: state.health === 'trouble' }">{{ healthText }}</span>
         </div>
         <p v-if="state.detail" class="error">{{ state.detail }}</p>
+        <div v-for="entry in exposed" :key="entry.id" class="error exposed" role="alert">
+            <span>
+                {{ where(entry) }}: a message seems to hold a key or password that the filter missed.
+                It was sent to the triage model before it was spotted, and has been wiped here.
+                Change that key: wiping can't take back what was sent.
+            </span>
+            <div class="row">
+                <button v-for="(url, index) in entry.exposed!.links" :key="url" type="button" @click="openLink(url)">
+                    Open in Slack{{ entry.exposed!.links.length > 1 ? ` (${index + 1})` : '' }}
+                </button>
+                <button type="button" @click="dealtWith(entry)">Dealt with</button>
+            </div>
+        </div>
         <p v-if="!state.settings.enabled" class="hint">
             Checks Slack every minute through Claude Code's Slack connection, and has a small
             Claude model judge whether each conversation needs work from you. Messages that may
@@ -92,6 +105,8 @@ watch(() => props.state.settings.threshold, (value) => {
     threshold.value = value;
 });
 
+const exposed = computed(() => props.state.cases.filter((entry) => entry.exposed && !entry.exposed.dealtWith));
+
 const healthText = computed(() => ({
     off: 'Off', starting: 'Starting', watching: 'Watching', trouble: 'Not watching',
 }[props.state.health]));
@@ -169,6 +184,14 @@ function openInSlack(entry: Entry) {
     void window.overlordApp.openExternal(linkOf(entry));
 }
 
+function openLink(url: string) {
+    void window.overlordApp.openExternal(url);
+}
+
+function dealtWith(entry: Entry) {
+    void window.overlordApp.slackDealtWith(entry.id);
+}
+
 function setEnabled(event: Event) {
     void window.overlordApp.slackConfigure({ enabled: (event.target as HTMLInputElement).checked });
 }
@@ -217,6 +240,12 @@ async function checkLink() {
 .grow {
     flex: 1 1 0;
     min-width: 0;
+}
+
+.exposed {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
 }
 
 .slider {

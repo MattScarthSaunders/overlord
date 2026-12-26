@@ -121,9 +121,9 @@ export function redact(raw: unknown, safeNames: readonly string[] = []): Redacte
 }
 
 /** For short labels (a person's or channel's name): secrets out, never withheld whole. */
-export function redactLabel(raw: string): string {
+export function redactLabel(raw: string, length = 80): string {
     try {
-        return hide(plain(raw)).text.slice(0, 80);
+        return hide(plain(raw)).text.slice(0, length);
     } catch {
         return '';
     }

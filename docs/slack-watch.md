@@ -40,8 +40,22 @@ search can be slow to show a message. The panel says how slow it's been, and
 
 A repository's own name (`token-service`) doesn't count as a mention.
 
+### If the model spots one
+
+The model also looks for keys the filter missed, and names the messages by
+number. Its answer is then thrown away, those messages (and any short reply
+beside them, and the same text elsewhere) are wiped, you're alerted, and the
+conversation is judged again without them. There's no context to clear: each
+judgement is its own run, with nothing saved. After three rounds the whole
+conversation is held back.
+
+By then the key has been sent to Anthropic once, and wiping can't undo that.
+**Change the key.**
+
+### Limits
+
 **It isn't a guarantee.** A secret that looks like ordinary words, with nothing
-around it to give it away, gets through. And it only covers this watcher: other
+around it to give it away, gets past the filter, and the model may not spot it either. And it only covers this watcher: other
 Claude threads that read Slack see messages as they are.
 
 `npm test` checks the filter. `npm run test:slack-leak` runs everything against a
