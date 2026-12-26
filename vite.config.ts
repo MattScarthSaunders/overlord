@@ -22,25 +22,28 @@ export default defineConfig(({ command }) => {
     // it can run alongside a normal dev run without rebuilding (and so
     // restarting) that one's Electron.
     const fresh = dev.fresh === true;
-    if (fresh) {
-        process.env.OVERLORD_PROFILE = 'fresh';
+    // Separate: the same, but its data is kept (docs/dev-config.md).
+    const separate = dev.separate === true;
+    const apart = fresh || separate;
+    if (apart) {
+        process.env.OVERLORD_PROFILE = fresh ? 'fresh' : 'dev';
     } else {
         delete process.env.OVERLORD_PROFILE;
     }
-    const electronOut = fresh ? 'dist-electron-fresh' : 'dist-electron';
+    const electronOut = fresh ? 'dist-electron-fresh' : separate ? 'dist-electron-dev' : 'dist-electron';
     if (command === 'serve' && Object.keys(dev).length) {
         console.log(`[dev.json] ${JSON.stringify(dev)}`);
     }
 
     return {
-        cacheDir: fresh ? 'node_modules/.vite-fresh' : 'node_modules/.vite',
+        cacheDir: fresh ? 'node_modules/.vite-fresh' : separate ? 'node_modules/.vite-dev' : 'node_modules/.vite',
         plugins: [
             vue(),
             electron({
                 main: {
                     entry: 'electron/Main.ts',
                     // A fresh run starts its own build (a normal one starts the app's main).
-                    onstart: fresh
+                    onstart: apart
                         ? ({ startup }) => startup([`${electronOut}/Main.js`, '--no-sandbox'])
                         : undefined,
                     vite: {

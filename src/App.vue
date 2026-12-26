@@ -77,6 +77,9 @@
                     @restart-setup="restartSetup"
                 />
             </Transition>
+            <Transition :css="false" @leave="rollAway">
+                <SlackPanel v-if="slackOpen && slack" :state="slack" @close="slackOpen = false" />
+            </Transition>
             <Transition :css="false" @leave="onSummonerLeave">
                 <OverlordSummoner
                     v-if="hasApi && appRevealed && !overlordOpen"
@@ -90,6 +93,9 @@
             </Transition>
         </div>
         <BottomBar>
+            <template #perch>
+                <SlackRaven v-if="hasApi && slack" :state="slack" @open="slackOpen = true" />
+            </template>
             <!-- Left of the divider, this view's own runes: they drop out of the bar
                  as it's left, and the next view's drop in. -->
             <template #view>
@@ -191,7 +197,9 @@ import RuneButton from './components/scroll/RuneButton.vue';
 import { rollAway } from './components/scroll/scrollMotion.js';
 import SettingsPanel from './components/SettingsPanel.vue';
 import PairRequestPanel from './components/PairRequestPanel.vue';
-import type { PairRequest } from '../electron/Api.js';
+import SlackPanel from './components/SlackPanel.vue';
+import SlackRaven from './components/bar/SlackRaven.vue';
+import type { PairRequest, SlackWatchState } from '../electron/Api.js';
 import { forestGroundRatio } from './forest/ForestGround.js';
 import OpenThreadsScene from './scenes/OpenThreadsScene.vue';
 import ThreadScene from './scenes/ThreadScene.vue';
@@ -218,6 +226,9 @@ const settingsOpen = ref(false);
 /** A device asking to connect to the overlord (from the connection server). */
 const pairRequest = ref<PairRequest | null>(null);
 const createOpen = ref(false);
+/** The Slack watcher: what it's seen, and whether it's watching at all. */
+const slack = ref<SlackWatchState | null>(null);
+const slackOpen = ref(false);
 // A thread to open in the terminal panel as soon as its workspace view mounts.
 const initialThreadId = ref<string | null>(null);
 const initialThreadTitle = ref<string | null>(null);
@@ -465,6 +476,12 @@ onMounted(async () => {
         void onOverlordCommand(command);
     }));
     unsubscribers.push(window.overlordApp.onOverlordEvent(onOverlordEvent));
+    unsubscribers.push(window.overlordApp.onSlackState((state) => {
+        slack.value = state;
+    }));
+    void window.overlordApp.slackState().then((state) => {
+        slack.value = state;
+    });
     threadsElsewhere.start();
     unsubscribers.push(() => threadsElsewhere.stop());
     unsubscribers.push(window.overlordApp.onUpdateStatus((status) => {

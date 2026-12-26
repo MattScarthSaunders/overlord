@@ -11,7 +11,11 @@
  *   so trying the first-run experience again and again leaves one copy behind,
  *   never a pile. Its MCP server takes another port, so both can run at once.
  *
- * Either way the app reads the same Claude and Cursor history: a new user has
+ * - dev (`"separate": true`, OVERLORD_PROFILE=dev): its own data too, in
+ *   ~/.overlord-dev, but kept between runs. For working on the app while the
+ *   installed one is in use.
+ *
+ * Whichever it is, the app reads the same Claude and Cursor history: a new user has
  * their own, so a fresh run still sees your real workspaces and threads.
  * See docs/app-data.md.
  */
@@ -21,14 +25,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { migrateFromAgentController } from './RenameMigration.js';
 
-export type Profile = 'normal' | 'fresh';
+export type Profile = 'normal' | 'fresh' | 'dev';
 
-export const profile: Profile = process.env.OVERLORD_PROFILE === 'fresh' ? 'fresh' : 'normal';
+export const profile: Profile = process.env.OVERLORD_PROFILE === 'fresh' || process.env.OVERLORD_PROFILE === 'dev'
+    ? process.env.OVERLORD_PROFILE
+    : 'normal';
 
 /** The app's own data: settings, goblin personalities, the overlord, hand-offs. */
 export const appHome = path.join(
     os.homedir(),
-    profile === 'fresh' ? '.overlord-fresh' : '.overlord',
+    profile === 'normal' ? '.overlord' : `.overlord-${profile}`,
 );
 
 if (profile === 'normal') {
@@ -46,6 +52,9 @@ if (profile === 'fresh') {
     // the rename, if it's still about).
     fs.rmSync(appHome, { recursive: true, force: true });
     fs.rmSync(path.join(os.homedir(), '.agent-controller-fresh'), { recursive: true, force: true });
+}
+
+if (profile !== 'normal') {
     fs.mkdirSync(appHome, { recursive: true });
     // Electron's own data (local storage, window state, caches) and the local
     // server's home, inside it too.
@@ -53,7 +62,7 @@ if (profile === 'fresh') {
     process.env.OVERLORD_OLD_SERVER_HOME ??= path.join(appHome, "old-server");
     // Clear of a normal run's MCP server (7810) and connection server (7801),
     // and not announced on the network, so devices stay with the normal app.
-    process.env.OVERLORD_MCP_PORT ??= '7820';
-    process.env.OVERLORD_CONNECT_PORT ??= '7821';
+    process.env.OVERLORD_MCP_PORT ??= profile === 'fresh' ? '7820' : '7830';
+    process.env.OVERLORD_CONNECT_PORT ??= profile === 'fresh' ? '7821' : '7831';
     process.env.OVERLORD_MDNS ??= '0';
 }

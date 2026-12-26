@@ -15,6 +15,8 @@ export type DevConfig = {
     level?: number;
     /** Run as a first-time user, with its own data (wiped each run). */
     fresh?: boolean;
+    /** Run with its own data, kept between runs, clear of the installed app. */
+    separate?: boolean;
     /** Keep the loading screen up for this long (ms) at least; 0 keeps it up for good. */
     loadTime?: number;
     /** Pretend a newer version is out: the update rune shows from the start. */
@@ -59,6 +61,11 @@ export function readDevConfigFile(root: string): DevConfig {
                 throw new Error(`${devConfigFile}: "fresh" should be true or false.`);
             }
             config.fresh = value;
+        } else if (key === 'separate') {
+            if (typeof value !== 'boolean') {
+                throw new Error(`${devConfigFile}: "separate" should be true or false.`);
+            }
+            config.separate = value;
         } else if (key === 'loadTime') {
             if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
                 throw new Error(`${devConfigFile}: "loadTime" should be milliseconds (0 or more; 0 keeps it up for good).`);
@@ -70,8 +77,11 @@ export function readDevConfigFile(root: string): DevConfig {
             }
             config.updateAvailable = value;
         } else {
-            throw new Error(`${devConfigFile}: unknown setting "${key}" (known: level, fresh, loadTime, updateAvailable).`);
+            throw new Error(`${devConfigFile}: unknown setting "${key}" (known: level, fresh, separate, loadTime, updateAvailable).`);
         }
+    }
+    if (config.fresh && config.separate) {
+        throw new Error(`${devConfigFile}: choose "fresh" or "separate", not both.`);
     }
     return config;
 }

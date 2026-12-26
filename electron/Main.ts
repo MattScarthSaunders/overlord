@@ -2,7 +2,7 @@
 import { appHome, profile } from './Profile.js';
 // Then, in the built app only: one copy at a time, and the user's PATH.
 import './Packaged.js';
-import { app, BrowserWindow, dialog, ipcMain, screen, shell, type OpenDialogOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, screen, shell, type OpenDialogOptions } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -17,6 +17,7 @@ import type {
     OverlordProvider,
     OverlordUiState,
     SetupAction,
+    SlackWatchSettings,
     ConnectionsSettings,
     StartThreadOptions,
     StartThreadResult,
@@ -32,6 +33,7 @@ import { checkSetup, onboardingVersion, runSetupAction } from './Onboarding.js';
 import { ConnectionServer } from './connections/ConnectionServer.js';
 import { OverlordBridge } from './connections/OverlordBridge.js';
 import { TerminalManager } from './TerminalManager.js';
+import { SlackWatch } from './slack/SlackWatch.js';
 import { usageLimits } from './usage/UsageLimits.js';
 import { Progress } from './progress/Progress.js';
 import { devConfig } from './DevConfig.js';
@@ -151,6 +153,42 @@ mcpServer.addRoute('/overlord', {
     call: (name, args) => overlordTools.call(name, args),
 });
 
+// Slack messages meant for the user, sorted into cases (docs/slack-watch.md).
+const slackDir = path.join(appHome, 'slack');
+service.hideFolder(slackDir);
+const slackWatch = new SlackWatch({
+    dir: slackDir,
+    url: `http://127.0.0.1:${mcpPort}/slack-watch`,
+    workspaces: () => service.gitWorkspaces(),
+    env: (): Record<string, string> => {
+        const claudeConfigDir = service.getSettings().claudeConfigDir;
+        return claudeConfigDir ? { CLAUDE_CONFIG_DIR: claudeConfigDir } : {};
+    },
+    emit: (state) => mainWindow?.webContents.send('slackState', state),
+    alert: () => {
+        const notice = new Notification({
+            title: 'A key may have been shared in Slack',
+            body: 'It got past the filter and reached the triage model. It\'s been wiped here: see the raven\'s panel, and change the key.',
+        });
+        notice.on('click', () => {
+            mainWindow?.show();
+            mainWindow?.focus();
+        });
+        notice.show();
+    },
+});
+mcpServer.addRoute('/slack-watch', slackWatch.route());
+
+function registerSlackIpc() {
+    ipcMain.handle('slackState', () => slackWatch.state());
+    ipcMain.handle('slackConfigure', (_event, change: Partial<SlackWatchSettings>) => slackWatch.configure(change ?? {}));
+    ipcMain.handle('slackVerdict', (_event, id: string, call: unknown) => (
+        slackWatch.setVerdict(String(id ?? ''), call === 'right' || call === 'wrong' ? call : null)
+    ));
+    ipcMain.handle('slackDealtWith', (_event, id: string) => slackWatch.dealtWith(String(id ?? '')));
+    ipcMain.handle('slackCheckLink', (_event, link: string) => slackWatch.checkLink(String(link ?? '')));
+}
+
 function registerOverlordIpc() {
     ipcMain.handle('overlordGetConfig', () => overlordHarness.config());
     ipcMain.handle('overlordConfigure', (_event, provider: OverlordProvider, model: string, access: OverlordAccess) => {
@@ -255,7 +293,7 @@ function createWindow() {
         resizable: true,
         maximizable: true,
         fullscreenable: true,
-        title: profile === 'fresh' ? 'Overlord (fresh)' : 'Overlord',
+        title: profile === 'normal' ? 'Overlord' : `Overlord (${profile})`,
         // Black, like the loading screen the page opens on.
         backgroundColor: '#000000',
         // Shown once the page has painted (the loading screen), so it never opens blank.
@@ -266,8 +304,8 @@ function createWindow() {
             nodeIntegration: false,
         },
     });
-    if (profile === 'fresh') {
-        // Keep "(fresh)" in the title (the page would set its own).
+    if (profile !== 'normal') {
+        // Keep "(fresh)" or "(dev)" in the title (the page would set its own).
         mainWindow.on('page-title-updated', (event) => event.preventDefault());
     }
     const reveal = () => {
@@ -584,6 +622,7 @@ app.whenReady().then(async () => {
     }
     registerIpc();
     registerOverlordIpc();
+    registerSlackIpc();
     if (overlordHarness.config().configured) {
         // Refresh the wiring (the port or token may have changed).
         overlordHarness.install();
@@ -593,6 +632,7 @@ app.whenReady().then(async () => {
     syncLiveWatcher();
     watchResyncTimer = setInterval(syncLiveWatcher, watchResyncMs);
     await mcpServer.start();
+    slackWatch.start();
     progress.start();
     updateCheck.start();
     if (service.connectionsStore().connections().enabled) {
@@ -636,6 +676,7 @@ app.on('before-quit', () => {
     terminals.closeAll();
     service.stopCursorWorkers();
     overlord.stop();
+    slackWatch.stop();
     progress.stop();
     updateCheck.stop();
     void mcpServer.stop();

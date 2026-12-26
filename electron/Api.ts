@@ -444,7 +444,96 @@ export type OverlordCommand =
     /** Threads changed (hidden, restored, started): refresh what's shown. */
     | { type: 'refresh' };
 
+/** One Slack message, after the secret filter (electron/slack/plugin/redact.ts). */
+export type SlackMessage = {
+    ts: string;
+    link: string;
+    from: string;
+    mine: boolean;
+    /** Empty when withheld. */
+    text: string;
+    /** Why it was withheld: it may hold a key or password. */
+    withheld: string | null;
+    /** How many possible keys were taken out of the text. */
+    hidden: number;
+    seenAt: number;
+};
+
+/** What the small model made of a conversation. */
+export type SlackTriage = {
+    at: number;
+    /** 0-100: how likely it needs work from the user. */
+    score: number;
+    kind: 'bug' | 'incident' | 'question' | 'request' | 'review' | 'chat' | 'other';
+    summary: string;
+    reason: string;
+    /** Where the work would start. */
+    workspace: { name: string; path: string } | null;
+    /** The open case this is really part of. */
+    sameAs: string | null;
+};
+
+/** The user's opinion of a judgement (`on`: which one, by its time). */
+export type SlackVerdict = { call: 'right' | 'wrong'; on: number };
+
+/** A Slack thread, or a stretch of a DM, that involves the user. */
+export type SlackCase = {
+    id: string;
+    channel: string;
+    channelName: string;
+    root: string;
+    kind: 'dm' | 'mention' | 'thread';
+    link: string;
+    messages: SlackMessage[];
+    openedAt: number;
+    updatedAt: number;
+    /** Since when something new has been waiting to be judged. */
+    waitingSince: number | null;
+    triage: SlackTriage | null;
+    triageCount: number;
+    failures: number;
+    retryAt: number;
+    verdict: SlackVerdict | null;
+    /** The model spotted what looks like a key the filter let through: when, and in which messages. */
+    exposed?: { at: number; links: string[]; times: number; dealtWith: boolean };
+};
+
+export type SlackCaseState =
+    | 'waiting' | 'would-start' | 'would-ask' | 'not-started' | 'same-as' | 'withheld' | 'failed';
+
+export type SlackWatchSettings = {
+    enabled: boolean;
+    /** A case scoring this or more would start a thread. */
+    threshold: number;
+    /** The model that judges, as the claude CLI knows it. */
+    model: string;
+};
+
+export type SlackWatchState = {
+    settings: SlackWatchSettings;
+    health: 'off' | 'starting' | 'watching' | 'trouble';
+    detail: string | null;
+    lastPollAt: number | null;
+    cases: Array<SlackCase & { state: SlackCaseState; judging: boolean }>;
+    triagesToday: number;
+    triagesPerDay: number;
+    /** Seconds from a message being sent to being seen. */
+    delay: { typical: number; longest: number } | null;
+    /** Links the user checked that it had never seen. */
+    missed: number;
+};
+
+/** `case`: it's in one; `seen`: seen, but not for the user; `missed`: never seen. */
+export type SlackLinkCheck = { result: 'case' | 'seen' | 'missed'; caseId: string | null };
+
 export type OverlordAppApi = {
+    slackState: () => Promise<SlackWatchState>;
+    slackConfigure: (change: Partial<SlackWatchSettings>) => Promise<SlackWatchState>;
+    slackVerdict: (id: string, call: SlackVerdict['call'] | null) => Promise<SlackWatchState>;
+    /** The user has changed the key (or it wasn't one). */
+    slackDealtWith: (id: string) => Promise<SlackWatchState>;
+    slackCheckLink: (link: string) => Promise<SlackLinkCheck>;
+    onSlackState: (listener: (state: SlackWatchState) => void) => () => void;
     overlordGetConfig: () => Promise<OverlordConfig>;
     /** Choose the overlord's provider and model and (re)write its harness. */
     overlordConfigure: (provider: OverlordProvider, model: string, access: OverlordAccess) => Promise<OverlordConfig>;

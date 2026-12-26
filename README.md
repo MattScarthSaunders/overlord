@@ -91,6 +91,7 @@ must send `Authorization: Bearer <token>`; any issued token is accepted.
 - [Characters: goblins, campfires, the forest](docs/character-system.md)
 - [Connections: talking to the overlord from other devices](docs/connections.md)
 - [Setting up an ESP32-S3 box](docs/esp32-s3-box.md)
+- [Watching Slack](docs/slack-watch.md)
 - [Adapters (Claude, Cursor, Codex later)](docs/future-adapters.md)
 
 ## License
