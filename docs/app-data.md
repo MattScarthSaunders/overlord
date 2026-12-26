@@ -7,6 +7,7 @@
 | Settings (audio included), goblin personalities, closed and muted threads, threads shown in the Claude or Cursor app, Codex and Antigravity threads started here, MCP tokens (`store.json`) | `~/.overlord/` | `~/.overlord-fresh/` |
 | The overlord: setup, instructions, chat | `~/.overlord/overlord/` | `~/.overlord-fresh/overlord/` |
 | XP, level and claimed rewards (`progress.json`, docs/progress.md) | `~/.overlord/` | `~/.overlord-fresh/` |
+| The Slack watcher: settings and cases (`slack/`, docs/slack-watch.md) | `~/.overlord/slack/` | `~/.overlord-fresh/slack/` |
 | The hall of fame's last tally (`hall-of-fame.json`, rebuilt when stale) | `~/.overlord/` | `~/.overlord-fresh/` |
 | The connection server's HTTPS certificate, for the phone page (`connections-tls/`) | `~/.overlord/` | `~/.overlord-fresh/` |
 | Hand-off transcripts (continuing Cursor editor threads) | `~/.overlord/handoffs/` | `~/.overlord-fresh/handoffs/` |
@@ -26,6 +27,12 @@ fresh run still shows your real workspaces and threads.
 Shared by both, and the same each time (so nothing piles up): the small
 "focus" extension copied into `~/.cursor/extensions` and `~/.vscode/extensions`,
 and `~/.overlord/focus-request.json`, which that extension reads.
+
+## Separate mode
+
+`"separate": true` in `dev.json` works like fresh mode, but its data, in
+`~/.overlord-dev`, is kept between runs. It uses ports 7830 (MCP), 7831 and
+7832, and builds to `dist-electron-dev/`.
 
 ## Fresh mode
 

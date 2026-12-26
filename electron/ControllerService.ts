@@ -142,6 +142,17 @@ export class ControllerService {
         return catalog;
     }
 
+    /** Every known workspace that is a git repository, once per folder. */
+    async gitWorkspaces(): Promise<Array<{ name: string; path: string }>> {
+        const found = new Map<string, { name: string; path: string }>();
+        for (const { name, path: folder } of await this.listCatalogWorkspaces()) {
+            if (!found.has(name) && fs.existsSync(path.join(folder, '.git', 'HEAD'))) {
+                found.set(name, { name, path: folder });
+            }
+        }
+        return [...found.values()];
+    }
+
     async listThreads(workspaceId: string): Promise<ThreadSummary[]> {
         this.syncAdapters();
         const threads = await this.listAdapterThreads(workspaceId);

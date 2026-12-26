@@ -11,6 +11,8 @@
         "backup-data": "scripts/backup-app-data.sh",
         "build": "vue-tsc --noEmit && vite build",
         "start": "vite",
+        "test:slack-leak": "node scripts/slack-leak-test.mjs",
+        "test": "rm -rf .tests/unit && esbuild electron/slack/*.test.ts --bundle --platform=node --format=esm --out-extension:.js=.mjs --outdir=.tests/unit --external:node-pty --log-level=warning && node --test '.tests/unit/*.mjs'",
         "dist": "rm -rf dist dist-electron release && npm run build && electron-builder --mac --publish never",
         "preversion": "test \"$(git rev-parse --abbrev-ref HEAD)\" = main || (echo 'Release from main: the tag builds and publishes the app' && exit 1) && vue-tsc --noEmit",
         "postversion": "git push origin $(git rev-parse --abbrev-ref HEAD) --tags",

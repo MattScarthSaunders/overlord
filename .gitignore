@@ -6,6 +6,7 @@ dist-electron/
 
 __pycache__/
 dist-electron-fresh/
+dist-electron-dev/
 
 # Dev settings (docs/dev-config.md)
 dev.json
@@ -15,3 +16,6 @@ dev.json
 __pycache__/
 release/
 .env
+
+# Tests, bundled to run (npm test)
+.tests/
