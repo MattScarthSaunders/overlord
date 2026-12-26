@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import test from 'node:test';
-import { couldBeAnswer, redact, redactLabel } from './plugin/redact.js';
+import { hiddenKey, couldBeAnswer, redact, redactLabel } from './plugin/redact.js';
 
 // Every key below is made up. They're put together from parts so that secret
 // scanners don't mistake this file for a leak.
@@ -112,6 +112,31 @@ test('"tokens" is ordinary talk, but a key among them is still hidden', () => {
     }
     for (const secret of Object.values(fakes)) {
         assert.ok(!redact(`new tokens: ${secret}`).text.includes(secret));
+    }
+});
+
+test('hides every service key with a short prefix, however plain the rest looks', () => {
+    const letters = 'abcdefghijklmnopqrstuvwxyz';
+    const kinds = [letters, `${letters}0123456789`, `${letters}${letters.toUpperCase()}0123456789`, '0123456789abcdef'];
+    for (const prefix of ['sk', 'tk', 'pk', 'rk', 'ak', 'sk1', 'sk2', 'tk1', 'tk2', 'SK', 'TK1']) {
+        for (const separator of ['.', '-', '_']) {
+            for (const kind of kinds) {
+                for (let length = 6; length <= 40; length += 1) {
+                    const rest = Array.from({ length }, () => kind[Math.floor(Math.random() * kind.length)]).join('');
+                    const { text } = redact(`new tokens: ${prefix}${separator}${rest}, try it`);
+                    assert.ok(!text.includes(rest), `${prefix}${separator} and ${length} characters`);
+                }
+            }
+        }
+    }
+});
+
+test('hides short strings of mixed letters and digits, but not times and names', () => {
+    for (const secret of ['to3gn00gg35oun', 'to3gn00g', 'x9k2m4p7']) {
+        assert.equal(redact(`try ${secret} now`).text, `try ${hiddenKey} now`);
+    }
+    for (const fine of ['it took 1h30m15s', 'the risk-based and task_runner checks', 'desk.booking page', 'booking-service-v2 on node20']) {
+        assert.equal(redact(fine).text, fine);
     }
 });
 

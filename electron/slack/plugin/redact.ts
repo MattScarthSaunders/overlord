@@ -41,8 +41,8 @@ const knownSecrets: RegExp[] = [
     // Slack.
     /\bxox[a-z](?:\.xox[a-z])?-[\w.%/+=-]+/gi,
     /\bxapp-[\w-]+/gi,
-    // Anthropic, OpenAI, Stripe and others that prefix with sk/pk/rk.
-    /\b(?:sk|pk|rk|whsec)[-_][\w-]{8,}/g,
+    // Service keys: sk-, sk_, sk., tk1., pk2_ and the like, whatever follows.
+    /(?<![A-Za-z0-9])(?:[sptra]k|whsec)\d{0,3}[-_.:][\w.~+/=-]{6,}/gi,
     // Package registries, hosts and mail.
     /\bnpm_\w{16,}/g,
     /\bpypi-[\w-]{16,}/g,
@@ -240,6 +240,12 @@ function isRandom(word: string): boolean {
     const digit = /\d/.test(word);
     // Any UUID or long hex: some services use them as keys.
     if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(word) || /(?<![a-z])(?=[a-f]*\d)[0-9a-f]{12,}(?![a-z])/i.test(word)) {
+        return true;
+    }
+    // Letters and digits that keep swapping: to3gn00gg35. Times (1h30m15s) do too.
+    if (word.split(/[^A-Za-z0-9]+/).some((run) => run.length >= 8
+        && (run.match(/[a-z](?=\d)|\d(?=[a-z])/gi) ?? []).length >= 3
+        && !/^(?:\d+(?:ms|[dhms]))+$/.test(run))) {
         return true;
     }
     // Names made of ordinary pieces: shop-project-v2, src/slack/SlackWatcher.ts, 2026-12-26.
