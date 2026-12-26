@@ -72,7 +72,8 @@ const withholdAlways: Array<[RegExp, string]> = [
     [/pass(?:words?|codes?|phrases?|wds?)|\bpwds?\b/i, 'talk of a password'],
     [/\bcred(?:s|entials?)\b|_credentials?\b|\blog-?ins?\s*(?:[:=]|\bis\b|\bare\b|\bwith\b)|\blog ?in (?:with|using|as)\b|\bsign ?in (?:with|using|as)\b/i, 'talk of login details'],
     [/secrets?(?![a-z])/i, 'talk of a secret'],
-    [/tokens?(?![a-z])/i, 'talk of a token'],
+    // One token is usually a key; "tokens" are usually being counted or discussed.
+    [/token(?![a-z])/i, 'talk of a token'],
     [/(?:api|access|private|signing|encryption|ssh|service|license|auth|account|master|secret|client|deploy|public|prod|dev|staging|test|live|sandbox)[\s_-]?keys?(?![a-z])/i, 'talk of a key'],
     [/\b(?:the|new|your|my|this|that|a) keys?\s*(?:[:=]|\bis\b)|\bkeys?\s*[:=]/i, 'talk of a key'],
     [/(?:^|[\s/`"'(<])\.env\b|\benv(?:ironment)? (?:vars?|variables?|file)\b|\.(?:pem|p12|pfx|keystore|jks|kdbx|ovpn)\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.npmrc\b|\.netrc\b|\bkubeconfig\b/i, 'talk of a file that holds secrets'],

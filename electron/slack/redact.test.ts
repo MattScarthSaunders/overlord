@@ -103,6 +103,18 @@ test('a repository name may contain a trigger word, but only as the name', () =>
     assert.equal(redact('token-service: horse', names).withheld, true);
 });
 
+test('"tokens" is ordinary talk, but a key among them is still hidden', () => {
+    for (const message of ['we used 40k tokens on that run', 'Tokens are expiring too early', 'refresh tokens fail on staging']) {
+        assert.deepEqual(redact(message), { text: message, withheld: false, hidden: 0, reason: null });
+    }
+    for (const message of ['the token is horse', 'accessToken', 'tokens: one token is horse']) {
+        assert.equal(redact(message).withheld, true, message);
+    }
+    for (const secret of Object.values(fakes)) {
+        assert.ok(!redact(`new tokens: ${secret}`).text.includes(secret));
+    }
+});
+
 test('fails closed', () => {
     for (const odd of [undefined, null, 4, {}, ['x']]) {
         assert.equal(redact(odd).withheld, true);

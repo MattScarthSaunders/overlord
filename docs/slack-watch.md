@@ -31,8 +31,8 @@ search can be slow to show a message. The panel says how slow it's been, and
 
 - Known kinds of key, and any random-looking string (UUIDs and commit hashes
   too), become `[hidden: possible key]`.
-- A message is held back whole if it mentions passwords, tokens, secrets, API
-  keys, login details or `.env` files, or looks like configuration. So is a short
+- A message is held back whole if it mentions passwords, a token ("tokens" is
+  fine: that's usually just talk), secrets, API keys, login details or `.env` files, or looks like configuration. So is a short
   or odd-looking message within 10 minutes of one in the same conversation.
 - Links lose their query, and links to secret-sharing sites are hidden. Files are
   never fetched.
